@@ -230,7 +230,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
       <Tabs defaultValue="activity">
         <TabsList>
           <TabsTrigger value="activity">Timeline</TabsTrigger>
-          <TabsTrigger value="documents">Documents ({documents.length})</TabsTrigger>
+          <TabsTrigger value="documents">Documents</TabsTrigger>
           {canViewAuditLog(user.role) ? <TabsTrigger value="audit">Audit</TabsTrigger> : null}
         </TabsList>
 
