@@ -205,7 +205,6 @@ export function AddCandidateDialog({
             <div>
               <span className="mb-1.5 block text-[13px] text-[var(--color-ink2)]">Start them at</span>
               <SegmentedToggle options={START_AT} value={startAt} onChange={setStartAt} />
-              <p className="mt-1.5 text-xs text-[var(--color-muted)]">Approached = you have already been in touch.</p>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
@@ -217,7 +216,7 @@ export function AddCandidateDialog({
 
             <div>
               <Label>Note</Label>
-              <Textarea rows={3} placeholder="Why they fit this role" value={note} onChange={(e) => setNote(e.target.value)} />
+              <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
             </div>
 
             {error ? <p className="text-sm text-[var(--color-warn)]">{error}</p> : null}
