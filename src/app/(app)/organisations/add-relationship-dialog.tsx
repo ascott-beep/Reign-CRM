@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -113,11 +114,11 @@ export function AddRelationshipDialog({
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="investmentDate">Investment date</Label>
-              <Input id="investmentDate" name="investmentDate" type="date" />
+              <DateMenu id="investmentDate" name="investmentDate" />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="exitDate">Exit date</Label>
-              <Input id="exitDate" name="exitDate" type="date" />
+              <DateMenu id="exitDate" name="exitDate" />
             </div>
           </div>
           <div className="flex flex-col gap-1.5">

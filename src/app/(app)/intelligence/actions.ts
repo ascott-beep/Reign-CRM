@@ -7,8 +7,9 @@ import { requireUser, canMutate, PermissionError } from "@/lib/permissions";
 import { intelligenceFormSchema } from "@/lib/validation/intelligence";
 import { writeAuditLog } from "@/lib/audit";
 import { startOfTodayInLondon } from "@/lib/datetime";
-import { PRACTICES, areaNameForPractice, roleGroupsForPractice, type Practice } from "@/lib/practices";
+import { PRACTICES, areaNameForPractice, type Practice } from "@/lib/practices";
 import { OPEN_OPPORTUNITY_STAGES } from "@/lib/rules";
+import { deriveRoleFromSignal } from "@/lib/intelligence-signal";
 import type { IntelligenceDismissReason, OpportunityStage, Prisma } from "@prisma/client";
 
 /** Mirrors opportunities/actions.ts's own helper -- the dialog submits a practice KEY, not a PracticeArea row id. */
@@ -16,17 +17,6 @@ async function practiceAreaIdForPracticeKey(workspaceId: string, practiceKey: st
   if (!practiceKey || !(PRACTICES as readonly string[]).includes(practiceKey)) return null;
   const row = await prisma.practiceArea.findFirst({ where: { workspaceId, name: areaNameForPractice(practiceKey as Practice) }, select: { id: true } });
   return row?.id ?? null;
-}
-
-/** A role title found in the signal's text, matched back to one of the four practices (not Other or a custom title). */
-function practiceForRoleTitle(title: string | undefined): Practice | undefined {
-  if (!title) return undefined;
-  for (const practice of PRACTICES) {
-    for (const group of roleGroupsForPractice(practice)) {
-      if (group.titles.some((t) => t.toLowerCase() === title.toLowerCase())) return practice;
-    }
-  }
-  return undefined;
 }
 
 export type OpportunityDraftFromSignal = {
@@ -66,11 +56,12 @@ export async function getOpportunityDraftFromSignalAction(itemId: string): Promi
   const user = await requireUser();
   const item = await prisma.intelligenceItem.findUniqueOrThrow({
     where: { id: itemId },
-    select: { organizationId: true, organization: { select: { id: true, name: true, type: true } }, details: true },
+    select: { title: true, organizationId: true, organization: { select: { id: true, name: true, type: true } }, details: true },
   });
 
-  const likelyRole = item.details?.match(/^Likely role:\s*(.+)$/m)?.[1]?.trim();
-  const practice = practiceForRoleTitle(likelyRole);
+  const derivedRole = deriveRoleFromSignal(item.title, item.details);
+  const likelyRole = derivedRole?.role;
+  const practice = derivedRole?.practice ?? undefined;
 
   let clientOrganizationId = item.organization.id;
   let clientOrganizationName = item.organization.name;
@@ -250,7 +241,7 @@ export async function linkIntelligenceToExistingOpportunityAction(itemId: string
   redirect(`/opportunities/${opportunityId}`);
 }
 
-export type IntelligenceFormState = { errors?: Record<string, string[]>; formValues?: Record<string, unknown> };
+export type IntelligenceFormState = { errors?: Record<string, string[]>; formValues?: Record<string, unknown>; success?: boolean };
 
 export async function createIntelligenceAction(_prev: IntelligenceFormState, formData: FormData): Promise<IntelligenceFormState> {
   const user = await requireUser();
@@ -292,6 +283,68 @@ export async function createIntelligenceAction(_prev: IntelligenceFormState, for
   redirect(`/intelligence/${item.id}`);
 }
 
+/**
+ * Round 6 Part H (I4, R6 screen 06): the signal detail page's "Signal" facts
+ * card has an Edit link and the ⋯ menu an Edit item -- neither existed
+ * before (there was no update path for a signal's own fields at all, only
+ * verify/dismiss/accept/convert). Reuses the Log signal form's own
+ * validation (intelligenceFormSchema) so the two forms stay in step; the
+ * organisation and owner stay as they were (the edit dialog doesn't show
+ * them), so they're read back from the record rather than taken from the
+ * submitted form.
+ */
+export async function updateIntelligenceAction(itemId: string, _prev: IntelligenceFormState, formData: FormData): Promise<IntelligenceFormState> {
+  const user = await requireUser();
+  if (!canMutate(user.role)) throw new PermissionError();
+
+  const existing = await prisma.intelligenceItem.findUniqueOrThrow({ where: { id: itemId }, select: { organizationId: true, ownerId: true, dateReceived: true } });
+  const raw = { ...Object.fromEntries(formData.entries()), organizationId: existing.organizationId, ownerId: existing.ownerId, dateReceived: existing.dateReceived.toISOString().slice(0, 10) };
+  const parsed = intelligenceFormSchema.safeParse(raw);
+  if (!parsed.success) return { errors: parsed.error.flatten().fieldErrors as Record<string, string[]>, formValues: raw };
+  const data = parsed.data;
+
+  await prisma.intelligenceItem.update({
+    where: { id: itemId },
+    data: {
+      title: data.title,
+      type: data.type,
+      details: data.details ?? null,
+      sourceUrl: data.sourceUrl ?? null,
+      confidence: data.confidence,
+      commercialRelevance: data.commercialRelevance,
+    },
+  });
+
+  await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "IntelligenceItem", entityId: itemId, action: "UPDATE" });
+
+  revalidatePath(`/intelligence/${itemId}`);
+  revalidatePath("/intelligence");
+  return { success: true };
+}
+
+/**
+ * Round 6 Part H (I4): a plain hard delete with a browser confirm, not the
+ * full soft-delete/Undo/Recently-deleted system (lib/delete.ts) the
+ * organisation/person/mandate/opportunity records use -- that system's
+ * DeletableType, impact lookups and restore path are D1/D2's scope in the
+ * next commit, and extending it here risked duplicating or conflicting with
+ * that work. A hand-logged or research signal has far fewer dependents than
+ * those records (its own sources/tags/links cascade on delete in the
+ * schema), so this is a reasonable, honestly-scoped "Delete" for now.
+ */
+export async function deleteIntelligenceAction(itemId: string) {
+  const user = await requireUser();
+  if (!canMutate(user.role)) throw new PermissionError();
+
+  const item = await prisma.intelligenceItem.findUniqueOrThrow({ where: { id: itemId }, select: { title: true } });
+  await prisma.intelligenceItem.delete({ where: { id: itemId } });
+
+  await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "IntelligenceItem", entityId: itemId, action: "DELETE", changedFields: { title: item.title } });
+
+  revalidatePath("/intelligence");
+  redirect("/intelligence");
+}
+
 export async function verifyIntelligenceAction(itemId: string) {
   const user = await requireUser();
   if (!canMutate(user.role)) throw new PermissionError();
@@ -306,30 +359,54 @@ export async function verifyIntelligenceAction(itemId: string) {
  * unique convertedOpportunityId, transactional and idempotent.
  *
  * Round 2 section 5 review queue's "Accept & create opportunity" reuses
- * this same action: it also accepts the item, and names the opportunity
- * "<likely role> · <company>" (e.g. "CFO · Pinnacle Energy") when the
- * agent found a likely role in `details`, falling back to the item's
- * title for hand-logged items (which never carry a "Likely role:" line).
+ * this same action for its one-click bulk path (the research panel's "Do N
+ * selected" -- there's no per-item dialog to edit there, see
+ * research-panel-provider.tsx), which still needs the same fixes as the
+ * dialog's own getOpportunityDraftFromSignalAction above (Round 6 Part H,
+ * I3): name "Company · Role" (not "Role · Company", and the portfolio
+ * company's own name, not the signal's title verbatim, when there's no
+ * role), client set to the portfolio company's owning fund rather than the
+ * portfolio company itself, and the role read out of the signal's own text
+ * when the agent didn't leave a "Likely role:" line.
  */
 export async function convertIntelligenceToOpportunityAction(itemId: string) {
   const user = await requireUser();
   if (!canMutate(user.role)) throw new PermissionError();
 
-  const item = await prisma.intelligenceItem.findUniqueOrThrow({ where: { id: itemId }, include: { organization: { select: { name: true } } } });
+  const item = await prisma.intelligenceItem.findUniqueOrThrow({ where: { id: itemId }, include: { organization: { select: { id: true, name: true, type: true } } } });
   if (item.convertedOpportunityId) {
     redirect(`/opportunities/${item.convertedOpportunityId}`);
   }
 
-  const likelyRole = item.details?.match(/^Likely role:\s*(.+)$/m)?.[1]?.trim();
+  const derivedRole = deriveRoleFromSignal(item.title, item.details);
+  const practiceAreaId = await practiceAreaIdForPracticeKey(user.workspaceId, derivedRole?.practice);
+
+  let hiringOrganizationId = item.organizationId;
+  let portfolioCompanyId: string | null = null;
+  if (item.organization.type === "PORTFOLIO_COMPANY") {
+    const ownership = await prisma.organizationRelationship.findFirst({
+      where: { targetOrganizationId: item.organization.id, type: "CURRENT_INVESTOR_IN", investmentStatus: { in: ["CURRENT", "ANNOUNCED"] } },
+      orderBy: { investmentDate: "desc" },
+      select: { sourceOrganizationId: true },
+    });
+    if (ownership) {
+      hiringOrganizationId = ownership.sourceOrganizationId;
+      portfolioCompanyId = item.organization.id;
+    }
+  }
+
+  const name = derivedRole ? `${item.organization.name} · ${derivedRole.role}` : item.organization.name;
 
   const opportunity = await prisma.$transaction(async (tx) => {
     const created = await tx.opportunity.create({
       data: {
         workspaceId: user.workspaceId,
-        name: likelyRole ? `${likelyRole} · ${item.organization.name}` : item.title,
-        hiringOrganizationId: item.organizationId,
+        name,
+        hiringOrganizationId,
+        portfolioCompanyId,
+        practiceAreaId,
         type: "UNKNOWN",
-        potentialRoleTitle: likelyRole ?? null,
+        potentialRoleTitle: derivedRole?.role ?? null,
         stage: "SIGNAL_IDENTIFIED",
         stageProbabilityDefault: 5,
         source: "CANDIDATE_INTELLIGENCE",

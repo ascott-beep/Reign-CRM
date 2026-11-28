@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
 const REASONS: { value: string; label: string }[] = [
@@ -93,7 +94,7 @@ export function LostReasonDialog({
             <Label>
               Revisit on <span className="text-[var(--color-muted)]">(optional)</span>
             </Label>
-            <Input type="date" value={revisitDate} onChange={(e) => setRevisitDate(e.target.value)} />
+            <DateMenu value={revisitDate} onChange={setRevisitDate} />
             <p className="mt-1.5 text-xs text-[var(--color-muted)]">Creates a task to check back in, due on this date.</p>
           </div>
         </div>

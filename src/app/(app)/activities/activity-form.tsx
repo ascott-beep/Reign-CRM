@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -180,7 +181,7 @@ export function ActivityForm({
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="followUpDueDate">Due date</Label>
-              <Input id="followUpDueDate" name="followUpDueDate" type="date" />
+              <DateMenu id="followUpDueDate" name="followUpDueDate" />
             </div>
           </div>
         ) : null}

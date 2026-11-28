@@ -26,6 +26,11 @@ const TARGETS: FieldTarget[] = [
   { model: "mandate", fields: ["title", "roleSummary", "businessContext", "requiredExperience"] },
   { model: "task", fields: ["title", "description", "completionNote"] },
   { model: "activity", fields: ["subject", "summary", "fullNotes"] },
+  // Round 6 T8: intelligenceItem.title/details weren't on the original
+  // list, so a signal title with an old dash would still carry through to
+  // Task rows' linked-record text (a task linked to that signal reads the
+  // same intelligenceItem.title, not a copy).
+  { model: "intelligenceItem", fields: ["title", "details"] },
 ];
 
 async function main() {

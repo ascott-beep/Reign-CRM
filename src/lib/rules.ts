@@ -17,8 +17,8 @@ export const STALE_THRESHOLDS = {
 export const CANDIDATE_STEP_COUNT = 6;
 
 const CANDIDATE_STEP: Record<CandidateProcessStage, { step: number; label: string } | null> = {
-  SOURCED: { step: 1, label: "Identified" },
-  LONGLISTED: { step: 1, label: "Identified" },
+  SOURCED: { step: 1, label: "Longlist" },
+  LONGLISTED: { step: 1, label: "Longlist" },
   CONTACT_REQUIRED: { step: 2, label: "Approached" },
   CONTACTED: { step: 2, label: "Approached" },
   INTERESTED: { step: 2, label: "Approached" },
@@ -68,9 +68,8 @@ export function candidatePlainStatus(stage: CandidateProcessStage): { label: str
     case "PLACED":
       return { label: "Placed", tone: "success" };
     case "SOURCED":
-      return { label: "Identified", tone: "neutral" };
     case "LONGLISTED":
-      return { label: "Longlisted", tone: "neutral" };
+      return { label: "Longlist", tone: "neutral" };
     case "QUALIFIED":
       return { label: "Qualified", tone: "neutral" };
     case "SUBMITTED":
@@ -304,7 +303,15 @@ export const OPEN_OPPORTUNITY_STAGES: OpportunityStage[] = [
 /** Closed stages leave the board for the Closed tray (section 4.2). */
 export const CLOSED_OPPORTUNITY_STAGES: OpportunityStage[] = ["WON", "LOST", "ON_HOLD"];
 
-/** Round 2 section 3 — the record page's stage progress bar: the six open stages plus Won as step 7. */
+/**
+ * Round 2 section 3 — the record page's stage progress bar: the six open
+ * stages only. Round 6 Q5 (R6 screen 04): dropped the extra "Won" step —
+ * Convert to mandate (at the end of this same bar) is how an opportunity
+ * actually reaches Won, so a won-and-converted opportunity's bar just shows
+ * every real stage filled, with the closed date on the last one (see
+ * opportunityStageBarStep's history fallback below and finalStepDateLabel
+ * on the opportunity record page).
+ */
 export const OPPORTUNITY_STAGE_BAR_STEPS = [
   "SIGNAL_IDENTIFIED",
   "CONTACT_IDENTIFIED",
@@ -312,18 +319,22 @@ export const OPPORTUNITY_STAGE_BAR_STEPS = [
   "DISCOVERY_ARRANGED",
   "QUALIFIED",
   "PROPOSAL_OR_TERMS",
-  "WON",
 ] as const satisfies readonly OpportunityStage[];
 
 export const OPPORTUNITY_STAGE_BAR_LABELS: Record<(typeof OPPORTUNITY_STAGE_BAR_STEPS)[number], string> = {
-  SIGNAL_IDENTIFIED: "Signal",
-  CONTACT_IDENTIFIED: "Contact",
+  SIGNAL_IDENTIFIED: "Signal identified",
+  CONTACT_IDENTIFIED: "Contact identified",
   CONTACTED: "Contacted",
-  DISCOVERY_ARRANGED: "Discovery",
+  DISCOVERY_ARRANGED: "Discovery arranged",
   QUALIFIED: "Qualified",
-  PROPOSAL_OR_TERMS: "Proposal",
-  WON: "Won",
+  PROPOSAL_OR_TERMS: "Proposal and terms",
 };
+
+/** Round 6 Q5 (R6 screen 04): "Medium · 50%" next to Key facts' Chance row — the band name plus the live percentage, which can differ from the three seeded bands when an admin has set a custom probability override. */
+export function chanceOfWinningLabel(probability: number): string {
+  const band = probability <= 35 ? "Low" : probability >= 65 ? "High" : "Medium";
+  return `${band} · ${probability}%`;
+}
 
 /** Step number (1–7). Lost/On hold fall back to the last open stage reached, from the history. */
 export function opportunityStageBarStep(stage: OpportunityStage, history: { toStage: OpportunityStage }[]): number {
@@ -383,16 +394,16 @@ export const LIVE_MANDATE_STATUSES = [
   "OFFER",
 ] as const;
 
-export const MANDATE_STAGE_AXIS_LABELS = ["Brief", "Search", "Long", "Short", "Int.", "Offer"];
-
-export const MANDATE_STATUS_SHORT_LABEL: Record<(typeof LIVE_MANDATE_STATUSES)[number], string> = {
-  BRIEF_RECEIVED: "Brief",
-  SEARCH_ACTIVE: "Search",
-  LONGLISTING: "Longlist",
-  SHORTLISTING: "Shortlist",
-  INTERVIEWING: "Interviews",
-  OFFER: "Offer",
-};
+/**
+ * Round 6 V1: the Overview "Live mandates" card used to show its own
+ * abbreviated labels here (axis row: "Search, Long, Short, Int.") and a
+ * slightly-different short form per row (MANDATE_STATUS_SHORT_LABEL) --
+ * two more stage-name lists that could drift from the real board and from
+ * each other. Both are gone; the card now reads straight from
+ * MANDATE_STAGE_BAR_LABELS below, the same single source of truth the real
+ * mandate record's stage bar uses (mandates/stage-bar.tsx) and the Pipeline
+ * stages settings page now also uses (U5).
+ */
 
 /** Position (0–100) of a live mandate's status along the Brief→Offer axis, for the range-dot. */
 export function mandateStagePosition(status: (typeof LIVE_MANDATE_STATUSES)[number]): number {

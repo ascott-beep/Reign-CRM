@@ -103,7 +103,13 @@ export default async function OpportunitiesPage({
     id: o.id,
     name: o.name,
     stage: o.stage,
-    organizationName: clientLabel(o),
+    // Round 6 Q2 (R6 screen 05): the card's title (o.name) already reads "Portfolio
+    // company · Role" when there is one, preferring it over the hiring organisation
+    // the same way the record page's own header does — so the line underneath is
+    // just the client (the hiring organisation/fund), not clientLabel()'s "Hiring
+    // org · Portfolio company" combination, which would otherwise repeat the
+    // portfolio company a second time on the same card.
+    organizationName: o.hiringOrganization.name,
     potentialRoleTitle: o.potentialRoleTitle,
     estimatedFeeAmount: o.estimatedFeeAmount?.toString() ?? null,
     estimatedFeeCurrency: o.estimatedFeeCurrency,
@@ -149,6 +155,7 @@ export default async function OpportunitiesPage({
           </>
         }
         user={user}
+        hideDeskPicker
       />
       {fix === "no-next-action" ? <FixBanner label="Opportunities with no next action" clearHref="/opportunities" /> : null}
       <OpportunitiesView

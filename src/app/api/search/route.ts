@@ -7,6 +7,18 @@ import { label } from "@/lib/labels";
 import { LIVE_MANDATE_STATUSES, OPEN_OPPORTUNITY_STAGES } from "@/lib/rules";
 import { formatMoney } from "@/lib/utils";
 
+/** "John Smith" -> [["John", "Smith"], ["Smith", "John"]] (both orders, since a surname can be typed first); a one-word query returns nothing extra, since the plain firstName/lastName OR clauses above already cover it. */
+function namePartsOf(q: string): [string, string][] {
+  const words = q.trim().split(/\s+/).filter(Boolean);
+  if (words.length < 2) return [];
+  const first = words[0]!;
+  const rest = words.slice(1).join(" ");
+  return [
+    [first, rest],
+    [rest, first],
+  ];
+}
+
 export async function GET(request: NextRequest) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ groups: [] }, { status: 401 });
@@ -34,6 +46,15 @@ export async function GET(request: NextRequest) {
       },
       take: 6,
     }),
+    // Round 6 Part H (S3): "John Smith" needs to match a person named John
+    // Smith even though firstName/lastName are matched separately below --
+    // neither field alone contains the full two-word query. Splitting the
+    // query and requiring the first word against firstName and the rest
+    // against lastName (in either order, since someone might type the
+    // surname first) covers a typed full name without pulling in every
+    // other search route's own matching (opportunities, organisations,
+    // Ask AI follow its own name matching elsewhere; this fixes person
+    // search specifically, as S3 asks).
     prisma.person.findMany({
       where: {
         workspaceId: user.workspaceId,
@@ -43,6 +64,12 @@ export async function GET(request: NextRequest) {
           { lastName: { contains: q, mode: "insensitive" } },
           { primaryEmail: { contains: q, mode: "insensitive" } },
           { headlineOverride: { contains: q, mode: "insensitive" } },
+          ...namePartsOf(q).map((parts) => ({
+            AND: [
+              { firstName: { contains: parts[0], mode: "insensitive" as const } },
+              { lastName: { contains: parts[1], mode: "insensitive" as const } },
+            ],
+          })),
         ],
       },
       select: {

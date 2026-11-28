@@ -1,11 +1,14 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
+import { FormErrorBanner, FieldError, FIELD_ERROR_BORDER } from "@/components/ui/form-error-banner";
+import { cn } from "@/lib/utils";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -14,10 +17,12 @@ import { SegmentedToggle } from "@/components/ui/segmented-toggle";
 import { PillSelect } from "@/components/ui/pill-select";
 import { TagBox } from "@/components/ui/tag-box";
 import { OrganisationCombobox } from "@/components/ui/organisation-combobox";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { FormPageHeader } from "@/components/ui/form-page-header";
 import { label } from "@/lib/labels";
 import { COUNTRIES } from "@/lib/iso";
 import { PRACTICES, PRACTICE_LABEL } from "@/lib/practices";
+import { CURATED_STRATEGY_ORDER, CURATED_STRATEGY_LABEL, OTHER_COMPANY_TYPE_ORDER, OTHER_COMPANY_TYPE_LABEL } from "@/lib/investor-strategy";
 import { researchNewOrganizationAction } from "./actions";
 import type { OrgFormState } from "./actions";
 import type { OrganizationResearchResult } from "@/lib/organization-research";
@@ -40,6 +45,20 @@ const OWNERSHIP_LEVELS = ["MAJORITY", "MINORITY", "CO_CONTROL"];
 const ORG_STATUSES = ["RESEARCH", "TARGET", "PROSPECT", "ACTIVE_CLIENT", "DORMANT", "DO_NOT_CONTACT", "ARCHIVED"];
 const COUNTRY_OPTIONS = COUNTRIES.map((c) => ({ value: c.code, label: c.name }));
 const VINTAGE_YEARS = Array.from({ length: 30 }, (_, i) => String(new Date().getFullYear() + 1 - i));
+
+/** O9: a band list, not two free number boxes -- maps cleanly onto the existing employeeCountMin/Max fields. */
+const EMPLOYEE_BANDS: { value: string; label: string; min: number; max: number | null }[] = [
+  { value: "1-50", label: "1 to 50", min: 1, max: 50 },
+  { value: "50-250", label: "50 to 250", min: 50, max: 250 },
+  { value: "250-500", label: "250 to 500", min: 250, max: 500 },
+  { value: "500-1000", label: "500 to 1,000", min: 500, max: 1000 },
+  { value: "1000+", label: "1,000+", min: 1000, max: null },
+];
+function employeeBandFor(min: unknown, max: unknown): string {
+  const minN = min === "" || min === null || min === undefined ? null : Number(min);
+  const maxN = max === "" || max === null || max === undefined ? null : Number(max);
+  return EMPLOYEE_BANDS.find((b) => b.min === minN && b.max === maxN)?.value ?? "";
+}
 
 function FilledByAi() {
   return (
@@ -109,6 +128,7 @@ export function OrganizationForm({
   const [ebitdaCurrency, setEbitdaCurrency] = useState(values.ebitdaCurrency ?? "GBP");
   const [employeeMin, setEmployeeMin] = useState(values.employeeCountMin ?? "");
   const [employeeMax, setEmployeeMax] = useState(values.employeeCountMax ?? "");
+  const [employeeBand, setEmployeeBand] = useState(() => employeeBandFor(values.employeeCountMin, values.employeeCountMax));
 
   const [status, setStatus] = useState(values.status ?? "RESEARCH");
   const [relationshipOwnerId, setRelationshipOwnerId] = useState(values.relationshipOwnerId ?? "");
@@ -159,6 +179,16 @@ export function OrganizationForm({
     });
   }
 
+  // Round 6 Part B (R6 screen 08) — scroll to the first bad field whenever a
+  // submit comes back with errors, so a save failure is never silent.
+  useEffect(() => {
+    const firstKey = Object.keys(errors)[0];
+    if (!firstKey && !state.message) return;
+    const el = firstKey ? (document.querySelector(`[name="${firstKey}"]`) as HTMLElement | null) : null;
+    (el ?? document.querySelector("[role=\"alert\"]"))?.scrollIntoView({ behavior: "smooth", block: "center" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
   function onCancel() {
     if (dirty) setConfirmDiscard(true);
     else router.push(cancelHref);
@@ -173,9 +203,36 @@ export function OrganizationForm({
         <input type="hidden" name="type" value={type} />
 
         <div className="mx-auto w-full max-w-[960px]">
-          <div className="mb-6">
-            <Label className="mb-2 block">What is it</Label>
-            <SegmentedToggle options={WHAT_IS_IT} value={type as any} onChange={setType} />
+          <FormErrorBanner message={state.message} errorCount={Object.keys(errors).length} className="mb-5" />
+
+          <div className="mb-6 flex flex-col gap-3">
+            <div>
+              <Label className="mb-2 block">What is it</Label>
+              <SegmentedToggle options={WHAT_IS_IT} value={type as any} onChange={setType} />
+            </div>
+            {type === "OTHER_COMPANY" ? (
+              <div className="flex max-w-xs flex-col gap-1.5">
+                <Label htmlFor="otherCompanyType">Other company type</Label>
+                <Select value={strategyIds[0] ?? ""} onValueChange={(v) => setStrategyIds([v])}>
+                  <SelectTrigger id="otherCompanyType">
+                    <SelectValue placeholder="Select type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {OTHER_COMPANY_TYPE_ORDER.filter((n) => investorStrategies.some((s) => s.name === n)).map((n) => {
+                      const row = investorStrategies.find((s) => s.name === n)!;
+                      return (
+                        <SelectItem key={row.id} value={row.id}>
+                          {OTHER_COMPANY_TYPE_LABEL[n]}
+                        </SelectItem>
+                      );
+                    })}
+                  </SelectContent>
+                </Select>
+                {strategyIds.map((id) => (
+                  <input key={id} type="hidden" name="investorStrategyIds" value={id} />
+                ))}
+              </div>
+            ) : null}
           </div>
 
           <section className="grid grid-cols-[160px_1fr] gap-x-6 gap-y-4 border-t border-[var(--color-line)] py-6">
@@ -183,13 +240,13 @@ export function OrganizationForm({
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="name">Name</Label>
-                <Input id="name" name="name" value={name} onChange={(e) => setName(e.target.value)} required />
-                {errors.name ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.name[0]}</p> : null}
+                <Input id="name" name="name" value={name} onChange={(e) => setName(e.target.value)} className={cn(errors.name && FIELD_ERROR_BORDER)} />
+                <FieldError message={errors.name?.[0]} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="website">Website {aiFilled.has("website") ? <FilledByAi /> : null}</Label>
                 <div className="flex gap-2">
-                  <Input id="website" name="website" value={website} onChange={(e) => setWebsite(e.target.value)} className="flex-1" />
+                  <Input id="website" name="website" value={website} onChange={(e) => setWebsite(e.target.value)} className={cn("flex-1", errors.website && FIELD_ERROR_BORDER)} />
                   <Button
                     type="button"
                     onClick={runResearch}
@@ -200,24 +257,12 @@ export function OrganizationForm({
                     Research
                   </Button>
                 </div>
-                {errors.website ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.website[0]}</p> : null}
+                <FieldError message={errors.website?.[0]} />
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="hqCountryCode">Headquarters {aiFilled.has("hq") ? <FilledByAi /> : null}</Label>
-                <Select value={hqCountryCode} onValueChange={setHqCountryCode}>
-                  <SelectTrigger id="hqCountryCode">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {COUNTRIES.map((c) => (
-                      <SelectItem key={c.code} value={c.code}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <input type="hidden" name="hqCountryCode" value={hqCountryCode} />
+                <SearchableSelect id="hqCountryCode" name="hqCountryCode" options={COUNTRY_OPTIONS} value={hqCountryCode} onChange={setHqCountryCode} placeholder="Search countries" />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="hqCity">City</Label>
@@ -260,7 +305,15 @@ export function OrganizationForm({
               <div className="grid grid-cols-2 gap-4">
                 <div className="col-span-2 flex flex-col gap-1.5">
                   <Label>Strategy</Label>
-                  <PillSelect options={investorStrategies.map((s) => ({ value: s.id, label: s.name }))} value={strategyIds} onChange={setStrategyIds} />
+                  <PillSelect
+                    options={CURATED_STRATEGY_ORDER.filter((n) => investorStrategies.some((s) => s.name === n)).map((n) => ({
+                      value: investorStrategies.find((s) => s.name === n)!.id,
+                      label: CURATED_STRATEGY_LABEL[n]!,
+                    }))}
+                    value={strategyIds}
+                    onChange={setStrategyIds}
+                    name="Strategy"
+                  />
                   {strategyIds.map((id) => (
                     <input key={id} type="hidden" name="investorStrategyIds" value={id} />
                   ))}
@@ -270,7 +323,7 @@ export function OrganizationForm({
                   <Label htmlFor="aumAmount">Assets under management {aiFilled.has("aum") ? <FilledByAi /> : null}</Label>
                   <div className="flex gap-2">
                     <Select value={aumCurrency} onValueChange={setAumCurrency}>
-                      <SelectTrigger className="w-24 shrink-0">
+                      <SelectTrigger className="w-24 shrink-0" aria-label="Assets under management currency">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -282,16 +335,16 @@ export function OrganizationForm({
                       </SelectContent>
                     </Select>
                     <input type="hidden" name="aumCurrency" value={aumCurrency} />
-                    <MoneyInput key={`aum-${aumAmount}`} name="aumAmount" currency={aumCurrency} defaultValue={aumAmount} className="flex-1" />
+                    <MoneyInput key={`aum-${aumAmount}`} id="aumAmount" name="aumAmount" currency={aumCurrency} defaultValue={aumAmount} className="flex-1" />
                   </div>
                 </div>
                 <div />
 
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="minCheque">Smallest equity cheque</Label>
+                  <Label htmlFor="minChequeAmount">Smallest equity cheque</Label>
                   <div className="flex gap-2">
                     <Select value={minChequeCurrency} onValueChange={setMinChequeCurrency}>
-                      <SelectTrigger className="w-24 shrink-0">
+                      <SelectTrigger className="w-24 shrink-0" aria-label="Smallest equity cheque currency">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -303,14 +356,14 @@ export function OrganizationForm({
                       </SelectContent>
                     </Select>
                     <input type="hidden" name="typicalMinEquityChequeCurrency" value={minChequeCurrency} />
-                    <MoneyInput key={`minc-${minChequeAmount}`} name="typicalMinEquityChequeAmount" currency={minChequeCurrency} defaultValue={minChequeAmount} className="flex-1" />
+                    <MoneyInput key={`minc-${minChequeAmount}`} id="minChequeAmount" name="typicalMinEquityChequeAmount" currency={minChequeCurrency} defaultValue={minChequeAmount} className="flex-1" />
                   </div>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="maxCheque">Largest equity cheque</Label>
+                  <Label htmlFor="maxChequeAmount">Largest equity cheque</Label>
                   <div className="flex gap-2">
                     <Select value={maxChequeCurrency} onValueChange={setMaxChequeCurrency}>
-                      <SelectTrigger className="w-24 shrink-0">
+                      <SelectTrigger className="w-24 shrink-0" aria-label="Largest equity cheque currency">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -322,7 +375,7 @@ export function OrganizationForm({
                       </SelectContent>
                     </Select>
                     <input type="hidden" name="typicalMaxEquityChequeCurrency" value={maxChequeCurrency} />
-                    <MoneyInput key={`maxc-${maxChequeAmount}`} name="typicalMaxEquityChequeAmount" currency={maxChequeCurrency} defaultValue={maxChequeAmount} className="flex-1" />
+                    <MoneyInput key={`maxc-${maxChequeAmount}`} id="maxChequeAmount" name="typicalMaxEquityChequeAmount" currency={maxChequeCurrency} defaultValue={maxChequeAmount} className="flex-1" />
                   </div>
                 </div>
 
@@ -335,7 +388,7 @@ export function OrganizationForm({
                     <Label htmlFor="fundSizeAmount">Fund size</Label>
                     <div className="flex gap-2">
                       <Select value={fundSizeCurrency} onValueChange={setFundSizeCurrency}>
-                        <SelectTrigger className="w-24 shrink-0">
+                        <SelectTrigger className="w-24 shrink-0" aria-label="Fund size currency">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -347,7 +400,7 @@ export function OrganizationForm({
                         </SelectContent>
                       </Select>
                       <input type="hidden" name="fundSizeCurrency" value={fundSizeCurrency} />
-                      <MoneyInput key={`fs-${fundSizeAmount}`} name="fundSizeAmount" currency={fundSizeCurrency} defaultValue={fundSizeAmount} className="flex-1" />
+                      <MoneyInput key={`fs-${fundSizeAmount}`} id="fundSizeAmount" name="fundSizeAmount" currency={fundSizeCurrency} defaultValue={fundSizeAmount} className="flex-1" />
                     </div>
                   </div>
                   <div className="flex flex-col gap-1.5">
@@ -442,11 +495,11 @@ export function OrganizationForm({
 
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="investedDate">Invested</Label>
-                    <Input id="investedDate" name="investedDate" type="month" value={investedDate} onChange={(e) => setInvestedDate(e.target.value)} />
+                    <DateMenu id="investedDate" name="investedDate" variant="month" value={investedDate} onChange={setInvestedDate} />
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="likelyExitWindow">Expected exit</Label>
-                    <Input id="likelyExitWindow" name="likelyExitWindow" placeholder="2029 to 2030" value={likelyExitWindow} onChange={(e) => setLikelyExitWindow(e.target.value)} />
+                    <Input id="likelyExitWindow" name="likelyExitWindow" value={likelyExitWindow} onChange={(e) => setLikelyExitWindow(e.target.value)} />
                   </div>
 
                   <div className="col-span-2 flex flex-col gap-2">
@@ -467,7 +520,7 @@ export function OrganizationForm({
                     <Label htmlFor="revenueAmount">Revenue</Label>
                     <div className="flex gap-2">
                       <Select value={revenueCurrency} onValueChange={setRevenueCurrency}>
-                        <SelectTrigger className="w-24 shrink-0">
+                        <SelectTrigger className="w-24 shrink-0" aria-label="Revenue currency">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -479,14 +532,14 @@ export function OrganizationForm({
                         </SelectContent>
                       </Select>
                       <input type="hidden" name="revenueCurrency" value={revenueCurrency} />
-                      <MoneyInput key={`rev-${revenueAmount}`} name="revenueAmount" currency={revenueCurrency} defaultValue={revenueAmount} className="flex-1" />
+                      <MoneyInput key={`rev-${revenueAmount}`} id="revenueAmount" name="revenueAmount" currency={revenueCurrency} defaultValue={revenueAmount} className="flex-1" />
                     </div>
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="ebitdaAmount">EBITDA</Label>
                     <div className="flex gap-2">
                       <Select value={ebitdaCurrency} onValueChange={setEbitdaCurrency}>
-                        <SelectTrigger className="w-24 shrink-0">
+                        <SelectTrigger className="w-24 shrink-0" aria-label="EBITDA currency">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -498,16 +551,33 @@ export function OrganizationForm({
                         </SelectContent>
                       </Select>
                       <input type="hidden" name="ebitdaCurrency" value={ebitdaCurrency} />
-                      <MoneyInput key={`eb-${ebitdaAmount}`} name="ebitdaAmount" currency={ebitdaCurrency} defaultValue={ebitdaAmount} className="flex-1" />
+                      <MoneyInput key={`eb-${ebitdaAmount}`} id="ebitdaAmount" name="ebitdaAmount" currency={ebitdaCurrency} defaultValue={ebitdaAmount} className="flex-1" />
                     </div>
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="employeeCountMin">Employees</Label>
-                    <div className="flex items-center gap-2">
-                      <Input id="employeeCountMin" name="employeeCountMin" type="number" min={0} value={employeeMin} onChange={(e) => setEmployeeMin(e.target.value)} />
-                      <span className="text-[var(--color-ink-subtle)]">to</span>
-                      <Input name="employeeCountMax" type="number" min={0} value={employeeMax} onChange={(e) => setEmployeeMax(e.target.value)} />
-                    </div>
+                    <Label htmlFor="employeeBand">Employees</Label>
+                    <Select
+                      value={employeeBand}
+                      onValueChange={(v) => {
+                        setEmployeeBand(v);
+                        const band = EMPLOYEE_BANDS.find((b) => b.value === v);
+                        setEmployeeMin(band ? String(band.min) : "");
+                        setEmployeeMax(band && band.max !== null ? String(band.max) : "");
+                      }}
+                    >
+                      <SelectTrigger id="employeeBand">
+                        <SelectValue placeholder="Select a band" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {EMPLOYEE_BANDS.map((b) => (
+                          <SelectItem key={b.value} value={b.value}>
+                            {b.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <input type="hidden" name="employeeCountMin" value={employeeMin} />
+                    <input type="hidden" name="employeeCountMax" value={employeeMax} />
                   </div>
                 </div>
               </section>

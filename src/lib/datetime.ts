@@ -1,4 +1,5 @@
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
+import { formatDistanceToNow as dfFormatDistanceToNow, formatDistanceToNowStrict as dfFormatDistanceToNowStrict } from "date-fns";
 
 /**
  * Round 4 Part A item 5 (React error #418, hydration): every date must render
@@ -29,9 +30,19 @@ export function formatLongDate(date: Date | string | number): string {
   return formatInLondon(date, "d MMMM yyyy");
 }
 
+/** "Mon 11 Jan 2027" — the date menu's own text input display (R6 screen 08). */
+export function formatDateMenu(date: Date | string | number): string {
+  return formatInLondon(date, "EEE d MMM yyyy");
+}
+
 /** "Nov 2026" */
 export function formatMonthYear(date: Date | string | number): string {
   return formatInLondon(date, "MMM yyyy");
+}
+
+/** "Sun 29 Nov" -- Tasks quick add's "Task added for ..." toast (R6 T2). */
+export function formatShortWeekdayDate(date: Date | string | number): string {
+  return formatInLondon(date, "EEE d MMM");
 }
 
 /** "14:05" */
@@ -110,6 +121,37 @@ export function formatAuditWhen(date: Date | string | number): string {
   if (isTodayInLondon(date)) return `Today, ${formatTime(date)}`;
   if (isYesterdayInLondon(date)) return `Yesterday, ${formatTime(date)}`;
   return formatInLondon(date, "d MMM, HH:mm");
+}
+
+/** "Today" / "Yesterday" / "3 days ago" / falls back to "27 Nov" past a week -- R6 screen 01 "With us" card's "Last contact". */
+export function formatRelativeShort(date: Date | string | number): string {
+  if (isTodayInLondon(date)) return "Today";
+  if (isYesterdayInLondon(date)) return "Yesterday";
+  const days = Math.round((startOfTodayInLondon().getTime() - fromZonedTime(`${londonDayKey(date)} 00:00:00`, LONDON).getTime()) / (24 * 60 * 60 * 1000));
+  if (days > 0 && days < 7) return `${days} days ago`;
+  return formatShortDate(date);
+}
+
+/**
+ * Round 6 U3: date-fns renders anything under a second old as "0 seconds" (or
+ * "0 seconds ago" with addSuffix) -- technically correct right after a record
+ * is created, but reads like a lie. Every relative-time display in the app
+ * should go through these two instead of calling date-fns directly, so this
+ * is fixed once at the source rather than wherever it happens to show up
+ * next (invite timestamps, last signed in, password changed, etc).
+ */
+function justNow(value: string): string {
+  return /^0 seconds( ago)?$/.test(value) ? "just now" : value;
+}
+
+/** "3 days ago" / "just now" -- date-fns formatDistanceToNowStrict, zero-second case fixed. */
+export function formatRelativeToNowStrict(date: Date | string | number, options?: { addSuffix?: boolean }): string {
+  return justNow(dfFormatDistanceToNowStrict(date, options));
+}
+
+/** "about 3 hours ago" / "just now" -- date-fns formatDistanceToNow, zero-second case fixed. */
+export function formatRelativeToNow(date: Date | string | number, options?: { addSuffix?: boolean }): string {
+  return justNow(dfFormatDistanceToNow(date, options));
 }
 
 /** Midnight on the Sunday that starts the given date's London week, as a UTC instant. */

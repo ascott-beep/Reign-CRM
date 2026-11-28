@@ -35,7 +35,7 @@ test("create a fund and a portfolio company, then connect them via an investment
   await page.goto("/organisations/new");
   await page.getByLabel("Organisation name").fill(companyName);
   await page.getByLabel("Type").click();
-  await page.getByRole("option", { name: "Portfolio Company", exact: true }).click();
+  await page.getByRole("option", { name: "Portfolio company", exact: true }).click();
   await page.getByRole("button", { name: "Create organisation" }).click();
   await confirmDuplicateIfPresent(page, "Create organisation");
   await expect(page.getByRole("heading", { name: companyName })).toBeVisible();

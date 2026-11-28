@@ -1,4 +1,4 @@
-import { Sparkles, Building2, Briefcase, TrendingUp, Users, CornerDownLeft } from "lucide-react";
+import { Sparkles, Building2, Briefcase, TrendingUp, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { PanelRow, SearchGroup } from "./types";
@@ -44,7 +44,6 @@ export function AskAiResultsView({
           <span className="min-w-0 flex-1 truncate text-[var(--color-ink)]">
             Ask AI about &ldquo;{query}&rdquo;
           </span>
-          <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-[var(--color-ink-subtle)]" />
         </button>
       </div>
 
@@ -57,7 +56,8 @@ export function AskAiResultsView({
             const Icon = GROUP_ICON[group.type] ?? Building2;
             return (
               <div key={group.type} className="px-2 py-1.5">
-                <p className="px-0.5 pb-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">{group.label}</p>
+                {/* Round 6 Part H (S2): sentence case, not the CSS uppercase transform this used to have regardless of group.label's own casing. */}
+                <p className="px-0.5 pb-1.5 text-[11px] font-medium tracking-wide text-[var(--color-ink-subtle)]">{group.label}</p>
                 {group.items.map((item) => {
                   const i = rows.findIndex((r) => r.kind === "result" && r.item.id === item.id && r.groupLabel === group.label);
                   return (

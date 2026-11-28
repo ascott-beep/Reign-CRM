@@ -13,6 +13,11 @@ const OVERRIDES: Record<string, string> = {
 
   // OrganizationType
   PE_FUND: "PE Fund",
+  // Round 6 Part H (I4): sentence case, used fresh on the new signal detail
+  // page's Linked table -- the rest of this enum (ADVISER, LENDER, OTHER) is
+  // already a single word.
+  PORTFOLIO_COMPANY: "Portfolio company",
+  OTHER_COMPANY: "Other company",
 
   // CandidateRating
   A_STRONG: "A · Strong",
@@ -21,11 +26,38 @@ const OVERRIDES: Record<string, string> = {
   D_NOT_RELEVANT: "D · Not Relevant",
   NOT_RATED: "Not Rated",
 
-  // Seniority
-  BOARD_OR_C_SUITE: "Board / C-Suite",
-  N_MINUS_1: "N-1 (Direct Report to C-Suite)",
+  // Seniority (Round 6 P7: sentence case throughout, "C-suite" not "C-Suite")
+  BOARD_OR_C_SUITE: "Board / C-suite",
+  N_MINUS_1: "N-1 (direct report to C-suite)",
   DIRECTOR_OR_VP: "Director / VP",
+  HEAD_OF: "Head of",
+  SENIOR_MANAGER: "Senior manager",
+  INDIVIDUAL_CONTRIBUTOR: "Individual contributor",
   CONSULTANT_OR_INTERIM: "Consultant / Interim",
+
+  // Equity (Round 6 P7)
+  SWEET_EQUITY: "Sweet equity",
+  CO_INVEST: "Co-invest",
+
+  // Looking status (Round 6 P7)
+  ACTIVELY_LOOKING: "Actively looking",
+  OPEN_TO_OFFERS: "Open to offers",
+  NOT_LOOKING: "Not looking",
+  PLACED_BY_US: "Placed by us",
+
+  // Open-to and deal experience (Round 6 P9 record page — same labels the person form's PillSelects already use)
+  NON_EXEC: "Non-exec",
+  BUY_AND_BUILD: "Buy and build",
+  CARVE_OUT: "Carve-out",
+  EXIT_OR_SALE: "Exit or sale",
+  IPO: "IPO",
+
+  // Consent status / legal basis (Round 6 P9 Audit tab — sentence case, not humanizeEnum's Title Case)
+  NOT_REQUESTED: "Not requested",
+  NOT_REQUIRED: "Not required",
+  LEGITIMATE_INTEREST: "Legitimate interest",
+  LEGAL_OBLIGATION: "Legal obligation",
+  NOT_SET: "Not set",
 
   // StakeholderRole
   PROCUREMENT_OR_TERMS: "Procurement / Terms",
@@ -43,6 +75,22 @@ const OVERRIDES: Record<string, string> = {
   CONTACT_IDENTIFIED: "Contact identified",
   DISCOVERY_ARRANGED: "Discovery arranged",
   PROPOSAL_OR_TERMS: "Proposal and terms",
+
+  // OpportunitySource (Round 6 Q5: "Existing Relationship" and the rest of this
+  // list were Title Case via humanizeEnum's default split-and-capitalise; every
+  // multi-word value gets the same sentence-case override as P7, not just the
+  // one the QA note happened to screenshot)
+  // Round 6 Part H (I3): CANDIDATE_INTELLIGENCE is the only "sourced from
+  // intelligence" value this enum has -- there's no separate
+  // MARKET_INTELLIGENCE value to switch to, so this keeps the enum and only
+  // renames its label, which read oddly ("Candidate intelligence") on an
+  // opportunity converted from a signal about a client's leadership change,
+  // not a candidate.
+  CANDIDATE_INTELLIGENCE: "Intelligence",
+  FUND_INTRODUCTION: "Fund introduction",
+  CLIENT_INBOUND: "Client inbound",
+  EXISTING_RELATIONSHIP: "Existing relationship",
+  WEBSITE_INBOUND: "Website inbound",
 
   // Fee / engagement
   PERCENTAGE_OF_BASE: "% of Base Salary",
@@ -79,6 +127,23 @@ const OVERRIDES: Record<string, string> = {
   WRONG_COMPANY: "Wrong company",
   ALREADY_KNEW: "We already knew",
 
+  // IntelligenceType (Round 6 Part H, I2/I4: "Leadership Change" etc. were
+  // Title Case via humanizeEnum; sentence case throughout, matching every
+  // other multi-word enum fixed on this branch).
+  LEADERSHIP_CHANGE: "Leadership change",
+  POTENTIAL_VACANCY: "Potential vacancy",
+  ACTIVE_VACANCY: "Active vacancy",
+  INTERNATIONAL_EXPANSION: "International expansion",
+  EXIT_PREPARATION: "Exit preparation",
+  FINANCE_TEAM_WEAKNESS: "Finance team weakness",
+  FAILED_SEARCH: "Failed search",
+  AGENCY_DISSATISFACTION: "Agency dissatisfaction",
+  CANDIDATE_MOVEMENT: "Candidate movement",
+
+  // IntelligenceReviewState (Round 6 Part H, I4 Signal facts "Status" --
+  // matches the review queue's own tab names, not a raw "Pending Review").
+  PENDING_REVIEW: "To review",
+
   // InterviewOutcome
   COMPLETED_PROGRESS: "Positive, moved forward",
   COMPLETED_HOLD: "On hold",
@@ -92,6 +157,19 @@ export function label(value: string | null | undefined): string {
   if (!value) return "";
   return OVERRIDES[value] ?? humanizeEnum(value);
 }
+
+/**
+ * Round 6 Part H (I2, I4): the Log signal dialog's "How sure are we?" toggle
+ * and the signal detail page's "How sure" fact both need the same three
+ * friendly words for IntelligenceConfidence, not label()'s raw enum
+ * humanisation ("Unverified", "Partially Verified", "Verified") -- kept here,
+ * shared, rather than each screen inventing its own wording.
+ */
+export const INTELLIGENCE_CONFIDENCE_LABEL: Record<"UNVERIFIED" | "PARTIALLY_VERIFIED" | "VERIFIED", string> = {
+  UNVERIFIED: "Rumour",
+  PARTIALLY_VERIFIED: "Likely",
+  VERIFIED: "Verified",
+};
 
 /** Short role label for the Users table and invite dialog (screen 12/d13) — label() above is used elsewhere (sidebar, etc). */
 export const ROLE_SHORT_LABEL: Record<string, string> = {

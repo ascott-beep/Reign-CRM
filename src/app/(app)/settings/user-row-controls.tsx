@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { MoreHorizontal } from "lucide-react";
 import {
   DropdownMenu,
@@ -12,12 +13,17 @@ import {
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { FormErrorBanner } from "@/components/ui/form-error-banner";
+import { useToast } from "@/components/shell/toast-provider";
 import {
   setUserActiveAction,
   resendInviteAction,
   cancelInviteAction,
   sendPasswordResetToUserAction,
   reassignOpenWorkAction,
+  updateUserNameAction,
 } from "./actions";
 
 type OtherUser = { id: string; firstName: string; lastName: string };
@@ -25,12 +31,16 @@ type OtherUser = { id: string; firstName: string; lastName: string };
 /** Round 4 screen 35 (R4SetUsers) — role moved to its own inline select (see UserRoleSelect); this "⋯" menu now only holds the less frequent actions. */
 export function UserRowMenu({
   userId,
+  firstName,
+  lastName,
   active,
   isSelf,
   hasPassword,
   otherActiveUsers,
 }: {
   userId: string;
+  firstName: string;
+  lastName: string;
   active: boolean;
   isSelf: boolean;
   hasPassword: boolean;
@@ -38,6 +48,7 @@ export function UserRowMenu({
 }) {
   const [, startTransition] = useTransition();
   const [reassignOpen, setReassignOpen] = useState(false);
+  const [editNameOpen, setEditNameOpen] = useState(false);
 
   return (
     <DropdownMenu>
@@ -51,8 +62,17 @@ export function UserRowMenu({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        <DropdownMenuItem
+          onSelect={(e) => {
+            e.preventDefault();
+            setTimeout(() => setEditNameOpen(true), 0);
+          }}
+        >
+          Edit name
+        </DropdownMenuItem>
         {!hasPassword ? (
           <>
+            <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => startTransition(() => resendInviteAction(userId))}>Resend invite</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => startTransition(() => cancelInviteAction(userId))} className="text-[var(--color-warn)]">
               Cancel invite
@@ -60,6 +80,7 @@ export function UserRowMenu({
           </>
         ) : (
           <>
+            <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => startTransition(() => sendPasswordResetToUserAction(userId))}>Send password reset</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -81,8 +102,79 @@ export function UserRowMenu({
           </>
         )}
       </DropdownMenuContent>
+      <EditUserNameDialog userId={userId} firstName={firstName} lastName={lastName} open={editNameOpen} onClose={() => setEditNameOpen(false)} />
       <ReassignWorkDialog userId={userId} open={reassignOpen} onOpenChange={setReassignOpen} otherActiveUsers={otherActiveUsers} />
     </DropdownMenu>
+  );
+}
+
+/** Round 6 U2 — "Admins can't change another user's name in Users." Same try/catch + FormErrorBanner pattern as every other small save dialog on this branch (e.g. CandidateProfileDialog). */
+function EditUserNameDialog({
+  userId,
+  firstName,
+  lastName,
+  open,
+  onClose,
+}: {
+  userId: string;
+  firstName: string;
+  lastName: string;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const { showToast } = useToast();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(formData: FormData) {
+    setPending(true);
+    setError(null);
+    try {
+      await updateUserNameAction(userId, formData);
+      onClose();
+      // Same gap as U1's fix on My profile: revalidatePath alone doesn't update
+      // this already-rendered list, and when this is a self-edit, the session
+      // cookie unstable_update just set isn't visible to the sidebar until a
+      // fresh request reads it either -- router.refresh() covers both.
+      router.refresh();
+      showToast({ kind: "success", title: "Saved" });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong saving this. Try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Edit name</DialogTitle>
+        </DialogHeader>
+        <form action={handleSubmit} className="flex flex-col gap-4">
+          <FormErrorBanner message={error ?? undefined} />
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="editFirstName">First name</Label>
+              <Input id="editFirstName" name="firstName" defaultValue={firstName} required />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="editLastName">Last name</Label>
+              <Input id="editLastName" name="lastName" defaultValue={lastName} required />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={pending}>
+              {pending ? "Saving…" : "Save"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

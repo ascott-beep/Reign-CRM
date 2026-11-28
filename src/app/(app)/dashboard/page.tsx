@@ -13,8 +13,7 @@ import {
   OPEN_OPPORTUNITY_STAGES,
   OPPORTUNITY_STAGE_SHORT_LABEL,
   LIVE_MANDATE_STATUSES,
-  MANDATE_STATUS_SHORT_LABEL,
-  MANDATE_STAGE_AXIS_LABELS,
+  MANDATE_STAGE_BAR_LABELS,
   INTELLIGENCE_TYPE_SHORT_LABEL,
   mandateStagePosition,
   weightedOpportunityValue,
@@ -287,7 +286,8 @@ export default async function DashboardPage() {
     org: m.hiringOrganization.name,
     candidateCount: m.candidateProcesses.filter((c) => isCandidateInPlay(c.stage)).length,
     position: mandateStagePosition(m.status as (typeof LIVE_MANDATE_STATUSES)[number]),
-    stageLabel: MANDATE_STATUS_SHORT_LABEL[m.status as (typeof LIVE_MANDATE_STATUSES)[number]] ?? label(m.status),
+    // Round 6 V1: the full stage name, from the same MANDATE_STAGE_BAR_LABELS the real mandate record's stage bar uses (mandates/stage-bar.tsx) -- not an abbreviation of its own that could drift from it.
+    stageLabel: MANDATE_STAGE_BAR_LABELS[m.status as (typeof LIVE_MANDATE_STATUSES)[number]],
   }));
 
   // --- Weighted pipeline ---------------------------------------------------
@@ -368,7 +368,7 @@ export default async function DashboardPage() {
           <div className="flex items-baseline justify-between">
             <h2 className="m-0 text-[15px] font-medium">Today</h2>
             <Link href="/tasks" className="text-[12.5px] text-[var(--color-ink2)] no-underline">
-              Open work queue →
+              Open work queue
             </Link>
           </div>
           <div className="mt-2 flex flex-1 flex-col justify-between">
@@ -400,10 +400,9 @@ export default async function DashboardPage() {
           <div className="flex items-baseline justify-between">
             <h2 className="m-0 text-[15px] font-medium">Live mandates</h2>
             <Link href="/mandates" className="text-[12.5px] text-[var(--color-ink2)] no-underline">
-              All mandates →
+              All mandates
             </Link>
           </div>
-          <div className="mt-0.5 text-[12.5px] text-[var(--color-muted)]">Stage reached, brief to offer</div>
           <div className="mt-1.5 flex flex-1 flex-col justify-around">
             {liveMandatePanelRows.length === 0 ? (
               <p className="py-6 text-sm text-[var(--color-muted)]">No live mandates yet.</p>
@@ -437,9 +436,11 @@ export default async function DashboardPage() {
             <span>
               {candidatesInPlayTotal} candidate{candidatesInPlayTotal === 1 ? "" : "s"} in play
             </span>
-            <span className="flex justify-between">
-              {MANDATE_STAGE_AXIS_LABELS.map((l) => (
-                <span key={l}>{l}</span>
+            <span className="flex justify-between gap-1">
+              {LIVE_MANDATE_STATUSES.map((s) => (
+                <span key={s} className="truncate">
+                  {MANDATE_STAGE_BAR_LABELS[s]}
+                </span>
               ))}
             </span>
             <span />
@@ -509,7 +510,7 @@ export default async function DashboardPage() {
           <div className="flex justify-between border-t border-[var(--color-line)] pt-2.5 text-xs text-[var(--color-muted)]">
             <span>Logged by your team</span>
             <Link href="/intelligence" className="text-[var(--color-ink2)] no-underline">
-              Connect feeds →
+              Connect feeds
             </Link>
           </div>
         </div>

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
+import { unstable_update } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { requireUser, requireAdmin } from "@/lib/permissions";
 import { inviteUserSchema, workspaceSettingsSchema, currencySettingsSchema, staleThresholdsSchema, lookupItemSchema, aiResearchSettingsSchema } from "@/lib/validation/settings";
@@ -10,9 +11,16 @@ import { CURRENCY_CODES } from "@/lib/currency";
 import { createPasswordToken } from "@/lib/password-tokens";
 import { sendInviteEmail, sendPasswordResetEmail } from "@/lib/email";
 import { baseUrl } from "@/lib/base-url";
-import { ROLE_SHORT_LABEL } from "@/lib/labels";
+import { ROLE_SHORT_LABEL, OPPORTUNITY_STAGE_PROBABILITY } from "@/lib/labels";
 
-export type SettingsFormState = { errors?: Record<string, string[]>; success?: boolean };
+export type SettingsFormState = {
+  errors?: Record<string, string[]>;
+  success?: boolean;
+  /** Round 6 U3 — whether the invite email actually went out, so the dialog can tell the two cases apart instead of always saying "Invite sent". */
+  emailSent?: boolean;
+  /** Set only when emailSent is false, so the admin has something to copy and send themselves. */
+  inviteUrl?: string;
+};
 
 /** Section 9.5 / d13 — invites a user by email instead of setting a temporary password. */
 export async function inviteUserAction(_prev: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
@@ -34,10 +42,11 @@ export async function inviteUserAction(_prev: SettingsFormState, formData: FormD
 
   const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: user.workspaceId }, select: { name: true } });
   const token = await createPasswordToken(created.id, "INVITE");
-  await sendInviteEmail({
+  const inviteUrl = `${baseUrl()}/set-password?token=${token}&purpose=invite`;
+  const { sent } = await sendInviteEmail({
     to: created.email,
     firstName: created.firstName,
-    url: `${baseUrl()}/set-password?token=${token}&purpose=invite`,
+    url: inviteUrl,
     inviterName: `${user.firstName} ${user.lastName}`,
     workspaceName: workspace.name,
     roleLabel: ROLE_SHORT_LABEL[data.role] ?? data.role,
@@ -45,7 +54,10 @@ export async function inviteUserAction(_prev: SettingsFormState, formData: FormD
   });
 
   revalidatePath("/settings/users");
-  return { success: true };
+  // Round 6 U3 -- email isn't set up in dev (no RESEND_API_KEY), so sendInviteEmail
+  // already quietly no-ops; the dialog needs to know that happened so it can say so
+  // and hand back a link to copy, instead of claiming "Invite sent" either way.
+  return { success: true, emailSent: sent, inviteUrl: sent ? undefined : inviteUrl };
 }
 
 /** Sends a fresh invite link, e.g. if the first one expired — row menu action in screen 12. */
@@ -111,6 +123,28 @@ export async function setUserRoleAction(userId: string, role: string) {
 
   await prisma.user.update({ where: { id: userId }, data: { role: role as any } });
   await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "User", entityId: userId, action: "UPDATE", changedFields: { role } });
+  revalidatePath("/settings/users");
+}
+
+/**
+ * Round 6 U2 — "Edit name" on a user's ⋯ menu in Users; previously only role
+ * could be changed there, name could only be changed by the person themselves
+ * in My profile. Throws on a bad save so the caller's try/catch can show it
+ * through FormErrorBanner, same pattern as upsertCandidateProfileAction etc.
+ */
+export async function updateUserNameAction(userId: string, formData: FormData) {
+  const user = await requireUser();
+  requireAdmin(user.role);
+
+  const firstName = String(formData.get("firstName") ?? "").trim();
+  const lastName = String(formData.get("lastName") ?? "").trim();
+  if (!firstName || !lastName) throw new Error("First and last name are required.");
+
+  await prisma.user.update({ where: { id: userId }, data: { firstName, lastName } });
+  await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "User", entityId: userId, action: "UPDATE", changedFields: { firstName, lastName } });
+  // U1's fix applies here too when an admin edits their own name through this
+  // dialog rather than My profile -- otherwise the session keeps the old name.
+  if (userId === user.id) await unstable_update({ user: { firstName, lastName } });
   revalidatePath("/settings/users");
 }
 
@@ -257,22 +291,33 @@ export async function updateStaleThresholdsAction(formData: FormData) {
   revalidatePath("/settings/workspace");
 }
 
-export async function updateStageProbabilitiesAction(formData: FormData) {
+/**
+ * Round 6 U7 — "% win" moved from inline number boxes with a page-level
+ * "Save probabilities" button into each stage's own edit pop-up, so this now
+ * saves one stage at a time. Merges onto whatever's already stored (falling
+ * back to the built-in defaults) rather than replacing the whole JSON column,
+ * so editing one stage can't wipe out the others the old bulk action read in
+ * one go.
+ */
+export async function updateStageProbabilityAction(stage: string, formData: FormData) {
   const user = await requireUser();
   requireAdmin(user.role);
 
-  const stages = ["SIGNAL_IDENTIFIED", "CONTACT_IDENTIFIED", "CONTACTED", "DISCOVERY_ARRANGED", "QUALIFIED", "PROPOSAL_OR_TERMS"];
-  const probabilities: Record<string, number> = {};
-  for (const stage of stages) {
-    const raw = formData.get(stage);
-    const value = Number(raw);
-    if (Number.isFinite(value) && value >= 0 && value <= 100) probabilities[stage] = value;
-  }
-  probabilities.WON = 100;
-  probabilities.LOST = 0;
+  const raw = formData.get("probability");
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0 || value > 100) throw new Error("Win % must be a number between 0 and 100.");
+
+  const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: user.workspaceId }, select: { opportunityStageProbabilities: true } });
+  const probabilities = {
+    ...OPPORTUNITY_STAGE_PROBABILITY,
+    ...((workspace.opportunityStageProbabilities as Record<string, number> | null) ?? {}),
+    [stage]: value,
+    WON: 100,
+    LOST: 0,
+  };
 
   await prisma.workspace.update({ where: { id: user.workspaceId }, data: { opportunityStageProbabilities: probabilities } });
-  await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Workspace", entityId: user.workspaceId, action: "UPDATE", changedFields: { opportunityStageProbabilities: probabilities } });
+  await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Workspace", entityId: user.workspaceId, action: "UPDATE", changedFields: { [stage]: value } });
   revalidatePath("/settings/pipeline-stages");
 }
 
@@ -429,6 +474,10 @@ export async function updateProfileAction(formData: FormData) {
   const timezone = String(formData.get("timezone") ?? "").trim();
   if (!firstName || !lastName) throw new Error("First and last name are required.");
   await prisma.user.update({ where: { id: user.id }, data: { firstName, lastName, timezone: timezone || undefined } });
+  // Round 6 Part A item 7 (U1) — the sidebar and everywhere else read the
+  // name from the session (requireUser() -> session.user), not a fresh DB
+  // query, so without this the new name doesn't show anywhere until sign-out.
+  await unstable_update({ user: { firstName, lastName } });
   revalidatePath("/settings/profile");
 }
 
@@ -448,7 +497,10 @@ export async function changePasswordAction(_prev: ChangePasswordState, formData:
   if (!valid) return { error: "Current password is incorrect." };
 
   const passwordHash = await bcrypt.hash(newPassword, 12);
-  await prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
+  // Round 6 U4: passwordChangedAt only moves here and in set-password's actions.ts
+  // (the only two places the password itself is actually written) -- never on a
+  // plain profile save, which used to borrow the generic `updatedAt` column instead.
+  await prisma.user.update({ where: { id: user.id }, data: { passwordHash, passwordChangedAt: new Date() } });
   return { success: true };
 }
 

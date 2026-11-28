@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -90,11 +91,11 @@ export function PlaceCandidateDialog({
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="placementDate">Placement date</Label>
-              <Input id="placementDate" name="placementDate" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} />
+              <DateMenu id="placementDate" name="placementDate" required defaultValue={new Date().toISOString().slice(0, 10)} />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="startDate">Start date</Label>
-              <Input id="startDate" name="startDate" type="date" />
+              <DateMenu id="startDate" name="startDate" />
             </div>
           </div>
           <div className="flex flex-col gap-1.5">

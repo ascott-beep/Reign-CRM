@@ -6,9 +6,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { initials } from "@/lib/utils";
-import { formatDistanceToNowStrict } from "date-fns";
+import { formatRelativeToNowStrict } from "@/lib/datetime";
 import { updateProfileAction } from "../actions";
 import { ChangePasswordDialog } from "./change-password-dialog";
+import { ProfileForm } from "./profile-form";
 
 /** Round 4 screen 32 (R4SetProfile). One "My profile" section heading; "Settings" lives on the layout above. */
 export default async function ProfilePage() {
@@ -23,7 +24,7 @@ export default async function ProfilePage() {
       <Card className="mb-5">
         <CardContent className="pt-4">
           <h3 className="mb-4 text-sm font-semibold">Your details</h3>
-          <form action={updateProfileAction} className="flex flex-col gap-4">
+          <ProfileForm action={updateProfileAction}>
             <div className="flex items-center gap-3">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--color-navy)] text-[13px] font-semibold text-[var(--color-navy-ink)]">
                 {initials(record.firstName, record.lastName)}
@@ -65,7 +66,7 @@ export default async function ProfilePage() {
             <div>
               <Button type="submit">Save</Button>
             </div>
-          </form>
+          </ProfileForm>
         </CardContent>
       </Card>
 
@@ -76,7 +77,7 @@ export default async function ProfilePage() {
             <div>
               <p className="text-sm text-[var(--color-ink)]">Password</p>
               <p className="text-xs text-[var(--color-ink-subtle)]">
-                Last changed {formatDistanceToNowStrict(record.updatedAt, { addSuffix: true })}
+                Last changed {formatRelativeToNowStrict(record.passwordChangedAt ?? record.createdAt, { addSuffix: true })}
               </p>
             </div>
             <ChangePasswordDialog />

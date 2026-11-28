@@ -40,7 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ]);
 
   return (
-    <AskAtlasProvider suggestedQuestions={suggestedQuestions}>
+    <AskAtlasProvider suggestedQuestions={suggestedQuestions} aiConnected={Boolean(process.env.ANTHROPIC_API_KEY)}>
       <ToastProvider>
         <ResearchPanelProvider>
         <div className="flex h-screen overflow-hidden bg-[var(--color-bg)]">

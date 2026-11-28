@@ -1,18 +1,18 @@
 import { z } from "zod";
 import { PersonType, PersonRelationshipStatus } from "@prisma/client";
-import { cleanDashes } from "@/lib/validation/clean-text";
+import { cleanDashes, addProtocol } from "@/lib/validation/clean-text";
 
 const emptyToUndefined = (v: unknown) => (v === "" ? undefined : v);
 
 export const personFormSchema = z.object({
-  firstName: z.preprocess(cleanDashes, z.string().trim().min(1, "First name is required").max(120)),
-  lastName: z.preprocess(cleanDashes, z.string().trim().min(1, "Last name is required").max(120)),
+  firstName: z.preprocess(cleanDashes, z.string().trim().min(1, "Add a first name").max(120)),
+  lastName: z.preprocess(cleanDashes, z.string().trim().min(1, "Add a last name").max(120)),
   preferredName: z.preprocess(emptyToUndefined, z.string().trim().max(120).optional()),
   pronouns: z.preprocess(emptyToUndefined, z.string().trim().max(60).optional()),
-  primaryEmail: z.preprocess(emptyToUndefined, z.string().trim().toLowerCase().email("Enter a valid email").optional()),
-  secondaryEmail: z.preprocess(emptyToUndefined, z.string().trim().toLowerCase().email("Enter a valid email").optional()),
+  primaryEmail: z.preprocess(emptyToUndefined, z.string().trim().toLowerCase().email("That email looks incomplete").optional()),
+  secondaryEmail: z.preprocess(emptyToUndefined, z.string().trim().toLowerCase().email("That email looks incomplete").optional()),
   primaryPhone: z.preprocess(emptyToUndefined, z.string().trim().max(40).optional()),
-  linkedinUrl: z.preprocess(emptyToUndefined, z.string().trim().url("Enter a valid URL").optional()),
+  linkedinUrl: z.preprocess(addProtocol, z.string().trim().url("Enter a valid LinkedIn link").optional()),
   city: z.preprocess(emptyToUndefined, z.string().trim().max(120).optional()),
   region: z.preprocess(emptyToUndefined, z.string().trim().max(120).optional()),
   countryCode: z.preprocess(emptyToUndefined, z.string().trim().length(2).optional()),
@@ -39,16 +39,16 @@ export const personFormSchema = z.object({
   seniority: z.preprocess(emptyToUndefined, z.string().optional()),
 
   // Candidate-only
-  peBackedRolesCount: z.coerce.number().int().min(0).optional().nullable(),
-  exitsDelivered: z.coerce.number().int().min(0).optional().nullable(),
-  yearsInRole: z.coerce.number().int().min(0).optional().nullable(),
+  peBackedRolesCount: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).optional().nullable()),
+  exitsDelivered: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).optional().nullable()),
+  yearsInRole: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).optional().nullable()),
   dealExperience: z.preprocess((v) => (Array.isArray(v) ? v : v ? [v] : []), z.array(z.string())).optional(),
   candidateSectorIds: z.preprocess((v) => (Array.isArray(v) ? v : v ? [v] : []), z.array(z.string())).optional(),
-  currentBaseAmount: z.coerce.number().min(0).optional().nullable(),
+  currentBaseAmount: z.preprocess(emptyToUndefined, z.coerce.number().min(0).optional().nullable()),
   currentBaseCurrency: z.preprocess(emptyToUndefined, z.string().trim().length(3).optional()),
-  currentBonusPercentage: z.coerce.number().min(0).max(1000).optional().nullable(),
+  currentBonusPercentage: z.preprocess(emptyToUndefined, z.coerce.number().min(0).max(1000).optional().nullable()),
   equityType: z.preprocess(emptyToUndefined, z.string().optional()),
-  noticePeriodValue: z.coerce.number().int().min(0).optional().nullable(),
+  noticePeriodValue: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).optional().nullable()),
   noticePeriodUnit: z.preprocess(emptyToUndefined, z.string().trim().max(40).optional()),
   openTo: z.preprocess((v) => (Array.isArray(v) ? v : v ? [v] : []), z.array(z.string())).optional(),
   lookingStatus: z.preprocess(emptyToUndefined, z.string().optional()),
@@ -85,12 +85,12 @@ export const candidateProfileSchema = z.object({
   personId: z.string().min(1),
   status: z.string().min(1),
   rating: z.string().min(1),
-  totalYearsExperience: z.coerce.number().int().min(0).optional().nullable(),
-  currentBaseAmount: z.coerce.number().min(0).optional().nullable(),
+  totalYearsExperience: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).optional().nullable()),
+  currentBaseAmount: z.preprocess(emptyToUndefined, z.coerce.number().min(0).optional().nullable()),
   currentBaseCurrency: z.preprocess(emptyToUndefined, z.string().trim().length(3).optional()),
-  expectedBaseAmount: z.coerce.number().min(0).optional().nullable(),
+  expectedBaseAmount: z.preprocess(emptyToUndefined, z.coerce.number().min(0).optional().nullable()),
   expectedBaseCurrency: z.preprocess(emptyToUndefined, z.string().trim().length(3).optional()),
-  noticePeriodValue: z.coerce.number().int().min(0).optional().nullable(),
+  noticePeriodValue: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).optional().nullable()),
   noticePeriodUnit: z.preprocess(emptyToUndefined, z.string().trim().max(40).optional()),
   careerSummary: z.preprocess(emptyToUndefined, z.string().trim().max(4000).optional()),
   motivation: z.preprocess(emptyToUndefined, z.string().trim().max(2000).optional()),

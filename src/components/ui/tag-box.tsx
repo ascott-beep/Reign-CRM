@@ -42,10 +42,16 @@ export function TagBox({
     onChange(value.filter((x) => x !== v));
   }
 
+  // Round 6 Part A item 3 (O1): Enter in this box must only ever add a tag,
+  // never submit the surrounding form — preventDefault runs unconditionally,
+  // not just on the allowCustom branch that used to be the only one that did.
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter" && allowCustom && query.trim()) {
+    if (e.key === "Enter") {
       e.preventDefault();
-      add(query.trim());
+      if (query.trim()) {
+        if (allowCustom) add(query.trim());
+        else if (matches[0]) add(matches[0].value);
+      }
     } else if (e.key === "Backspace" && !query && value.length > 0) {
       remove(value[value.length - 1]!);
     }

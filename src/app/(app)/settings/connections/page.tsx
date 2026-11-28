@@ -6,7 +6,7 @@ import { ConnectionRow } from "./connection-card";
 import { AiResearchCard } from "./ai-research-card";
 import { MailboxConnectionCard } from "./mailbox-connection-card";
 import { WhatGetsLoggedCard } from "./what-gets-logged-card";
-import { formatDistanceToNowStrict } from "date-fns";
+import { formatRelativeToNowStrict } from "@/lib/datetime";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Connections" };
@@ -41,7 +41,7 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
   const googleConnection = mailboxConnections.find((c) => c.provider === "GOOGLE") ?? null;
 
   const lastRunDetail = lastRun
-    ? `Last run ${formatDistanceToNowStrict(lastRun.startedAt, { addSuffix: true })} on ${lastRun.organization?.name ?? "a watchlisted company"} · ${
+    ? `Last run ${formatRelativeToNowStrict(lastRun.startedAt, { addSuffix: true })} on ${lastRun.organization?.name ?? "a watchlisted company"} · ${
         lastRun.status === "FAILED" ? "failed" : `${lastRun.signalsFound} signal${lastRun.signalsFound === 1 ? "" : "s"} found`
       }${lastRun.costUsd ? ` · $${lastRun.costUsd.toFixed(2)}` : ""}`
     : "Never run yet.";

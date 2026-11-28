@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Pencil, Sparkles, CalendarClock, Trash2, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,15 +10,18 @@ import { useAskAtlas } from "@/components/shell/ask-atlas/ask-atlas-provider";
 import { changeOpportunityStageAction } from "./actions";
 import { LostReasonDialog, type LostReasonResult } from "./lost-reason-dialog";
 import { OnHoldDialog, type OnHoldResult } from "./on-hold-dialog";
-import { CreateMandateDialog } from "./create-mandate-dialog";
 
 /**
  * Round 3 item 8: "Opportunity header: Won (primary), Lost, (dots)." The old
  * stage dropdown is gone (stage changes happen on the progress bar now —
- * see InteractiveStageBar); this holds just the two outcome buttons plus a
- * "..." menu for On hold / Edit / Ask / Delete. Only rendered for an
- * opportunity that isn't already Won-and-linked-to-a-mandate — the caller
- * (the record page) shows "View live search ->" instead for that case.
+ * see InteractiveStageBar); this holds just Mark lost plus a "..." menu for
+ * On hold / Edit / Ask / Delete. Only rendered for an opportunity that isn't
+ * already Won-and-linked-to-a-mandate — the caller (the record page) shows
+ * "View live search ->" instead for that case.
+ *
+ * Round 6 Q5 (R6 screen 04): "Convert to mandate" moved out of here entirely —
+ * it now sits at the end of the stage bar (see opportunity-stage-bar.tsx),
+ * which is also where its CreateMandateDialog now lives.
  */
 export function OpportunityHeaderActions({
   opportunityId,
@@ -41,29 +43,18 @@ export function OpportunityHeaderActions({
   /** Round 4 screen 09 (R4OppWon): already converted to a mandate -- no Won/Lost, no On hold, no Delete, just Edit and Ask behind the "..." menu. */
   locked?: boolean;
 }) {
-  const router = useRouter();
   const askAtlas = useAskAtlas();
   const [, startTransition] = useTransition();
   const [pendingLost, setPendingLost] = useState(false);
   const [pendingHold, setPendingHold] = useState(false);
-  const [pendingWon, setPendingWon] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   const isLost = currentStage === "LOST";
   const isWonUnconverted = currentStage === "WON" && !locked;
   const isOpen = !isLost && !isWonUnconverted && !locked;
-  // Round 5 screen 08: "Convert to mandate" becomes the main action once the opportunity
-  // reaches the last open stage (or has already reached Won without converting), a plain
-  // secondary button before that, so it stays visible without being the pushy default choice.
-  const isConvertPrimary = currentStage === "PROPOSAL_OR_TERMS" || isWonUnconverted;
 
   return (
     <>
-      {isWonUnconverted || isOpen ? (
-        <Button variant={isConvertPrimary ? "default" : "secondary"} onClick={() => setPendingWon(true)}>
-          Convert to mandate
-        </Button>
-      ) : null}
       {isOpen ? (
         <Button variant="secondary" onClick={() => setPendingLost(true)}>
           Mark lost
@@ -121,15 +112,7 @@ export function OpportunityHeaderActions({
           setPendingHold(false);
         }}
       />
-      <CreateMandateDialog
-        open={pendingWon}
-        opportunityId={pendingWon ? opportunityId : null}
-        onClose={() => {
-          setPendingWon(false);
-          router.refresh();
-        }}
-      />
-      {deleteOpen ? <DeleteDialog type="OPPORTUNITY" id={opportunityId} listHref={listHref} onClose={() => setDeleteOpen(false)} /> : null}
+      {deleteOpen ? <DeleteDialog type="OPPORTUNITY" id={opportunityId} recordLabel={recordName} listHref={listHref} onClose={() => setDeleteOpen(false)} /> : null}
     </>
   );
 }

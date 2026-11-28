@@ -1,6 +1,23 @@
 @import "tailwindcss";
 
 /*
+ * Round 6 Part A item 1 (L1) — without this, the browser's own viewport
+ * scroller (html, not any div inside it) still had room to scroll on a long
+ * page, even though the app shell's own h-screen/overflow-hidden wrapper and
+ * <main>'s overflow-y-auto were already correct: the sidebar and the form's
+ * sticky header scrolled away with the rest of the page because the OUTER
+ * scroll container was moving, not just <main>'s inner one. Pinning html and
+ * body to exactly the viewport height and hiding their own overflow forces
+ * every page's scrolling to happen inside <main> (or a form's own scroll
+ * area), which is the only place with overflow-y-auto.
+ */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+
+/*
  * Reign CRM "Atlas" redesign — design tokens.
  * Source of truth: docs/redesign/SPEC.md section 2 and
  * docs/redesign/tokens.css. Every colour, radius and shadow value below is

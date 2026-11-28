@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { UserX, AlertTriangle, X, Check } from "lucide-react";
+import { AlertTriangle, X, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -9,9 +9,25 @@ import { anonymisePersonAction } from "./gdpr-actions";
 
 const REMOVED = ["Name and contact details", "CV and documents", "Notes and emails", "Employment history"];
 
-/** Round 4 screen 25 (DlgR4Anonymise) — the alternative to deletion for a placed candidate (section 10.1). */
-export function AnonymiseButton({ personId, firstName, mandateTitle }: { personId: string; firstName: string; mandateTitle: string | null }) {
-  const [open, setOpen] = useState(false);
+/**
+ * Round 4 screen 25 (DlgR4Anonymise) — the alternative to deletion for a
+ * placed candidate (section 10.1). Round 6 P9 moves its trigger into the
+ * record page's ⋯ menu, so this is controlled from outside (open/onClose)
+ * rather than owning its own trigger button.
+ */
+export function AnonymiseDialog({
+  personId,
+  firstName,
+  mandateTitle,
+  open,
+  onClose,
+}: {
+  personId: string;
+  firstName: string;
+  mandateTitle: string | null;
+  open: boolean;
+  onClose: () => void;
+}) {
   const [understood, setUnderstood] = useState(false);
   const [pending, startTransition] = useTransition();
 
@@ -24,14 +40,13 @@ export function AnonymiseButton({ personId, firstName, mandateTitle }: { personI
 
   return (
     <>
-      <Button type="button" variant="secondary" onClick={() => setOpen(true)}>
-        <UserX className="h-[14px] w-[14px]" /> Anonymise
-      </Button>
       <Dialog
         open={open}
         onOpenChange={(v) => {
-          setOpen(v);
-          if (!v) setUnderstood(false);
+          if (!v) {
+            setUnderstood(false);
+            onClose();
+          }
         }}
       >
         <DialogContent>
@@ -74,14 +89,14 @@ export function AnonymiseButton({ personId, firstName, mandateTitle }: { personI
           </label>
 
           <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+            <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
             <Button
               type="button"
               variant="destructive"
               disabled={pending || !understood}
-              onClick={() => startTransition(() => anonymisePersonAction(personId).then(() => setOpen(false)))}
+              onClick={() => startTransition(() => anonymisePersonAction(personId).then(() => onClose()))}
             >
               {pending ? "Anonymising…" : "Anonymise"}
             </Button>

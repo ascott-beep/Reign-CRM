@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUser, canMutate, canMergeRecords, PermissionError } from "@/lib/permissions";
 import { personFormSchema, employmentHistorySchema, candidateProfileSchema } from "@/lib/validation/person";
@@ -11,9 +12,24 @@ import { areaNameForPractice, PRACTICES, type Practice } from "@/lib/practices";
 
 export type PersonFormState = {
   errors?: Record<string, string[]>;
+  message?: string;
   duplicates?: Awaited<ReturnType<typeof findPersonDuplicates>>;
   formValues?: Record<string, unknown>;
 };
+
+/**
+ * Round 6 Part A item 2 (P2) — a save that reaches the database must never
+ * throw unhandled: that either crashes the whole page or (for a Server
+ * Action with no error boundary wired up) just silently does nothing from
+ * the user's point of view. Every known-shape error gets a plain English
+ * message; anything else gets a safe generic one, never the raw error.
+ */
+function saveErrorMessage(error: unknown): string {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === "P2002") return "Someone already has that email address saved.";
+  }
+  return "Something went wrong saving this. Try again.";
+}
 
 /** Object.fromEntries would silently keep only the last value for a repeated name (an array field's several hidden inputs) -- getAll per key keeps every one. */
 function readForm(formData: FormData) {
@@ -69,7 +85,9 @@ export async function createPersonAction(_prev: PersonFormState, formData: FormD
   const isCandidate = data.personCategory === "CANDIDATE" || (!data.personCategory && data.personTypes.includes("CANDIDATE"));
   const isClientContact = data.personCategory === "CLIENT_CONTACT" || (!data.personCategory && data.personTypes.includes("CLIENT_CONTACT"));
 
-  const person = await prisma.person.create({
+  let person: Awaited<ReturnType<typeof prisma.person.create>>;
+  try {
+    person = await prisma.person.create({
     data: {
       workspaceId: user.workspaceId,
       firstName: data.firstName,
@@ -104,6 +122,7 @@ export async function createPersonAction(_prev: PersonFormState, formData: FormD
                 rating: "NOT_RATED",
                 consentStatus: "NOT_REQUESTED",
                 legalBasis: "NOT_SET",
+                seniorityValues: data.seniority ? ([data.seniority] as never) : [],
                 peBackedRolesCount: data.peBackedRolesCount ?? null,
                 exitsDelivered: data.exitsDelivered ?? null,
                 totalYearsExperience: data.yearsInRole ?? null,
@@ -138,18 +157,21 @@ export async function createPersonAction(_prev: PersonFormState, formData: FormD
           }
         : undefined,
     },
-  });
+    });
 
-  await syncPersonPracticeAreas(person.id, user.workspaceId, data.practiceAreaIds);
+    await syncPersonPracticeAreas(person.id, user.workspaceId, data.practiceAreaIds);
 
-  await writeAuditLog({
-    workspaceId: user.workspaceId,
-    actorId: user.id,
-    entityType: "Person",
-    entityId: person.id,
-    action: "CREATE",
-    changedFields: { firstName: person.firstName, lastName: person.lastName },
-  });
+    await writeAuditLog({
+      workspaceId: user.workspaceId,
+      actorId: user.id,
+      entityType: "Person",
+      entityId: person.id,
+      action: "CREATE",
+      changedFields: { firstName: person.firstName, lastName: person.lastName },
+    });
+  } catch (error) {
+    return { message: saveErrorMessage(error), formValues: rawWithArrays };
+  }
 
   revalidatePath("/people");
   if (formData.get("intent") === "another") {
@@ -170,41 +192,142 @@ export async function updatePersonAction(personId: string, _prev: PersonFormStat
   const data = parsed.data;
   const before = await prisma.person.findUniqueOrThrow({ where: { id: personId } });
 
-  const updated = await prisma.person.update({
-    where: { id: personId },
-    data: {
-      firstName: data.firstName,
-      lastName: data.lastName,
-      preferredName: data.preferredName ?? null,
-      pronouns: data.pronouns ?? null,
-      primaryEmail: data.primaryEmail ?? null,
-      secondaryEmail: data.secondaryEmail ?? null,
-      primaryPhone: data.primaryPhone ?? null,
-      linkedinUrl: data.linkedinUrl ?? null,
-      city: data.city ?? null,
-      region: data.region ?? null,
-      countryCode: data.countryCode ?? null,
-      personTypes: data.personTypes,
-      relationshipStatus: data.relationshipStatus,
-      relationshipOwnerId: data.relationshipOwnerId ?? null,
-      headlineOverride: data.headlineOverride ?? null,
-      currentOrganizationOverrideId: data.currentOrganizationOverrideId ?? null,
-      source: data.source ?? null,
-      sourceUrl: data.sourceUrl ?? null,
-      summary: data.summary ?? null,
-      doNotContact: data.doNotContact ?? false,
-      doNotContactReason: data.doNotContactReason ?? null,
-    },
-  });
+  // Same personCategory/personTypes derivation as createPersonAction, so
+  // editing an existing person can change "Who are they" too, not just the
+  // fields the original category happened to show.
+  const personTypes = data.personCategory
+    ? data.personCategory === "OTHER"
+      ? ["OTHER" as const]
+      : [data.personCategory]
+    : data.personTypes;
+  const isCandidate = data.personCategory === "CANDIDATE" || (!data.personCategory && data.personTypes.includes("CANDIDATE"));
+  const isClientContact = data.personCategory === "CLIENT_CONTACT" || (!data.personCategory && data.personTypes.includes("CLIENT_CONTACT"));
 
-  await writeAuditLog({
-    workspaceId: user.workspaceId,
-    actorId: user.id,
-    entityType: "Person",
-    entityId: personId,
-    action: "UPDATE",
-    changedFields: diffFields(before as unknown as Record<string, unknown>, updated as unknown as Record<string, unknown>),
-  });
+  try {
+    const updated = await prisma.person.update({
+      where: { id: personId },
+      data: {
+        firstName: data.firstName,
+        lastName: data.lastName,
+        preferredName: data.preferredName ?? null,
+        pronouns: data.pronouns ?? null,
+        primaryEmail: data.primaryEmail ?? null,
+        secondaryEmail: data.secondaryEmail ?? null,
+        primaryPhone: data.primaryPhone ?? null,
+        linkedinUrl: data.linkedinUrl ?? null,
+        city: data.city ?? null,
+        region: data.region ?? null,
+        countryCode: data.countryCode ?? null,
+        personTypes,
+        personCategory: data.personCategory ?? null,
+        relationshipStatus: data.relationshipStatus,
+        relationshipOwnerId: data.relationshipOwnerId ?? null,
+        // The edit form submits the candidate title as "currentTitle", not
+        // "headlineOverride" (that name is only used by the OTHER branch) --
+        // falling back the same way createPersonAction does, otherwise
+        // editing a candidate's title silently kept the old one.
+        headlineOverride: data.currentTitle ?? data.headlineOverride ?? null,
+        currentOrganizationOverrideId: data.currentOrganizationOverrideId ?? null,
+        source: data.source ?? null,
+        sourceUrl: data.sourceUrl ?? null,
+        summary: data.summary ?? null,
+        doNotContact: data.doNotContact ?? false,
+        doNotContactReason: data.doNotContactReason ?? null,
+      },
+    });
+
+    await syncPersonPracticeAreas(personId, user.workspaceId, data.practiceAreaIds);
+
+    if (isCandidate) {
+      const candidateProfile = await prisma.candidateProfile.upsert({
+        where: { personId },
+        create: {
+          personId,
+          status: "PROSPECT",
+          rating: "NOT_RATED",
+          consentStatus: "NOT_REQUESTED",
+          legalBasis: "NOT_SET",
+          seniorityValues: data.seniority ? ([data.seniority] as never) : [],
+          peBackedRolesCount: data.peBackedRolesCount ?? null,
+          exitsDelivered: data.exitsDelivered ?? null,
+          totalYearsExperience: data.yearsInRole ?? null,
+          dealExperience: (data.dealExperience as never) ?? [],
+          equityType: (data.equityType as never) ?? null,
+          openTo: (data.openTo as never) ?? [],
+          lookingStatus: (data.lookingStatus as never) ?? null,
+          currentBaseAmount: data.currentBaseAmount ?? null,
+          currentBaseCurrency: data.currentBaseCurrency ?? null,
+          currentBonusPercentage: data.currentBonusPercentage ?? null,
+          noticePeriodValue: data.noticePeriodValue ?? null,
+          noticePeriodUnit: data.noticePeriodUnit ?? null,
+          preferredCountries: data.preferredCountries ?? [],
+        },
+        update: {
+          seniorityValues: data.seniority ? ([data.seniority] as never) : [],
+          peBackedRolesCount: data.peBackedRolesCount ?? null,
+          exitsDelivered: data.exitsDelivered ?? null,
+          totalYearsExperience: data.yearsInRole ?? null,
+          dealExperience: (data.dealExperience as never) ?? [],
+          equityType: (data.equityType as never) ?? null,
+          openTo: (data.openTo as never) ?? [],
+          lookingStatus: (data.lookingStatus as never) ?? null,
+          currentBaseAmount: data.currentBaseAmount ?? null,
+          currentBaseCurrency: data.currentBaseCurrency ?? null,
+          currentBonusPercentage: data.currentBonusPercentage ?? null,
+          noticePeriodValue: data.noticePeriodValue ?? null,
+          noticePeriodUnit: data.noticePeriodUnit ?? null,
+          preferredCountries: data.preferredCountries ?? [],
+        },
+      });
+
+      if (data.candidateSectorIds) {
+        await prisma.candidateSectorExperience.deleteMany({ where: { candidateProfileId: candidateProfile.id } });
+        if (data.candidateSectorIds.length > 0) {
+          await prisma.candidateSectorExperience.createMany({
+            data: data.candidateSectorIds.map((sectorId) => ({ candidateProfileId: candidateProfile.id, sectorId })),
+          });
+        }
+      }
+    }
+
+    if (isClientContact) {
+      const clientContactProfile = await prisma.clientContactProfile.upsert({
+        where: { personId },
+        create: {
+          personId,
+          roleAtFirm: (data.roleAtFirm as never) ?? null,
+          relationship: (data.contactRelationship as never) ?? null,
+          decisionRole: (data.decisionRole as never) ?? null,
+        },
+        update: {
+          roleAtFirm: (data.roleAtFirm as never) ?? null,
+          relationship: (data.contactRelationship as never) ?? null,
+          decisionRole: (data.decisionRole as never) ?? null,
+        },
+      });
+
+      if (data.coveredPortfolioCompanyIds) {
+        const ids = data.coveredPortfolioCompanyIds.filter(Boolean);
+        await prisma.clientContactCoveredOrganization.deleteMany({ where: { clientContactProfileId: clientContactProfile.id } });
+        if (ids.length > 0) {
+          await prisma.clientContactCoveredOrganization.createMany({
+            data: ids.map((organizationId) => ({ clientContactProfileId: clientContactProfile.id, organizationId })),
+          });
+        }
+      }
+    }
+
+    await writeAuditLog({
+      workspaceId: user.workspaceId,
+      actorId: user.id,
+      entityType: "Person",
+      entityId: personId,
+      action: "UPDATE",
+      changedFields: diffFields(before as unknown as Record<string, unknown>, updated as unknown as Record<string, unknown>),
+    });
+  } catch (error) {
+    return { message: saveErrorMessage(error), formValues: rawWithArrays };
+  }
 
   revalidatePath(`/people/${personId}`);
   redirect(`/people/${personId}`);
@@ -263,57 +386,63 @@ export async function upsertCandidateProfileAction(formData: FormData) {
   if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join(", "));
   const data = parsed.data;
 
-  await prisma.candidateProfile.upsert({
-    where: { personId: data.personId },
-    update: {
-      status: data.status as any,
-      rating: data.rating as any,
-      totalYearsExperience: data.totalYearsExperience ?? null,
-      currentBaseAmount: data.currentBaseAmount ?? null,
-      currentBaseCurrency: data.currentBaseCurrency ?? null,
-      expectedBaseAmount: data.expectedBaseAmount ?? null,
-      expectedBaseCurrency: data.expectedBaseCurrency ?? null,
-      noticePeriodValue: data.noticePeriodValue ?? null,
-      noticePeriodUnit: data.noticePeriodUnit ?? null,
-      careerSummary: data.careerSummary ?? null,
-      motivation: data.motivation ?? null,
-      willRelocate: data.willRelocate ?? null,
-      consentStatus: data.consentStatus as any,
-      legalBasis: data.legalBasis as any,
-      lastQualifiedAt: data.status === "QUALIFIED" ? new Date() : undefined,
-      qualifiedById: data.status === "QUALIFIED" ? user.id : undefined,
-    },
-    create: {
-      personId: data.personId,
-      status: data.status as any,
-      rating: data.rating as any,
-      totalYearsExperience: data.totalYearsExperience ?? null,
-      currentBaseAmount: data.currentBaseAmount ?? null,
-      currentBaseCurrency: data.currentBaseCurrency ?? null,
-      expectedBaseAmount: data.expectedBaseAmount ?? null,
-      expectedBaseCurrency: data.expectedBaseCurrency ?? null,
-      noticePeriodValue: data.noticePeriodValue ?? null,
-      noticePeriodUnit: data.noticePeriodUnit ?? null,
-      careerSummary: data.careerSummary ?? null,
-      motivation: data.motivation ?? null,
-      willRelocate: data.willRelocate ?? null,
-      consentStatus: data.consentStatus as any,
-      legalBasis: data.legalBasis as any,
-    },
-  });
+  try {
+    await prisma.candidateProfile.upsert({
+      where: { personId: data.personId },
+      update: {
+        status: data.status as any,
+        rating: data.rating as any,
+        totalYearsExperience: data.totalYearsExperience ?? null,
+        currentBaseAmount: data.currentBaseAmount ?? null,
+        currentBaseCurrency: data.currentBaseCurrency ?? null,
+        expectedBaseAmount: data.expectedBaseAmount ?? null,
+        expectedBaseCurrency: data.expectedBaseCurrency ?? null,
+        noticePeriodValue: data.noticePeriodValue ?? null,
+        noticePeriodUnit: data.noticePeriodUnit ?? null,
+        careerSummary: data.careerSummary ?? null,
+        motivation: data.motivation ?? null,
+        willRelocate: data.willRelocate ?? null,
+        consentStatus: data.consentStatus as any,
+        legalBasis: data.legalBasis as any,
+        lastQualifiedAt: data.status === "QUALIFIED" ? new Date() : undefined,
+        qualifiedById: data.status === "QUALIFIED" ? user.id : undefined,
+      },
+      create: {
+        personId: data.personId,
+        status: data.status as any,
+        rating: data.rating as any,
+        totalYearsExperience: data.totalYearsExperience ?? null,
+        currentBaseAmount: data.currentBaseAmount ?? null,
+        currentBaseCurrency: data.currentBaseCurrency ?? null,
+        expectedBaseAmount: data.expectedBaseAmount ?? null,
+        expectedBaseCurrency: data.expectedBaseCurrency ?? null,
+        noticePeriodValue: data.noticePeriodValue ?? null,
+        noticePeriodUnit: data.noticePeriodUnit ?? null,
+        careerSummary: data.careerSummary ?? null,
+        motivation: data.motivation ?? null,
+        willRelocate: data.willRelocate ?? null,
+        consentStatus: data.consentStatus as any,
+        legalBasis: data.legalBasis as any,
+      },
+    });
 
-  await prisma.person.update({
-    where: { id: data.personId },
-    data: { personTypes: { push: "CANDIDATE" } },
-  }).catch(() => {});
+    await prisma.person
+      .update({
+        where: { id: data.personId },
+        data: { personTypes: { push: "CANDIDATE" } },
+      })
+      .catch(() => {});
 
-  await writeAuditLog({
-    workspaceId: user.workspaceId,
-    actorId: user.id,
-    entityType: "CandidateProfile",
-    entityId: data.personId,
-    action: "UPDATE",
-  });
+    await writeAuditLog({
+      workspaceId: user.workspaceId,
+      actorId: user.id,
+      entityType: "CandidateProfile",
+      entityId: data.personId,
+      action: "UPDATE",
+    });
+  } catch (error) {
+    throw new Error(saveErrorMessage(error));
+  }
 
   revalidatePath(`/people/${data.personId}`);
 }

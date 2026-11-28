@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -111,11 +112,11 @@ export function EmploymentHistoryDialog({
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="startDate">Start date</Label>
-              <Input id="startDate" name="startDate" type="date" />
+              <DateMenu id="startDate" name="startDate" />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="endDate">End date</Label>
-              <Input id="endDate" name="endDate" type="date" />
+              <DateMenu id="endDate" name="endDate" />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">

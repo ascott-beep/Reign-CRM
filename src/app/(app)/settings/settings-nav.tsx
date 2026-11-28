@@ -45,7 +45,8 @@ function NavLink({ href, label, pathname }: { href: string; label: string; pathn
 function NavGroup({ label, items, pathname }: { label: string; items: { href: string; label: string }[]; pathname: string }) {
   return (
     <div className="mt-5 first:mt-0">
-      <div className="px-2.5 pb-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--color-muted)]">{label}</div>
+      {/* Round 6 U6: these were rendered uppercase via this class only -- "You"/"Team"/"Workspace" in the strings below were already sentence case. */}
+      <div className="px-2.5 pb-1.5 text-[11px] font-medium tracking-[0.06em] text-[var(--color-muted)]">{label}</div>
       <ul className="flex flex-col gap-px">
         {items.map((item) => (
           <NavLink key={item.href} {...item} pathname={pathname} />

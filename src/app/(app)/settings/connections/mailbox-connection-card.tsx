@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { formatDistanceToNowStrict } from "date-fns";
+import { formatRelativeToNowStrict } from "@/lib/datetime";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { ConnectionRow } from "./connection-card";
@@ -36,7 +36,7 @@ export function MailboxConnectionCard({
     ? configured
       ? "Connect your own mailbox below."
       : `Needs the ${providerName} app set up first.`
-    : `${connection.emailAddress}${connection.lastSyncAt ? ` · last synced ${formatDistanceToNowStrict(connection.lastSyncAt, { addSuffix: true })}` : " · not synced yet"}${
+    : `${connection.emailAddress}${connection.lastSyncAt ? ` · last synced ${formatRelativeToNowStrict(connection.lastSyncAt, { addSuffix: true })}` : " · not synced yet"}${
         connection.status === "ERROR" && connection.lastErrorMessage ? ` · ${connection.lastErrorMessage}` : ""
       }`;
 

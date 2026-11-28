@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, CornerDownLeft, Phone, Users as MeetingIcon, SquareCheck, Mail } from "lucide-react";
+import { CheckCircle2, Phone, Users as MeetingIcon, SquareCheck, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
 import { SegmentedToggle } from "@/components/ui/segmented-toggle";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -135,7 +136,7 @@ function WhatsNextDialogInner({ task, onClose }: { task: CompletedTaskSummary; o
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CheckCircle2 className="h-[18px] w-[18px] text-[var(--color-pos)]" />
-            {task.title} done
+            Done: {task.title}
           </DialogTitle>
           {task.recordLabel ? <DialogDescription>{task.recordLabel}</DialogDescription> : null}
         </DialogHeader>
@@ -180,7 +181,7 @@ function WhatsNextDialogInner({ task, onClose }: { task: CompletedTaskSummary; o
               <Button type="button" variant="secondary" className="h-8 px-2.5 text-xs" onClick={() => quickDate("next-week")}>
                 Next week
               </Button>
-              <Input type="date" value={nextDue} onChange={(e) => setNextDue(e.target.value)} className="h-8 w-36 text-xs" aria-label="Pick a date" />
+              <DateMenu value={nextDue} onChange={setNextDue} className="h-8 w-36 text-xs" aria-label="Pick a date" />
               <Input type="time" value={nextTime} onChange={(e) => setNextTime(e.target.value)} className="h-8 w-24 text-xs" aria-label="Time" />
             </div>
           </div>
@@ -188,10 +189,10 @@ function WhatsNextDialogInner({ task, onClose }: { task: CompletedTaskSummary; o
 
         <DialogFooter>
           <Button type="button" variant="secondary" onClick={handleNoNextStep} disabled={pending}>
-            No next step <span className="ml-1.5 rounded-[4px] bg-[var(--color-chip)] px-1.5 py-0.5 text-[10.5px] text-[var(--color-muted)]">esc</span>
+            No next step
           </Button>
           <Button type="button" onClick={handleSaveNextStep} disabled={pending}>
-            {pending ? "Saving…" : "Save next step"} <CornerDownLeft className="ml-1.5 h-3.5 w-3.5" />
+            {pending ? "Saving…" : "Save next step"}
           </Button>
         </DialogFooter>
       </DialogContent>

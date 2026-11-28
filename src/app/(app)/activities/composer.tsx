@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Phone, Users as MeetingIcon, SquareCheck, Mail, Clock, Paperclip } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -231,7 +232,7 @@ export function Composer({
                   Pick a date
                 </Button>
               </div>
-              {pickingDate ? <Input type="date" value={when} onChange={(e) => applyWhen(e.target.value, whenTime)} className="h-8 w-40 text-xs" /> : null}
+              {pickingDate ? <DateMenu value={when} onChange={(v) => applyWhen(v, whenTime)} className="h-8 w-40 text-xs" /> : null}
               <Input type="time" value={whenTime} onChange={(e) => applyWhen(when, e.target.value)} className="h-8 w-28 text-xs" aria-label="Time" />
 
               {(tab === "activity" && kind === "MEETING") ? (

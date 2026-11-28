@@ -24,7 +24,8 @@ export function AskAiEmptyView({
     <div className="max-h-[420px] overflow-y-auto p-2">
       {questionRows.length > 0 ? (
         <div className="px-2 py-1.5">
-          <p className="px-0.5 pb-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">Ask AI</p>
+          {/* Round 6 Part H (S2): sentence case, not uppercase. */}
+          <p className="px-0.5 pb-1.5 text-[11px] font-medium tracking-wide text-[var(--color-ink-subtle)]">Ask AI</p>
           {questionRows.map((row) => {
             const i = rows.indexOf(row);
             return (
@@ -49,7 +50,7 @@ export function AskAiEmptyView({
 
       {recentRows.length > 0 ? (
         <div className="px-2 py-1.5">
-          <p className="px-0.5 pb-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">Recent</p>
+          <p className="px-0.5 pb-1.5 text-[11px] font-medium tracking-wide text-[var(--color-ink-subtle)]">Recent</p>
           {recentRows.map((row) => {
             const i = rows.indexOf(row);
             const Icon = RECORD_ICON[row.recordType as keyof typeof RECORD_ICON] ?? User;

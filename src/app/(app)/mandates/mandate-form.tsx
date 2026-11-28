@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Lock, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,7 +17,7 @@ import { OrganisationCombobox } from "@/components/ui/organisation-combobox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PillSelect } from "@/components/ui/pill-select";
 import { RolePicker } from "@/components/ui/role-picker";
-import { cn } from "@/lib/utils";
+import { FormErrorBanner, FieldError } from "@/components/ui/form-error-banner";
 import { label } from "@/lib/labels";
 import { CURRENCIES } from "@/lib/iso";
 import { PRACTICES, PRACTICE_LABEL, type Practice } from "@/lib/practices";
@@ -134,12 +135,23 @@ export function MandateForm({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [unsavedCount]);
 
+  // Round 6 Part B (R6 screen 08) — scroll to the first bad field whenever a
+  // submit comes back with errors, so a save failure is never silent.
+  useEffect(() => {
+    const firstKey = Object.keys(errors)[0];
+    if (!firstKey && !state.message) return;
+    const el = firstKey ? (document.querySelector(`[name="${firstKey}"]`) as HTMLElement | null) : null;
+    (el ?? document.querySelector("[role=\"alert\"]"))?.scrollIntoView({ behavior: "smooth", block: "center" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
   const availableTags = allTags.filter((t) => !selectedTagIds.includes(t.id));
 
   return (
     <>
     <form ref={formRef} action={formAction} onChange={recomputeUnsaved} className="flex flex-col gap-4">
       <div className="mx-auto w-full max-w-[760px] rounded-[8px] border border-[var(--color-line)] bg-[var(--color-card)] p-6">
+      <FormErrorBanner message={state.message} errorCount={Object.keys(errors).length} className="mb-5" />
       <h2 className="mb-3.5 text-base font-medium">The search</h2>
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div className="flex flex-col gap-1.5">
@@ -158,7 +170,7 @@ export function MandateForm({
         ) : (
           <OrganisationCombobox name="hiringOrganizationId" defaultId={values.hiringOrganizationId ?? presetOrganizationId} defaultName={presetOrganizationName} />
         )}
-        {errors.hiringOrganizationId ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.hiringOrganizationId[0]}</p> : null}
+        <FieldError message={errors.hiringOrganizationId?.[0]} />
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -172,7 +184,7 @@ export function MandateForm({
           Role <span className="font-normal text-[var(--color-ink-subtle)]">(required)</span>
         </Label>
         <RolePicker practices={practiceKey ? [practiceKey as Practice] : []} value={role} onChange={setRole} name="title" />
-        {errors.title ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.title[0]}</p> : null}
+        <FieldError message={errors.title?.[0]} />
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -206,7 +218,7 @@ export function MandateForm({
             </SelectContent>
           </Select>
           <p className="text-xs text-[var(--color-ink-subtle)]">Required for a mandate with no opportunity behind it.</p>
-          {errors.source ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.source[0]}</p> : null}
+          <FieldError message={errors.source?.[0]} />
         </div>
 
         <div className="flex flex-col gap-1.5">
@@ -394,7 +406,7 @@ export function MandateForm({
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="targetShortlistDate">Target shortlist date</Label>
-            <Input id="targetShortlistDate" name="targetShortlistDate" type="date" defaultValue={values.targetShortlistDate} />
+            <DateMenu id="targetShortlistDate" name="targetShortlistDate" defaultValue={values.targetShortlistDate} />
           </div>
         </div>
 
@@ -468,7 +480,7 @@ export function MandateForm({
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="targetCompletionDate">Target completion date</Label>
-              <Input id="targetCompletionDate" name="targetCompletionDate" type="date" defaultValue={values.targetCompletionDate} />
+              <DateMenu id="targetCompletionDate" name="targetCompletionDate" defaultValue={values.targetCompletionDate} />
             </div>
           </div>
           <label className="mt-3 flex items-center gap-2 text-sm">

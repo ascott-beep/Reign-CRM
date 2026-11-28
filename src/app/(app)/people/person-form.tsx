@@ -14,9 +14,12 @@ import { TagBox } from "@/components/ui/tag-box";
 import { RolePicker } from "@/components/ui/role-picker";
 import { MoneyInput } from "@/components/ui/money-input";
 import { FormPageHeader } from "@/components/ui/form-page-header";
+import { FormErrorBanner, FieldError, FIELD_ERROR_BORDER } from "@/components/ui/form-error-banner";
+import { cn } from "@/lib/utils";
 import { label } from "@/lib/labels";
 import { COUNTRIES } from "@/lib/iso";
 import { PRACTICES, PRACTICE_LABEL, type Practice } from "@/lib/practices";
+import { NOTICE_PERIOD_OPTIONS, noticePeriodOptionFor, noticePeriodFieldsFor } from "@/lib/notice-period";
 import type { PersonFormState } from "./actions";
 
 const RELATIONSHIP_STATUSES = ["RESEARCH_ONLY", "OUTREACH_PLANNED", "CONTACTED", "ENGAGED", "ACTIVE_RELATIONSHIP", "DORMANT", "DO_NOT_CONTACT", "ARCHIVED"];
@@ -99,8 +102,9 @@ export function PersonForm({
 
   const [practiceKeys, setPracticeKeys] = useState<string[]>(values.practiceAreaIds ?? []);
   const [currentTitle, setCurrentTitle] = useState(values.currentTitle ?? values.headlineOverride ?? "");
-  const [currentOrgId] = useState(values.currentOrganizationOverrideId ?? presetOrganizationId ?? "");
+  const [currentOrgId, setCurrentOrgId] = useState(values.currentOrganizationOverrideId ?? presetOrganizationId ?? "");
   const [currentOrgName, setCurrentOrgName] = useState(presetOrganizationName ?? "");
+  const [ownedBy, setOwnedBy] = useState<{ id: string; name: string } | null>(null);
   const [seniority, setSeniority] = useState(values.seniority ?? "");
   const [countryCode, setCountryCode] = useState(values.countryCode ?? "");
   const [city, setCity] = useState(values.city ?? "");
@@ -114,7 +118,8 @@ export function PersonForm({
   const [baseCurrency, setBaseCurrency] = useState(values.currentBaseCurrency ?? "GBP");
   const [bonusPercentage, setBonusPercentage] = useState(values.currentBonusPercentage ?? "");
   const [equityType, setEquityType] = useState(values.equityType ?? "");
-  const [noticePeriodValue, setNoticePeriodValue] = useState(values.noticePeriodValue ?? "");
+  const [noticePeriod, setNoticePeriod] = useState(() => noticePeriodOptionFor(values.noticePeriodValue ?? null, values.noticePeriodUnit ?? null));
+  const noticePeriodFields = noticePeriodFieldsFor(noticePeriod);
   const [openTo, setOpenTo] = useState<string[]>(values.openTo ?? []);
   const [lookingStatus, setLookingStatus] = useState(values.lookingStatus ?? "");
   const [preferredCountries, setPreferredCountries] = useState<string[]>(values.preferredCountries ?? []);
@@ -141,6 +146,42 @@ export function PersonForm({
     return () => clearTimeout(handle);
   }, [firstName, lastName, email, dupDismissed]);
 
+  // Round 6 P6 — once a portfolio company is chosen as the candidate's
+  // current organisation, look up its owning fund (the same
+  // CURRENT_INVESTOR_IN relationship the organisation record page reads)
+  // and show it read-only next to the field. Non-portfolio-company
+  // organisations (and OTHER_COMPANY/PE_FUND) simply come back with no owner.
+  useEffect(() => {
+    let cancelled = false;
+    async function loadOwner() {
+      if (who !== "CANDIDATE" || !currentOrgId) {
+        if (!cancelled) setOwnedBy(null);
+        return;
+      }
+      try {
+        const r = await fetch(`/api/organizations/${currentOrgId}/owner`);
+        const d: { owner: { id: string; name: string } | null } = await r.json();
+        if (!cancelled) setOwnedBy(d.owner);
+      } catch {
+        if (!cancelled) setOwnedBy(null);
+      }
+    }
+    loadOwner();
+    return () => {
+      cancelled = true;
+    };
+  }, [who, currentOrgId]);
+
+  // Round 6 Part A items 2/8 (P1, P2) — scroll to the first bad field whenever
+  // a submit comes back with errors, so a save failure is never silent.
+  useEffect(() => {
+    const firstKey = Object.keys(errors)[0];
+    if (!firstKey && !state.message) return;
+    const el = firstKey ? (document.querySelector(`[name="${firstKey}"]`) as HTMLElement | null) : null;
+    (el ?? document.querySelector("[role=\"alert\"]"))?.scrollIntoView({ behavior: "smooth", block: "center" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
   function onCancel() {
     if (dirty) setConfirmDiscard(true);
     else router.push(cancelHref);
@@ -155,6 +196,8 @@ export function PersonForm({
         <input type="hidden" name="personCategory" value={who} />
 
         <div className="mx-auto w-full max-w-[960px]">
+          <FormErrorBanner message={state.message} errorCount={Object.keys(errors).length} className="mb-5" />
+
           <div className="mb-6">
             <Label className="mb-2 block">Who are they</Label>
             <SegmentedToggle options={WHO_ARE_THEY} value={who as any} onChange={setWho} />
@@ -181,13 +224,13 @@ export function PersonForm({
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="firstName">First name</Label>
-                <Input id="firstName" name="firstName" value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
-                {errors.firstName ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.firstName[0]}</p> : null}
+                <Input id="firstName" name="firstName" value={firstName} onChange={(e) => setFirstName(e.target.value)} className={cn(errors.firstName && FIELD_ERROR_BORDER)} />
+                <FieldError message={errors.firstName?.[0]} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="lastName">Last name</Label>
-                <Input id="lastName" name="lastName" value={lastName} onChange={(e) => setLastName(e.target.value)} required />
-                {errors.lastName ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.lastName[0]}</p> : null}
+                <Input id="lastName" name="lastName" value={lastName} onChange={(e) => setLastName(e.target.value)} className={cn(errors.lastName && FIELD_ERROR_BORDER)} />
+                <FieldError message={errors.lastName?.[0]} />
               </div>
 
               {who !== "OTHER" ? (
@@ -208,7 +251,14 @@ export function PersonForm({
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label>Current company</Label>
-                    <OrganisationCombobox name="currentOrganizationOverrideId" defaultId={currentOrgId} defaultName={currentOrgName} onNameChange={setCurrentOrgName} />
+                    <OrganisationCombobox
+                      name="currentOrganizationOverrideId"
+                      defaultId={currentOrgId}
+                      defaultName={currentOrgName}
+                      onNameChange={setCurrentOrgName}
+                      onSelect={(org) => setCurrentOrgId(org.id)}
+                    />
+                    {ownedBy ? <p className="text-xs text-[var(--color-ink-subtle)]">Owned by {ownedBy.name}</p> : null}
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="seniority">Seniority</Label>
@@ -338,15 +388,36 @@ export function PersonForm({
                 <div className="grid grid-cols-3 gap-4">
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="peBackedRolesCount">PE-backed roles</Label>
-                    <Input id="peBackedRolesCount" name="peBackedRolesCount" type="number" min={0} value={peBackedRolesCount} onChange={(e) => setPeBackedRolesCount(e.target.value)} />
+                    <Input
+                      id="peBackedRolesCount"
+                      name="peBackedRolesCount"
+                      type="text"
+                      inputMode="numeric"
+                      value={peBackedRolesCount}
+                      onChange={(e) => setPeBackedRolesCount(e.target.value.replace(/\D/g, ""))}
+                    />
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="exitsDelivered">Exits delivered</Label>
-                    <Input id="exitsDelivered" name="exitsDelivered" type="number" min={0} value={exitsDelivered} onChange={(e) => setExitsDelivered(e.target.value)} />
+                    <Input
+                      id="exitsDelivered"
+                      name="exitsDelivered"
+                      type="text"
+                      inputMode="numeric"
+                      value={exitsDelivered}
+                      onChange={(e) => setExitsDelivered(e.target.value.replace(/\D/g, ""))}
+                    />
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="yearsInRole">Years in role</Label>
-                    <Input id="yearsInRole" name="yearsInRole" type="number" min={0} value={yearsInRole} onChange={(e) => setYearsInRole(e.target.value)} />
+                    <Input
+                      id="yearsInRole"
+                      name="yearsInRole"
+                      type="text"
+                      inputMode="numeric"
+                      value={yearsInRole}
+                      onChange={(e) => setYearsInRole(e.target.value.replace(/\D/g, ""))}
+                    />
                   </div>
                   <div className="col-span-3 flex flex-col gap-1.5">
                     <Label>Deal experience</Label>
@@ -389,7 +460,15 @@ export function PersonForm({
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="currentBonusPercentage">Bonus</Label>
-                    <Input id="currentBonusPercentage" name="currentBonusPercentage" type="number" min={0} placeholder="%" value={bonusPercentage} onChange={(e) => setBonusPercentage(e.target.value)} />
+                    <Input
+                      id="currentBonusPercentage"
+                      name="currentBonusPercentage"
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="%"
+                      value={bonusPercentage}
+                      onChange={(e) => setBonusPercentage(e.target.value.replace(/[^\d.]/g, ""))}
+                    />
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="equityType">Equity</Label>
@@ -409,9 +488,21 @@ export function PersonForm({
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="noticePeriodValue">Notice period</Label>
-                    <Input id="noticePeriodValue" name="noticePeriodValue" type="number" min={0} value={noticePeriodValue} onChange={(e) => setNoticePeriodValue(e.target.value)} />
-                    <input type="hidden" name="noticePeriodUnit" value="months" />
+                    <Label htmlFor="noticePeriod">Notice period</Label>
+                    <Select value={noticePeriod} onValueChange={setNoticePeriod}>
+                      <SelectTrigger id="noticePeriod">
+                        <SelectValue placeholder="Select notice period" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {NOTICE_PERIOD_OPTIONS.map((o) => (
+                          <SelectItem key={o.value} value={o.value}>
+                            {o.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <input type="hidden" name="noticePeriodValue" value={noticePeriod ? noticePeriodFields.noticePeriodValue : ""} />
+                    <input type="hidden" name="noticePeriodUnit" value={noticePeriod ? noticePeriodFields.noticePeriodUnit : ""} />
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label>Open to</Label>
@@ -512,8 +603,8 @@ export function PersonForm({
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="primaryEmail">Email</Label>
-                <Input id="primaryEmail" name="primaryEmail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-                {errors.primaryEmail ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.primaryEmail[0]}</p> : null}
+                <Input id="primaryEmail" name="primaryEmail" type="text" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} className={cn(errors.primaryEmail && FIELD_ERROR_BORDER)} />
+                <FieldError message={errors.primaryEmail?.[0]} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="primaryPhone">Mobile</Label>
@@ -521,7 +612,8 @@ export function PersonForm({
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="linkedinUrl">LinkedIn</Label>
-                <Input id="linkedinUrl" name="linkedinUrl" value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} />
+                <Input id="linkedinUrl" name="linkedinUrl" value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} className={cn(errors.linkedinUrl && FIELD_ERROR_BORDER)} />
+                <FieldError message={errors.linkedinUrl?.[0]} />
               </div>
             </div>
           </section>

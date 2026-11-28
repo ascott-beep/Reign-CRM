@@ -8,6 +8,11 @@ function client() {
   return new Resend(process.env.RESEND_API_KEY);
 }
 
+/** Round 6 U3 — same "is this connected" check as ANTHROPIC_API_KEY elsewhere (e.g. settings/connections/page.tsx's claudeConfigured), so the invite flow can tell the truth about whether an email actually went out. */
+export function isEmailConfigured(): boolean {
+  return Boolean(process.env.RESEND_API_KEY);
+}
+
 /**
  * Section 9.5: "Email: use Resend... I'll add the DNS records." Until that
  * env var is set (it's one of Adam's setup tasks, section 10.4), sending is

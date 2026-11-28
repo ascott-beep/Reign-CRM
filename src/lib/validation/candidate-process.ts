@@ -51,7 +51,7 @@ export const markSearchFilledSchema = z.object({
   candidateProcessId: z.string().min(1),
   placementDate: z.coerce.date(),
   startDate: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
-  agreedBaseAmount: z.coerce.number().min(0).optional().nullable(),
+  agreedBaseAmount: z.preprocess(emptyToUndefined, z.coerce.number().min(0).optional().nullable()),
   agreedBaseCurrency: z.preprocess(emptyToUndefined, z.string().trim().length(3).optional()),
   notifyOthers: z.preprocess((v) => v === "true" || v === "on" || v === true, z.boolean()).default(true),
 });
@@ -93,9 +93,9 @@ export const offerFormSchema = z.object({
   status: z.string().default("PLANNED"),
   offerDate: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
   expiryDate: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
-  baseAmount: z.coerce.number().min(0).optional().nullable(),
+  baseAmount: z.preprocess(emptyToUndefined, z.coerce.number().min(0).optional().nullable()),
   baseCurrency: z.preprocess(emptyToUndefined, z.string().trim().length(3).optional()),
-  bonusPercentage: z.coerce.number().min(0).optional().nullable(),
+  bonusPercentage: z.preprocess(emptyToUndefined, z.coerce.number().min(0).optional().nullable()),
   proposedStartDate: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
   notes: z.preprocess(emptyToUndefined, z.string().trim().max(2000).optional()),
 });
@@ -106,9 +106,9 @@ export const placementFormSchema = z.object({
   placementDate: z.coerce.date(),
   startDate: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
   employmentType: z.string().min(1),
-  agreedBaseAmount: z.coerce.number().min(0).optional().nullable(),
+  agreedBaseAmount: z.preprocess(emptyToUndefined, z.coerce.number().min(0).optional().nullable()),
   agreedBaseCurrency: z.preprocess(emptyToUndefined, z.string().trim().length(3).optional()),
-  feeAmount: z.coerce.number().min(0).optional().nullable(),
+  feeAmount: z.preprocess(emptyToUndefined, z.coerce.number().min(0).optional().nullable()),
   feeCurrency: z.preprocess(emptyToUndefined, z.string().trim().length(3).optional()),
-  guaranteeMonths: z.coerce.number().int().min(0).optional().nullable(),
+  guaranteeMonths: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).optional().nullable()),
 });

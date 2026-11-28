@@ -757,6 +757,12 @@ model User {
   lastName                String
   email                   String
   passwordHash            String?
+  // Round 6 U4: "My profile"'s "Password last changed" used to read the
+  // generic `updatedAt` column, which bumps on every profile save (name,
+  // timezone, anything) -- not just a real password change. This is its own
+  // column, set only where the password itself is actually written (set
+  // password / change password), so an unrelated profile save can't touch it.
+  passwordChangedAt       DateTime?
   role                    UserRole  @default(STANDARD)
   active                  Boolean   @default(true)
   avatarUrl               String?

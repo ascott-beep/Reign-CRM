@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser, canViewMandate, canViewAuditLog } from "@/lib/permissions";
 import { PermissionDeniedState, EmptyState } from "@/components/shell/states";
 import { RecordViewTracker } from "@/components/shell/record-view-tracker";
+import { CreatedToast } from "@/components/shell/created-toast";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -14,7 +15,7 @@ import { OrganizationHoverCard, UserHoverCard } from "@/components/shell/entity-
 import { label } from "@/lib/labels";
 import { formatMoney } from "@/lib/utils";
 import { getMandateTimeline } from "@/lib/timeline";
-import { formatDate, formatShortDate, formatAuditWhen } from "@/lib/datetime";
+import { formatDate, formatAuditWhen } from "@/lib/datetime";
 import { describeAuditLog } from "@/lib/audit";
 import { InterviewsTab } from "../interviews-tab";
 import { OfferTab } from "../offer-tab";
@@ -78,7 +79,6 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
         },
         orderBy: { updatedAt: "desc" },
       },
-      primaryNextTask: { include: { assignedUser: true } },
     },
   });
   if (!mandate) notFound();
@@ -163,9 +163,6 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
 
   const reignTeam = [`${mandate.owner.firstName} ${mandate.owner.lastName} (lead)`, ...mandate.assignedUsers.map((a) => `${a.user.firstName} ${a.user.lastName}`)];
 
-  const latestNote = timeline.find((t) => t.kind === "activity" && t.summary);
-  const latestNoteDate = latestNote && latestNote.kind === "activity" ? latestNote.date : null;
-
   // Round 5 screen 09/13: the Candidates board is now the main view a mandate opens on.
   const flowTab = "candidates";
   const briefDone = mandate.signedTerms;
@@ -193,6 +190,7 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
   return (
     <div className="flex flex-col gap-6">
       <RecordViewTracker type="mandate" id={mandate.id} label={mandate.title} meta={mandate.hiringOrganization.name} href={`/mandates/${mandate.id}`} />
+      <CreatedToast />
       <header className="flex flex-col gap-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
@@ -251,8 +249,32 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
 
       {banner ? <MandateBanner mandateId={mandate.id} banner={banner} /> : null}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
-        {/* Left sidebar — key facts only (section 3). */}
+      <Tabs defaultValue={flowTab}>
+        <TabsList>
+          <TabsTrigger value="activity-view">Timeline</TabsTrigger>
+          <span className="mb-3 h-[18px] w-px self-start bg-[var(--color-line)]" />
+          <TabsTrigger value="brief" className="gap-1.5">
+            {briefDone ? <DoneTick /> : null} Brief
+          </TabsTrigger>
+          <TabsTrigger value="candidates" className="gap-1.5">
+            {candidatesDone ? <DoneTick /> : null} Candidates
+          </TabsTrigger>
+          <TabsTrigger value="interviews" className="gap-1.5">
+            {interviewsDone ? <DoneTick /> : null} Interviews
+          </TabsTrigger>
+          <TabsTrigger value="offer" className="gap-1.5">
+            {offerDone ? <DoneTick /> : null} Offer
+          </TabsTrigger>
+          <span className="mb-3 h-[18px] w-px self-start bg-[var(--color-line)]" />
+          <TabsTrigger value="fees">Fees</TabsTrigger>
+          <TabsTrigger value="documents">Documents</TabsTrigger>
+          {canViewAuditLog(user.role) ? <TabsTrigger value="audit">Audit</TabsTrigger> : null}
+        </TabsList>
+
+        <TabsContent value="activity-view">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
+            {/* Left column — key facts and the client-side contacts (section 3; Round 6 M3: moved here from a rail that used to sit beside every tab, including the Candidates board it cramped). */}
+            <div className="flex flex-col gap-4">
         <Card>
           <CardContent className="flex flex-col gap-3 pt-4">
             <h3 className="text-sm font-semibold">Key facts</h3>
@@ -332,114 +354,65 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
           </CardContent>
         </Card>
 
-        {/* Main column — tabs, Activity (composer/Focus/History) first, Candidates next to it (section 3). */}
-        <Tabs defaultValue={flowTab}>
-        <TabsList>
-          <TabsTrigger value="activity-view">Timeline</TabsTrigger>
-          <span className="mb-3 h-[18px] w-px self-start bg-[var(--color-line)]" />
-          <TabsTrigger value="brief" className="gap-1.5">
-            {briefDone ? <DoneTick /> : null} Brief
-          </TabsTrigger>
-          <TabsTrigger value="candidates" className="gap-1.5">
-            {candidatesDone ? <DoneTick /> : null} Candidates
-          </TabsTrigger>
-          <TabsTrigger value="interviews" className="gap-1.5">
-            {interviewsDone ? <DoneTick /> : null} Interviews
-          </TabsTrigger>
-          <TabsTrigger value="offer" className="gap-1.5">
-            {offerDone ? <DoneTick /> : null} Offer
-          </TabsTrigger>
-          <span className="mb-3 h-[18px] w-px self-start bg-[var(--color-line)]" />
-          <TabsTrigger value="fees">Fees</TabsTrigger>
-          <TabsTrigger value="documents">Documents</TabsTrigger>
-          {canViewAuditLog(user.role) ? <TabsTrigger value="audit">Audit</TabsTrigger> : null}
-        </TabsList>
+        {/* Client side, real stakeholders and the Reign team on this search (Round 6 M3: moved here from a box that used to sit beside the Candidates board). */}
+        <Card>
+          <CardContent className="p-4 pb-1.5">
+            <h3 className="m-0 text-[15px] font-medium">Client side</h3>
+            {clientSide.length === 0 ? (
+              <p className="mt-2 text-sm text-[var(--color-muted)]">No client contacts recorded.</p>
+            ) : (
+              clientSide.map((c, i) => (
+                <div key={`${c.name}-${i}`} className={`py-2.5 ${i > 0 ? "border-t border-[var(--color-line)]" : "mt-2 border-t border-[var(--color-line)]"}`}>
+                  <span className="block text-sm">{c.name}</span>
+                  <span className="mt-0.5 block text-[13px] text-[var(--color-muted)]">{c.role}</span>
+                </div>
+              ))
+            )}
+            <div className="border-t border-[var(--color-line)] py-2.5 text-[13px] text-[var(--color-muted)]">Reign team: {reignTeam.join(", ")}</div>
+          </CardContent>
+        </Card>
+            </div>
 
-        <TabsContent value="activity-view">
-          <div className="flex flex-col gap-4">
-            <Composer
-              linkContext={{ mandateId: mandate.id, organizationId: mandate.hiringOrganizationId }}
-              currentUserId={user.id}
-              people={composerPeople}
-              documentLinkField="mandateId"
-              hasMailboxConnection={Boolean(mailboxConnection)}
-            />
+            {/* Right column — composer, then Next up (the real open tasks on this search), then History (which already carries the latest note). */}
+            <div className="flex flex-col gap-4">
+              <Composer
+                linkContext={{ mandateId: mandate.id, organizationId: mandate.hiringOrganizationId }}
+                currentUserId={user.id}
+                people={composerPeople}
+                documentLinkField="mandateId"
+                hasMailboxConnection={Boolean(mailboxConnection)}
+              />
 
-            <NextUpCard
-              tasks={openTasks.map((t) => ({
-                id: t.id,
-                title: t.title,
-                dueDate: t.dueDate,
-                status: t.status,
-                assigneeName: `${t.assignedUser.firstName} ${t.assignedUser.lastName}`,
-              }))}
-              newTaskHref={`/tasks/new?mandateId=${mandate.id}`}
-            />
+              <NextUpCard
+                tasks={openTasks.map((t) => ({
+                  id: t.id,
+                  title: t.title,
+                  dueDate: t.dueDate,
+                  status: t.status,
+                  assigneeName: `${t.assignedUser.firstName} ${t.assignedUser.lastName}`,
+                }))}
+                newTaskHref={`/tasks/new?mandateId=${mandate.id}`}
+              />
 
-            <Card>
-              <CardContent className="pt-4">
-                <h3 className="mb-3.5 text-sm font-semibold">History</h3>
-                <HistoryWithFilters items={timeline} emptyLabel="Nothing logged yet, use the composer above to log a call, note, email or file." />
-              </CardContent>
-            </Card>
+              <Card>
+                <CardContent className="pt-4">
+                  <h3 className="mb-3.5 text-sm font-semibold">History</h3>
+                  <HistoryWithFilters items={timeline} emptyLabel="Nothing logged yet, use the composer above to log a call, note, email or file." />
+                </CardContent>
+              </Card>
+            </div>
           </div>
         </TabsContent>
 
         <TabsContent value="candidates">
-          <div className="flex flex-wrap items-start gap-4">
-            <CandidatesTab
-              mandateId={mandate.id}
-              mandateTitle={mandate.title}
-              organizationName={mandate.hiringOrganization.name}
-              boardCandidates={boardCandidates}
-              rows={visibleCandidateRows}
-              hiddenRows={hiddenCandidateRows}
-            />
-
-            <aside className="flex min-w-0 flex-[1_1_280px] flex-col gap-4">
-              <Card>
-                <CardContent className="p-4">
-                  <div className="text-[13px] text-[var(--color-muted)]">Your next task on this search</div>
-                  {mandate.primaryNextTask ? (
-                    <>
-                      <div className="mt-1.5 text-sm">{mandate.primaryNextTask.title}</div>
-                      {nextActionStatus(mandate.primaryNextTask.dueDate) === "overdue" ? (
-                        <div className="mt-1 text-[13px] text-[var(--color-warn)]">Overdue since {formatShortDate(mandate.primaryNextTask.dueDate)}</div>
-                      ) : (
-                        <div className="mt-1 text-[13px] text-[var(--color-muted)]">Due {formatShortDate(mandate.primaryNextTask.dueDate)}</div>
-                      )}
-                    </>
-                  ) : (
-                    <div className="mt-1.5 text-sm text-[var(--color-muted)]">Nothing scheduled.</div>
-                  )}
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4 pb-1.5">
-                  <h3 className="m-0 text-[15px] font-medium">Client side</h3>
-                  {clientSide.length === 0 ? (
-                    <p className="mt-2 text-sm text-[var(--color-muted)]">No client contacts recorded.</p>
-                  ) : (
-                    clientSide.map((c, i) => (
-                      <div key={`${c.name}-${i}`} className={`py-2.5 ${i > 0 ? "border-t border-[var(--color-line)]" : "mt-2 border-t border-[var(--color-line)]"}`}>
-                        <span className="block text-sm">{c.name}</span>
-                        <span className="mt-0.5 block text-[13px] text-[var(--color-muted)]">{c.role}</span>
-                      </div>
-                    ))
-                  )}
-                  <div className="border-t border-[var(--color-line)] py-2.5 text-[13px] text-[var(--color-muted)]">Reign team: {reignTeam.join(", ")}</div>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4">
-                  <div className="text-[13px] text-[var(--color-muted)]">{latestNoteDate ? `Latest note · ${formatShortDate(latestNoteDate)}` : "Latest note"}</div>
-                  <div className="mt-1.5 text-sm leading-relaxed">
-                    {latestNote && latestNote.kind === "activity" ? latestNote.summary : "Nothing logged yet."}
-                  </div>
-                </CardContent>
-              </Card>
-            </aside>
-          </div>
+          <CandidatesTab
+            mandateId={mandate.id}
+            mandateTitle={mandate.title}
+            organizationName={mandate.hiringOrganization.name}
+            boardCandidates={boardCandidates}
+            rows={visibleCandidateRows}
+            hiddenRows={hiddenCandidateRows}
+          />
         </TabsContent>
 
         <TabsContent value="brief">
@@ -612,7 +585,6 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
           </TabsContent>
         ) : null}
         </Tabs>
-      </div>
     </div>
   );
 }

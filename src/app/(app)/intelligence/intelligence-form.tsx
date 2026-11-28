@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -91,7 +92,7 @@ export function IntelligenceForm({
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="dateReceived">Date received</Label>
-          <Input id="dateReceived" name="dateReceived" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} />
+          <DateMenu id="dateReceived" name="dateReceived" required defaultValue={new Date().toISOString().slice(0, 10)} />
         </div>
       </div>
 
