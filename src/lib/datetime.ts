@@ -117,6 +117,15 @@ export function formatAuditWhen(date: Date | string | number): string {
   return formatInLondon(date, "d MMM, HH:mm");
 }
 
+/** "Today" / "Yesterday" / "3 days ago" / falls back to "27 Nov" past a week -- R6 screen 01 "With us" card's "Last contact". */
+export function formatRelativeShort(date: Date | string | number): string {
+  if (isTodayInLondon(date)) return "Today";
+  if (isYesterdayInLondon(date)) return "Yesterday";
+  const days = Math.round((startOfTodayInLondon().getTime() - fromZonedTime(`${londonDayKey(date)} 00:00:00`, LONDON).getTime()) / (24 * 60 * 60 * 1000));
+  if (days > 0 && days < 7) return `${days} days ago`;
+  return formatShortDate(date);
+}
+
 /** Midnight on the Sunday that starts the given date's London week, as a UTC instant. */
 export function startOfWeekInLondon(date: Date | string | number = new Date()): Date {
   const isoDay = Number(formatInLondon(date, "i")); // Mon=1 ... Sun=7

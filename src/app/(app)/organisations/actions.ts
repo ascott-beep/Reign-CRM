@@ -321,6 +321,24 @@ export async function updateOrganizationAction(
         portfolioClassification: data.portfolioClassification ?? null,
         businessModelSummary: data.businessModelSummary ?? null,
         investmentThesisSummary: data.investmentThesisSummary ?? null,
+        // Round 6 Part C (O3, O4) -- these were missing from the update entirely,
+        // so a saved edit silently dropped them even though create persisted them
+        // correctly: the exact "Offices in" / Strategy data-loss bug reported.
+        currentFundName: data.currentFundName ?? null,
+        fundSizeAmount: data.fundSizeAmount ?? null,
+        fundSizeCurrency: data.fundSizeCurrency ?? null,
+        fundVintageYear: data.fundVintageYear ?? null,
+        typicalMinEquityChequeAmount: data.typicalMinEquityChequeAmount ?? null,
+        typicalMinEquityChequeCurrency: data.typicalMinEquityChequeCurrency ?? null,
+        typicalMaxEquityChequeAmount: data.typicalMaxEquityChequeAmount ?? null,
+        typicalMaxEquityChequeCurrency: data.typicalMaxEquityChequeCurrency ?? null,
+        investmentRegions: (data.investmentRegions as never) ?? [],
+        countriesOfOperation: data.countriesOfOperation ?? [],
+        ebitdaAmount: data.ebitdaAmount ?? null,
+        ebitdaCurrency: data.ebitdaCurrency ?? null,
+        revenueAmount: data.revenueAmount ?? null,
+        revenueCurrency: data.revenueCurrency ?? null,
+        likelyExitWindow: data.likelyExitWindow ?? null,
       },
     });
 
@@ -331,6 +349,30 @@ export async function updateOrganizationAction(
           data: data.sectorIds.map((sectorId, i) => ({ organizationId: orgId, sectorId, isPrimary: i === 0 })),
         });
       }
+    }
+
+    // Round 6 Part C (O4) -- the Strategy pills (and the Other company type
+    // selector, which writes the same field) never round-tripped on edit
+    // because this join table was only ever synced on create.
+    if (data.investorStrategyIds) {
+      await prisma.organizationInvestorStrategy.deleteMany({ where: { organizationId: orgId } });
+      if (data.investorStrategyIds.length > 0) {
+        await prisma.organizationInvestorStrategy.createMany({
+          data: data.investorStrategyIds.map((strategyId) => ({ organizationId: orgId, strategyId })),
+        });
+      }
+    }
+
+    await syncHiringPracticeAreas(orgId, user.workspaceId, data.hiringPracticeAreaIds);
+    if (data.type === "PORTFOLIO_COMPANY") {
+      await syncOwnership(orgId, user.workspaceId, user.id, {
+        ownedByOrganizationId: data.ownedByOrganizationId,
+        fundVehicleName: data.fundVehicleName,
+        dealType: data.dealType,
+        ownershipLevel: data.ownershipLevel,
+        investedDate: data.investedDate,
+        coInvestorOrganizationIds: data.coInvestorOrganizationIds,
+      });
     }
 
     await writeAuditLog({

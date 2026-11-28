@@ -1,49 +1,122 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ExternalLink, Pencil, ArchiveRestore } from "lucide-react";
+import { ArchiveRestore } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireUser, canViewAuditLog } from "@/lib/permissions";
 import { EmptyState } from "@/components/shell/states";
 import { RecordViewTracker } from "@/components/shell/record-view-tracker";
 import { CreatedToast } from "@/components/shell/created-toast";
-import { MoreMenu } from "@/components/shell/more-menu";
 import { restoreRecordAction } from "@/lib/delete-actions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Timeline } from "@/components/ui/timeline";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { label } from "@/lib/labels";
 import { countryName } from "@/lib/iso";
-import { formatMoney, formatConvertedMoney, convertedLabel, initials } from "@/lib/utils";
+import { formatMoneyCompact, formatConvertedMoney, convertedLabel } from "@/lib/utils";
 import { normalizeExchangeRates, convertedTotal } from "@/lib/currency";
 import { getOrganizationTimeline } from "@/lib/timeline";
-import { formatDate, formatShortDate, formatMonthYear, formatDateTime } from "@/lib/datetime";
-import { forwardRelationshipLabel, inverseRelationshipLabel } from "@/lib/relationship-labels";
-import { LIVE_MANDATE_STATUSES, OPEN_OPPORTUNITY_STAGES, mandateStagePosition, holdStageFromAcquisitionDate } from "@/lib/rules";
-import { AddRelationshipDialog } from "../add-relationship-dialog";
+import { formatMonthYear, formatDate, formatDateTime, formatRelativeShort } from "@/lib/datetime";
+import { curatedStrategyLabel } from "@/lib/investor-strategy";
+import { LIVE_MANDATE_STATUSES, OPEN_OPPORTUNITY_STAGES } from "@/lib/rules";
 import { UploadDocumentDialog } from "../../documents/upload-document-dialog";
 import { LogActivityDialog } from "../../activities/log-activity-dialog";
-import { ResearchNowButton } from "../research-now-button";
-import { AskAtlasButton } from "@/components/shell/ask-atlas/ask-atlas-button";
+import { OrganisationOverflowMenu } from "./organisation-overflow-menu";
 
-const HOLD_STAGE_LABEL: Record<string, string> = {
-  NEWLY_ACQUIRED: "Newly acquired",
-  EARLY_HOLD: "Early hold",
-  MID_HOLD: "Mid hold",
-  LATE_HOLD: "Late hold",
-  EXIT_ANNOUNCED: "Exit announced",
-  UNKNOWN: "Unknown",
+/** R6 screens 01/02 — the header's type tag uses the full sentence-case words from the form's own "What is it" toggle, not the shorter "PE Fund" label used elsewhere. */
+const ORG_TYPE_TAG_LABEL: Record<string, string> = {
+  PE_FUND: "Private equity fund",
+  PORTFOLIO_COMPANY: "Portfolio company",
+  OTHER_COMPANY: "Other company",
+};
+
+const REGION_LABEL: Record<string, string> = {
+  UNITED_KINGDOM: "United Kingdom",
+  DACH: "DACH",
+  BENELUX: "Benelux",
+  NORDICS: "Nordics",
+  MIDDLE_EAST: "Middle East",
 };
 
 function monthsSince(date: Date) {
   return Math.round((Date.now() - date.getTime()) / (30.44 * 24 * 60 * 60 * 1000));
 }
 
-function isStaleVerification(lastVerifiedAt: Date | null) {
-  return !lastVerifiedAt || lastVerifiedAt < new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+/** A label/value row that simply doesn't render when the value is empty -- R6 screen 01/02: "empty values are left out, not shown as £0." */
+function FactRow({ label: rowLabel, value }: { label: string; value: string }) {
+  if (!value) return null;
+  return (
+    <div className="flex justify-between gap-3 border-t border-[var(--color-line)] py-2 text-[13px]">
+      <span className="text-[var(--color-muted)]">{rowLabel}</span>
+      <span className="text-right">{value}</span>
+    </div>
+  );
+}
+
+function FactCard({ title, editHref, children }: { title: string; editHref?: string; children: React.ReactNode }) {
+  return (
+    <Card>
+      <CardContent className="p-4 pb-2">
+        <div className="flex items-center justify-between">
+          <h3 className="m-0 text-sm font-medium">{title}</h3>
+          {editHref ? (
+            <Link href={editHref} className="text-[13px] text-[var(--color-ink2)] no-underline">
+              Edit
+            </Link>
+          ) : null}
+        </div>
+        <dl className="mt-1 flex flex-col">{children}</dl>
+      </CardContent>
+    </Card>
+  );
+}
+
+function moneyRange(min: unknown, max: unknown, currency: string | null | undefined) {
+  const hasMin = min !== null && min !== undefined && Number(min) > 0;
+  const hasMax = max !== null && max !== undefined && Number(max) > 0;
+  if (hasMin && hasMax) return `${formatMoneyCompact(min, currency)} to ${formatMoneyCompact(max, currency)}`;
+  if (hasMin) return `${formatMoneyCompact(min, currency)}+`;
+  if (hasMax) return `Up to ${formatMoneyCompact(max, currency)}`;
+  return "";
+}
+
+function employeeRange(min: number | null, max: number | null) {
+  if (min && max) return `${min.toLocaleString("en-GB")} to ${max.toLocaleString("en-GB")}`;
+  if (min) return `${min.toLocaleString("en-GB")}+`;
+  if (max) return `Up to ${max.toLocaleString("en-GB")}`;
+  return "";
+}
+
+type LeadershipRow = { personId: string; name: string; jobTitle: string; since: Date | null };
+
+function LeadershipTable({ rows }: { rows: LeadershipRow[] }) {
+  if (rows.length === 0) return <EmptyState title="No people linked" />;
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Person</TableHead>
+          <TableHead>Role</TableHead>
+          <TableHead>Since</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow key={r.personId}>
+            <TableCell>
+              <Link href={`/people/${r.personId}`} className="text-[var(--color-accent)]">
+                {r.name}
+              </Link>
+            </TableCell>
+            <TableCell>{r.jobTitle}</TableCell>
+            <TableCell>{r.since ? formatMonthYear(r.since).replace(/^[A-Za-z]+ /, "") : ""}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
 }
 
 export default async function OrganizationDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -55,14 +128,10 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
       where: { id, workspaceId: user.workspaceId },
       include: {
         relationshipOwner: true,
-        createdBy: true,
         sectors: { include: { sector: true } },
         investorStrategies: { include: { strategy: true } },
-        ownershipType: true,
-        tags: { include: { tag: true } },
-        relationshipsAsSource: { include: { targetOrganization: true }, orderBy: { createdAt: "desc" } },
+        relationshipsAsSource: { include: { targetOrganization: { include: { sectors: { include: { sector: true } } } } }, orderBy: { createdAt: "desc" } },
         relationshipsAsTarget: { include: { sourceOrganization: true }, orderBy: { createdAt: "desc" } },
-        personAssociations: { include: { person: true }, orderBy: { isPrimaryContact: "desc" } },
       },
     }),
     prisma.workspace.findUniqueOrThrow({ where: { id: user.workspaceId }, select: { defaultCurrency: true, exchangeRatesToGbp: true } }),
@@ -72,529 +141,389 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
   const displayCurrency = workspace.defaultCurrency;
   const ratesToGbp = normalizeExchangeRates(workspace.exchangeRatesToGbp);
 
-  const investorFundIds = org.relationshipsAsTarget.map((r) => r.sourceOrganizationId);
-
-  const [timeline, opportunities, mandates, intelligence, documents, auditLogs, allOrgsForRelationship, users, siblingRelationships, placementFees] = await Promise.all([
+  const [timeline, opportunities, mandates, documents, auditLogs, users, currentEmployees] = await Promise.all([
     getOrganizationTimeline(org.id, user.id),
     prisma.opportunity.findMany({ where: { hiringOrganizationId: org.id, archivedAt: null }, orderBy: { updatedAt: "desc" } }),
     prisma.mandate.findMany({ where: { hiringOrganizationId: org.id, archivedAt: null }, orderBy: { updatedAt: "desc" } }),
-    prisma.intelligenceItem.findMany({ where: { organizationId: org.id, archivedAt: null, reviewState: "ACCEPTED" }, orderBy: { dateReceived: "desc" } }),
     prisma.documentOrganization.findMany({ where: { organizationId: org.id }, include: { document: true } }),
     canViewAuditLog(user.role)
       ? prisma.auditLog.findMany({ where: { entityType: "Organization", entityId: org.id }, include: { actor: true }, orderBy: { timestamp: "desc" }, take: 50 })
       : Promise.resolve([]),
-    prisma.organization.findMany({
-      where: { workspaceId: user.workspaceId, archivedAt: null, id: { not: org.id } },
-      select: { id: true, name: true, type: true },
-      orderBy: { name: "asc" },
-    }),
     prisma.user.findMany({ where: { workspaceId: user.workspaceId, active: true }, select: { id: true, firstName: true, lastName: true } }),
-    investorFundIds.length > 0
-      ? prisma.organizationRelationship.findMany({
-          where: { sourceOrganizationId: { in: investorFundIds }, targetOrganizationId: { not: org.id } },
-          include: { targetOrganization: true, sourceOrganization: true },
-          orderBy: { createdAt: "desc" },
-        })
-      : Promise.resolve([]),
-    prisma.placement.findMany({ where: { hiringOrganizationId: org.id }, select: { feeAmount: true, feeCurrency: true } }),
+    prisma.employmentHistory.findMany({
+      where: { organizationId: org.id, isCurrent: true },
+      include: { person: true },
+      orderBy: { startDate: "asc" },
+    }),
   ]);
 
-  // A sibling portco can show up once per shared investor fund — keep only the first (most recent) row per company.
-  // Filtered to actual portfolio companies since a fund's outbound relationships can also include things like
-  // co-investor funds, which don't belong under "other portfolio companies."
-  const siblingPortcos = Array.from(
-    new Map(siblingRelationships.filter((r) => r.targetOrganization.type === "PORTFOLIO_COMPANY").map((r) => [r.targetOrganizationId, r])).values(),
-  );
-  const siblingLiveMandates =
-    siblingPortcos.length > 0
-      ? await prisma.mandate.findMany({
-          where: { hiringOrganizationId: { in: siblingPortcos.map((r) => r.targetOrganizationId) }, status: { in: [...LIVE_MANDATE_STATUSES] } },
-          select: { hiringOrganizationId: true },
-        })
-      : [];
-  const siblingHasLiveMandate = new Set(siblingLiveMandates.map((m) => m.hiringOrganizationId));
-
   const liveMandates = mandates.filter((m) => (LIVE_MANDATE_STATUSES as readonly string[]).includes(m.status));
-  // Round 2 section 2: "shows both its open opportunities and its live mandates together" —
-  // a Won opportunity already appears here as its mandate, so exclude it (and Lost) to avoid a duplicate row.
   const openOpportunitiesForOrg = opportunities.filter((o) => (OPEN_OPPORTUNITY_STAGES as string[]).includes(o.stage));
-  const currentInvestors = org.relationshipsAsTarget.filter((r) => !r.exitDate);
-  const earliestInvestmentDate = currentInvestors.reduce<Date | null>(
-    (earliest, r) => (r.investmentDate && (!earliest || r.investmentDate < earliest) ? r.investmentDate : earliest),
-    null,
-  );
-  const holdStage = org.investmentStageOverride ?? (earliestInvestmentDate ? holdStageFromAcquisitionDate(earliestInvestmentDate) : null);
+  const placementFees = await prisma.placement.findMany({ where: { hiringOrganizationId: org.id }, select: { feeAmount: true, feeCurrency: true } });
   const feesWithClient = convertedTotal(
     placementFees.filter((p) => p.feeAmount).map((p) => ({ amount: Number(p.feeAmount), currency: p.feeCurrency })),
     displayCurrency,
     ratesToGbp,
   );
   const lastActivity = timeline[0];
-  const stale = org.accountPriority === "PRIORITY" && isStaleVerification(org.lastVerifiedAt);
 
-  const factCards = [
-    org.type === "PORTFOLIO_COMPANY" && earliestInvestmentDate
-      ? {
-          label: "Owned by investors for",
-          value: `${monthsSince(earliestInvestmentDate)} months`,
-          detail: holdStage ? HOLD_STAGE_LABEL[holdStage] : null,
-        }
-      : null,
-    {
-      label: "Live mandates",
-      value: String(liveMandates.length),
-      detail: liveMandates[0] ? `${liveMandates[0].title} · ${label(liveMandates[0].status)}` : "None open",
-    },
-    {
-      label: convertedLabel("Fees with this client", feesWithClient.approx, displayCurrency),
-      value: formatConvertedMoney(feesWithClient.amount, feesWithClient.approx, displayCurrency),
-      detail: feesWithClient.amount > 0 ? null : "No placements yet",
-    },
-    {
-      label: "Last contact",
-      value: lastActivity ? formatShortDate(lastActivity.date) : "",
-      detail: lastActivity ? null : "Nothing logged",
-    },
-  ].filter(Boolean) as { label: string; value: string; detail: string | null }[];
+  const leadershipRows: LeadershipRow[] = currentEmployees.map((e) => ({
+    personId: e.personId,
+    name: `${e.person.firstName} ${e.person.lastName}`,
+    jobTitle: e.jobTitle,
+    since: e.startDate,
+  }));
+
+  // Fund-only: this fund's own portfolio, with each company's sector,
+  // live mandate or most recent placement for "Our work" (R6 screen 01).
+  const portfolioRelationships = org.type === "PE_FUND" ? org.relationshipsAsSource.filter((r) => r.targetOrganization.type === "PORTFOLIO_COMPANY") : [];
+  const portcoIds = portfolioRelationships.map((r) => r.targetOrganizationId);
+  const [portcoLiveMandates, portcoPlacements] =
+    portcoIds.length > 0
+      ? await Promise.all([
+          prisma.mandate.findMany({
+            where: { archivedAt: null, status: { in: [...LIVE_MANDATE_STATUSES] }, OR: [{ hiringOrganizationId: { in: portcoIds } }, { portfolioCompanyId: { in: portcoIds } }] },
+            select: { title: true, hiringOrganizationId: true, portfolioCompanyId: true },
+          }),
+          prisma.placement.findMany({
+            where: { hiringOrganizationId: { in: portcoIds }, status: { not: "FELL_THROUGH" } },
+            orderBy: { placementDate: "desc" },
+            select: { hiringOrganizationId: true, placementDate: true, mandate: { select: { title: true } } },
+          }),
+        ])
+      : [[], []];
+  function ourWorkFor(portcoId: string): { text: string; live: boolean } | null {
+    const liveMandate = portcoLiveMandates.find((m) => m.hiringOrganizationId === portcoId || m.portfolioCompanyId === portcoId);
+    if (liveMandate) return { text: `${liveMandate.title} search live`, live: true };
+    const placement = portcoPlacements.find((p) => p.hiringOrganizationId === portcoId);
+    if (placement) return { text: `Placed ${placement.mandate.title} ${formatDate(placement.placementDate).slice(-4)}`, live: false };
+    return null;
+  }
+
+  // Portfolio-company-only: its owning fund and co-investors (O8/O11 — replaces
+  // the old Ownership/Investment thesis/Other companies these investors own blocks).
+  const ownedByRel = org.type === "PORTFOLIO_COMPANY" ? org.relationshipsAsTarget.find((r) => r.type === "CURRENT_INVESTOR_IN" && !r.exitDate) : undefined;
+
+  const factCardTitle = org.type === "PE_FUND" ? "Fund" : "Ownership";
 
   return (
     <div className="flex flex-col gap-6">
       <RecordViewTracker type="organization" id={org.id} label={org.name} meta={label(org.type)} href={`/organisations/${org.id}`} />
       <CreatedToast />
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex items-center gap-[18px]">
-          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[6px] bg-[var(--color-navy)] text-[15px] font-semibold text-[var(--color-navy-ink)]">
-            {initials(org.name.split(" ")[0] ?? org.name, org.name.split(" ")[1] ?? "")}
-          </span>
-          <div>
-            <div className="text-[13px] text-[var(--color-muted)]">
-              <Link href="/organisations" className="text-[var(--color-muted)] no-underline">
-                Organisations
-              </Link>{" "}
-              / {label(org.type)}
-            </div>
-            <h1 className="mt-1.5 text-[26px] font-light leading-tight tracking-[-0.01em]">
-              {org.name} {org.archivedAt ? <Badge tone="neutral">Archived</Badge> : null}
-            </h1>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-[var(--color-ink2)]">
-              <span>
-                {label(org.type)}
-                {org.sectors.length > 0 ? ` · ${org.sectors.map((s) => s.sector.name).join(", ")}` : ""}
-                {org.employeeCountMin || org.employeeCountMax ? ` · ${org.employeeCountMin ?? "?"} to ${org.employeeCountMax ?? "?"} employees` : ""}
-              </span>
-              <StatusBadge value={org.status} />
-              {org.accountPriority === "PRIORITY" ? <Badge tone="info">Priority</Badge> : null}
-              <Badge tone={stale ? "warning" : "neutral"}>{org.lastVerifiedAt ? `Verified ${formatShortDate(org.lastVerifiedAt)} · re-verify` : "Never verified"}</Badge>
-            </div>
+
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="text-[13px] text-[var(--color-muted)]">
+            <Link href="/organisations" className="text-[var(--color-muted)] no-underline">
+              Organisations
+            </Link>
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+            <h1 className="m-0 text-[26px] font-light leading-tight tracking-[-0.01em]">{org.name}</h1>
+            <Badge tone="neutral">{ORG_TYPE_TAG_LABEL[org.type] ?? label(org.type)}</Badge>
+            {org.archivedAt ? <Badge tone="neutral">Archived</Badge> : null}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-[var(--color-ink2)]">
+            {[org.hqCity, org.hqCountryCode ? countryName(org.hqCountryCode) : null].filter(Boolean).length > 0 ? (
+              <span>{[org.hqCity, org.hqCountryCode ? countryName(org.hqCountryCode) : null].filter(Boolean).join(", ")}</span>
+            ) : null}
+            {org.website ? (
+              <>
+                <span className="text-[var(--color-muted)]">·</span>
+                <a href={org.website} target="_blank" rel="noreferrer" className="text-[var(--color-ink2)]">
+                  {org.website.replace(/^https?:\/\//, "")}
+                </a>
+              </>
+            ) : null}
+            {ownedByRel ? (
+              <>
+                <span className="text-[var(--color-muted)]">·</span>
+                <span>
+                  Owned by{" "}
+                  <Link href={`/organisations/${ownedByRel.sourceOrganizationId}`} className="text-[var(--color-ink2)]">
+                    {ownedByRel.sourceOrganization.name}
+                  </Link>
+                  {ownedByRel.fundVehicleName ? ` · ${ownedByRel.fundVehicleName}` : ""}
+                </span>
+              </>
+            ) : org.relationshipOwner ? (
+              <>
+                <span className="text-[var(--color-muted)]">·</span>
+                <span>
+                  Owner {org.relationshipOwner.firstName} {org.relationshipOwner.lastName}
+                </span>
+              </>
+            ) : null}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2.5">
-          {org.website ? (
-            <Button variant="secondary" asChild>
-              <a href={org.website} target="_blank" rel="noreferrer">
-                Website
-              </a>
-            </Button>
-          ) : null}
+        <div className="flex flex-wrap items-center gap-2.5">
           <LogActivityDialog users={users} currentUserId={user.id} linkContext={{ organizationId: org.id, label: org.name }} />
-          <Button variant="secondary" asChild>
-            <Link href={`/people/new?organizationId=${org.id}`}>Add person</Link>
-          </Button>
           <Button asChild>
-            <Link href={`/opportunities/new?organizationId=${org.id}`}>+ Add opportunity</Link>
+            <Link href={`/opportunities/new?organizationId=${org.id}`}>New opportunity</Link>
           </Button>
-          <Button variant="secondary" asChild>
-            <Link href={`/organisations/${org.id}/edit`}>
-              <Pencil className="h-[14px] w-[14px]" /> Edit
-            </Link>
-          </Button>
-          <ResearchNowButton organizationId={org.id} organizationName={org.name} />
-          <AskAtlasButton recordType="organization" recordName={org.name} />
-          {user.role === "ADMIN" ? <MoreMenu type="ORGANIZATION" id={org.id} listHref="/organisations" /> : null}
+          <OrganisationOverflowMenu organizationId={org.id} organizationName={org.name} />
         </div>
       </header>
 
-      <section aria-label="Key facts" className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {factCards.map((c) => (
-          <div key={c.label} className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[18px] py-3.5">
-            <div className="text-[12.5px] text-[var(--color-muted)]">{c.label}</div>
-            <div className="mt-1.5 text-[20px] font-light tracking-[-0.02em]">{c.value}</div>
-            {c.detail ? <div className="mt-1 text-xs text-[var(--color-muted)]">{c.detail}</div> : null}
-          </div>
-        ))}
-      </section>
-
       <div className="flex flex-wrap items-start gap-4">
         <div className="flex min-w-0 flex-[2_1_540px] flex-col gap-4">
-          <section className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[22px] pb-2 pt-[18px]">
-            <h2 className="m-0 text-base font-medium">Work with {org.name.split(" ")[0]}</h2>
-            {liveMandates.length === 0 && openOpportunitiesForOrg.length === 0 ? (
-              <p className="py-6 text-sm text-[var(--color-muted)]">Nothing on this client yet.</p>
-            ) : (
-              <>
-                {liveMandates.map((m, i) => (
-                  <Link
-                    key={m.id}
-                    href={`/mandates/${m.id}`}
-                    className={`grid grid-cols-[90px_minmax(0,1.4fr)_minmax(0,1.2fr)_110px] items-center gap-[18px] py-3 text-[13.5px] text-[var(--color-ink)] no-underline ${i > 0 || openOpportunitiesForOrg.length > 0 ? "border-t border-[var(--color-line)]" : "border-t border-[var(--color-line)] mt-3"}`}
-                  >
-                    <span>
-                      <Badge tone="neutral">Mandate</Badge>
-                    </span>
-                    <span>{m.title}</span>
-                    <span className="relative flex h-3.5 items-center">
-                      <span className="absolute inset-x-0 h-1.5 rounded-full bg-[var(--color-track)]" />
-                      <span
-                        className="absolute h-1.5 rounded-full bg-[var(--color-fill)]"
-                        style={{ width: `${mandateStagePosition(m.status as (typeof LIVE_MANDATE_STATUSES)[number])}%` }}
-                      />
-                      <span
-                        className="absolute h-3.5 w-3.5 rounded-full bg-[var(--color-dot)]"
-                        style={{ left: `calc(${mandateStagePosition(m.status as (typeof LIVE_MANDATE_STATUSES)[number])}% - 7px)` }}
-                      />
-                    </span>
-                    <span className="text-right text-[12.5px] text-[var(--color-ink2)]">{label(m.status)}</span>
-                  </Link>
-                ))}
-                {openOpportunitiesForOrg.map((o, i) => (
-                  <Link
-                    key={o.id}
-                    href={`/opportunities/${o.id}`}
-                    className={`grid grid-cols-[90px_minmax(0,1.4fr)_minmax(0,1.2fr)_110px] items-center gap-[18px] py-3 text-[13.5px] text-[var(--color-ink)] no-underline ${i > 0 || liveMandates.length > 0 ? "border-t border-[var(--color-line)]" : "border-t border-[var(--color-line)] mt-3"}`}
-                  >
-                    <span>
-                      <Badge tone="neutral">Opportunity</Badge>
-                    </span>
-                    <span>{o.potentialRoleTitle ?? o.name}</span>
-                    <span className="text-xs text-[var(--color-muted)]">
-                      {formatMoney(o.estimatedFeeAmount, o.estimatedFeeCurrency)} · {label(o.stage).toLowerCase()}
-                    </span>
-                    <span className="text-right text-[12.5px] text-[var(--color-ink2)]">{o.name}</span>
-                  </Link>
-                ))}
-              </>
-            )}
-          </section>
+          <Tabs defaultValue={org.type === "PE_FUND" ? "portfolio" : org.type === "PORTFOLIO_COMPANY" ? "leadership" : "timeline"}>
+            <TabsList>
+              {org.type === "PE_FUND" ? <TabsTrigger value="portfolio">Portfolio</TabsTrigger> : null}
+              {org.type === "PORTFOLIO_COMPANY" ? <TabsTrigger value="leadership">Leadership</TabsTrigger> : null}
+              {org.type === "PE_FUND" ? <TabsTrigger value="people">People</TabsTrigger> : null}
+              <TabsTrigger value="timeline">Timeline</TabsTrigger>
+              <TabsTrigger value="opportunities">Opportunities and mandates</TabsTrigger>
+              <TabsTrigger value="documents">Documents ({documents.length})</TabsTrigger>
+              {canViewAuditLog(user.role) ? <TabsTrigger value="audit">Audit</TabsTrigger> : null}
+            </TabsList>
 
-          {org.type === "PORTFOLIO_COMPANY" ? (
-            <section className="grid grid-cols-1 gap-[18px_32px] rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[22px] py-[18px] sm:grid-cols-2">
-              <div>
-                <h2 className="m-0 text-base font-medium">Ownership</h2>
-                {org.relationshipsAsTarget.length === 0 ? (
-                  <p className="mt-2.5 text-sm text-[var(--color-muted)]">No investor relationships recorded yet.</p>
+            {org.type === "PE_FUND" ? (
+              <TabsContent value="portfolio" className="flex flex-col gap-6">
+                <div>
+                  {portfolioRelationships.length === 0 ? (
+                    <EmptyState
+                      title="No portfolio companies"
+                      action={
+                        <Button asChild size="sm">
+                          <Link href="/organisations/new">Add</Link>
+                        </Button>
+                      }
+                    />
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Portfolio company</TableHead>
+                          <TableHead>Sector</TableHead>
+                          <TableHead>Invested</TableHead>
+                          <TableHead>Our work</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {portfolioRelationships.map((r) => {
+                          const work = ourWorkFor(r.targetOrganizationId);
+                          return (
+                            <TableRow key={r.id}>
+                              <TableCell>
+                                <Link href={`/organisations/${r.targetOrganizationId}`} className="text-[var(--color-accent)]">
+                                  {r.targetOrganization.name}
+                                </Link>
+                              </TableCell>
+                              <TableCell>{r.targetOrganization.sectors[0]?.sector.name ?? ""}</TableCell>
+                              <TableCell>{r.investmentDate ? formatMonthYear(r.investmentDate) : ""}</TableCell>
+                              <TableCell>{work ? <Badge tone={work.live ? "info" : "neutral"}>{work.text}</Badge> : ""}</TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  )}
+                </div>
+                <div>
+                  <h2 className="m-0 mb-2 text-base font-medium">People</h2>
+                  <LeadershipTable rows={leadershipRows} />
+                </div>
+              </TabsContent>
+            ) : null}
+
+            {org.type === "PORTFOLIO_COMPANY" ? (
+              <TabsContent value="leadership" className="flex flex-col gap-6">
+                <LeadershipTable rows={leadershipRows} />
+                <div>
+                  <h3 className="m-0 mb-2 text-sm font-medium">Recent</h3>
+                  <Timeline items={timeline.slice(0, 2)} emptyLabel="Nothing logged yet." />
+                </div>
+              </TabsContent>
+            ) : null}
+
+            {org.type === "PE_FUND" ? (
+              <TabsContent value="people">
+                <LeadershipTable rows={leadershipRows} />
+              </TabsContent>
+            ) : null}
+
+            <TabsContent value="timeline">
+              <Timeline items={timeline} emptyLabel="Nothing logged yet, use “Log activity” above to record a call, email, or note." />
+            </TabsContent>
+
+            <TabsContent value="opportunities">
+              {liveMandates.length === 0 && openOpportunitiesForOrg.length === 0 ? (
+                <EmptyState title="No opportunities or mandates" />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Title</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {liveMandates.map((m) => (
+                      <TableRow key={m.id}>
+                        <TableCell>
+                          <Badge tone="neutral">Mandate</Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Link href={`/mandates/${m.id}`} className="text-[var(--color-accent)]">
+                            {m.title}
+                          </Link>
+                        </TableCell>
+                        <TableCell>{label(m.status)}</TableCell>
+                      </TableRow>
+                    ))}
+                    {openOpportunitiesForOrg.map((o) => (
+                      <TableRow key={o.id}>
+                        <TableCell>
+                          <Badge tone="neutral">Opportunity</Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Link href={`/opportunities/${o.id}`} className="text-[var(--color-accent)]">
+                            {o.potentialRoleTitle ?? o.name}
+                          </Link>
+                        </TableCell>
+                        <TableCell>{label(o.stage)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </TabsContent>
+
+            <TabsContent value="documents">
+              <div className="mb-3 flex justify-end">
+                <UploadDocumentDialog linkField="organizationId" linkId={org.id} />
+              </div>
+              {documents.length === 0 ? (
+                <EmptyState title="No documents" />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead>Uploaded</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {documents.map((d) => (
+                      <TableRow key={d.id}>
+                        <TableCell>
+                          <a href={`/api/documents/${d.documentId}/download`} className="text-[var(--color-accent)]">
+                            {d.document.displayName}
+                          </a>
+                          {d.document.restricted ? (
+                            <Badge tone="warning" className="ml-2">
+                              Restricted
+                            </Badge>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>{label(d.document.category)}</TableCell>
+                        <TableCell>{formatDate(d.document.uploadedAt)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </TabsContent>
+
+            {canViewAuditLog(user.role) ? (
+              <TabsContent value="audit">
+                {auditLogs.length === 0 ? (
+                  <EmptyState title="No audit history" />
                 ) : (
-                  org.relationshipsAsTarget.map((r, i) => (
-                    <Link
-                      key={r.id}
-                      href={`/organisations/${r.sourceOrganizationId}`}
-                      className={`flex justify-between gap-3 py-2.5 text-[13.5px] text-[var(--color-ink)] no-underline ${i > 0 ? "border-t border-[var(--color-line)]" : "mt-2.5 border-t border-[var(--color-line)]"}`}
-                    >
-                      <span>{r.sourceOrganization.name}</span>
-                      <span className="whitespace-nowrap text-[13px] text-[var(--color-muted)]">
-                        {r.exitDate ? `exited ${formatMonthYear(r.exitDate)}` : r.investmentDate ? `since ${formatMonthYear(r.investmentDate)}` : inverseRelationshipLabel(r.type)}
-                      </span>
-                    </Link>
-                  ))
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Action</TableHead>
+                        <TableHead>Actor</TableHead>
+                        <TableHead>Timestamp</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {auditLogs.map((a) => (
+                        <TableRow key={a.id}>
+                          <TableCell>{label(a.action)}</TableCell>
+                          <TableCell>{a.actor ? `${a.actor.firstName} ${a.actor.lastName}` : "System"}</TableCell>
+                          <TableCell>{formatDateTime(a.timestamp)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 )}
-                <div className="mt-3.5 text-xs text-[var(--color-muted)]">Investment thesis</div>
-                <p className="mt-1 text-[13px] leading-relaxed">{org.investmentThesisSummary || ""}</p>
-              </div>
-              <div>
-                <h2 className="m-0 text-base font-medium">Other companies these investors own</h2>
-                {siblingPortcos.length === 0 ? (
-                  <p className="mt-2.5 text-sm text-[var(--color-muted)]">No other portfolio companies found for these investors.</p>
-                ) : (
-                  siblingPortcos.map((r, i) => (
-                    <Link
-                      key={r.id}
-                      href={`/organisations/${r.targetOrganizationId}`}
-                      className={`flex items-center gap-3 py-2.5 text-[var(--color-ink)] no-underline ${i > 0 ? "border-t border-[var(--color-line)]" : "mt-2.5 border-t border-[var(--color-line)]"}`}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[13.5px]">{r.targetOrganization.name}</span>
-                        <span className="block text-xs text-[var(--color-muted)]">
-                          via {r.sourceOrganization.name} · {r.exitDate ? `exited ${formatMonthYear(r.exitDate)}` : r.investmentDate ? `since ${formatMonthYear(r.investmentDate)}` : ""}
-                        </span>
-                      </span>
-                      <Badge tone={siblingHasLiveMandate.has(r.targetOrganizationId) ? "info" : "neutral"}>
-                        {siblingHasLiveMandate.has(r.targetOrganizationId) ? "Live mandate" : "Exited"}
-                      </Badge>
-                    </Link>
-                  ))
-                )}
-              </div>
-            </section>
-          ) : org.type === "PE_FUND" ? (
-            <section className="grid grid-cols-1 gap-[18px_32px] rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[22px] py-[18px] sm:grid-cols-2">
-              <div>
-                <h2 className="m-0 text-base font-medium">Fund facts</h2>
-                <dl className="mt-2.5 flex flex-col gap-2 text-[13px]">
-                  <div className="flex justify-between border-t border-[var(--color-line)] py-2">
-                    <dt className="text-[var(--color-muted)]">Current fund / vintage</dt>
-                    <dd>{org.fundVintageOrCurrentFundName || ""}</dd>
-                  </div>
-                  <div className="flex justify-between border-t border-[var(--color-line)] py-2">
-                    <dt className="text-[var(--color-muted)]">AUM</dt>
-                    <dd>{formatMoney(org.aumAmount, org.aumCurrency)}</dd>
-                  </div>
-                  <div className="flex justify-between border-t border-[var(--color-line)] py-2">
-                    <dt className="text-[var(--color-muted)]">Strategies</dt>
-                    <dd>{org.investorStrategies.map((s) => s.strategy.name).join(", ") || ""}</dd>
-                  </div>
-                </dl>
-              </div>
-              <div>
-                <h2 className="m-0 text-base font-medium">Full portfolio</h2>
-                {org.relationshipsAsSource.length === 0 ? (
-                  <p className="mt-2.5 text-sm text-[var(--color-muted)]">No portfolio relationships recorded yet.</p>
-                ) : (
-                  org.relationshipsAsSource.map((r, i) => (
-                    <Link
-                      key={r.id}
-                      href={`/organisations/${r.targetOrganizationId}`}
-                      className={`flex items-center gap-3 py-2.5 text-[var(--color-ink)] no-underline ${i > 0 ? "border-t border-[var(--color-line)]" : "mt-2.5 border-t border-[var(--color-line)]"}`}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[13.5px]">{r.targetOrganization.name}</span>
-                        <span className="block text-xs text-[var(--color-muted)]">
-                          {forwardRelationshipLabel(r.type)} {r.investmentDate ? `· since ${formatMonthYear(r.investmentDate)}` : ""}
-                        </span>
-                      </span>
-                      <Badge tone={r.exitDate ? "neutral" : "info"}>{r.exitDate ? "Exited" : "Live"}</Badge>
-                    </Link>
-                  ))
-                )}
-              </div>
-            </section>
-          ) : null}
+              </TabsContent>
+            ) : null}
+          </Tabs>
         </div>
 
         <aside className="flex min-w-0 flex-[1_1_280px] flex-col gap-4">
-          <Card>
-            <CardContent className="p-4 pb-2">
-              <div className="flex justify-between">
-                <h3 className="m-0 text-sm font-medium">People ({org.personAssociations.length})</h3>
-                <Link href={`/people/new?organizationId=${org.id}`} className="text-[13px] text-[var(--color-ink2)] no-underline">
-                  + Add
-                </Link>
-              </div>
-              {org.personAssociations.length === 0 ? (
-                <p className="mt-2 text-sm text-[var(--color-muted)]">No people linked.</p>
-              ) : (
-                org.personAssociations.map((a, i) => (
-                  <Link
-                    key={a.id}
-                    href={`/people/${a.personId}`}
-                    className={`flex items-center gap-2.5 py-2.5 text-[var(--color-ink)] no-underline ${i > 0 ? "border-t border-[var(--color-line)]" : "mt-2 border-t border-[var(--color-line)]"}`}
-                  >
-                    <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-[var(--color-chip)] text-[10.5px] font-semibold text-[var(--color-ink2)]">
-                      {initials(a.person.firstName, a.person.lastName)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[13px]">{a.person.firstName} {a.person.lastName}</span>
-                      <span className="block truncate text-xs text-[var(--color-muted)]">
-                        {a.isPrimaryContact ? "Primary" : a.stakeholderRoles[0] ? label(a.stakeholderRoles[0]) : ""}
-                      </span>
-                    </span>
-                  </Link>
-                ))
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <h3 className="m-0 text-sm font-medium">Signals</h3>
-              {intelligence.length === 0 ? (
-                <p className="mt-2 text-xs leading-relaxed text-[var(--color-muted)]">No signals yet.</p>
-              ) : (
-                <div className="mt-2 flex flex-col gap-2">
-                  {intelligence.slice(0, 3).map((i) => (
-                    <Link key={i.id} href={`/intelligence/${i.id}`} className="text-[13px] text-[var(--color-ink)] no-underline">
-                      {i.title}
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 pb-1.5">
-              <h3 className="m-0 mb-2 text-sm font-medium">Details</h3>
-              <div className="flex justify-between border-t border-[var(--color-line)] py-2 text-[13px]">
-                <span className="text-[var(--color-muted)]">Owner</span>
-                <span>{org.relationshipOwner ? `${org.relationshipOwner.firstName} ${org.relationshipOwner.lastName}` : ""}</span>
-              </div>
-              <div className="flex justify-between border-t border-[var(--color-line)] py-2 text-[13px]">
-                <span className="text-[var(--color-muted)]">Ownership</span>
-                <span>{org.ownershipType?.name || ""}</span>
-              </div>
-              <div className="flex justify-between border-t border-[var(--color-line)] py-2 text-[13px]">
-                <span className="text-[var(--color-muted)]">Headquarters</span>
-                <span>{[org.hqCity, org.hqCountryCode ? countryName(org.hqCountryCode) : null].filter(Boolean).join(", ") || ""}</span>
-              </div>
-              <div className="flex justify-between border-t border-[var(--color-line)] py-2 text-[13px]">
-                <span className="text-[var(--color-muted)]">Source</span>
-                <span>{label(org.source)}</span>
-              </div>
-              {org.website || org.linkedinUrl ? (
-                <div className="flex justify-between border-t border-[var(--color-line)] py-2 text-[13px]">
-                  <span className="text-[var(--color-muted)]">Links</span>
-                  <span className="flex gap-2">
-                    {org.website ? (
-                      <a href={org.website} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--color-ink2)]">
-                        Site <ExternalLink className="h-3 w-3" />
-                      </a>
-                    ) : null}
-                    {org.linkedinUrl ? (
-                      <a href={org.linkedinUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--color-ink2)]">
-                        LinkedIn <ExternalLink className="h-3 w-3" />
-                      </a>
-                    ) : null}
-                  </span>
-                </div>
-              ) : null}
-            </CardContent>
-          </Card>
+          <FactCard title={factCardTitle} editHref={`/organisations/${org.id}/edit`}>
+            {org.type === "PE_FUND" ? (
+              <>
+                <FactRow label="Strategy" value={org.investorStrategies.map((s) => curatedStrategyLabel(s.strategy.name)).join(", ")} />
+                <FactRow label="Assets" value={formatMoneyCompact(org.aumAmount, org.aumCurrency)} />
+                <FactRow
+                  label="Current fund"
+                  value={[org.currentFundName, org.fundVintageYear ? String(org.fundVintageYear) : ""].filter(Boolean).join(" · ")}
+                />
+                <FactRow label="Fund size" value={formatMoneyCompact(org.fundSizeAmount, org.fundSizeCurrency)} />
+                <FactRow label="Equity cheque" value={moneyRange(org.typicalMinEquityChequeAmount, org.typicalMaxEquityChequeAmount, org.typicalMinEquityChequeCurrency ?? org.typicalMaxEquityChequeCurrency)} />
+                <FactRow label="Invests in" value={org.investmentRegions.map((r) => REGION_LABEL[r] ?? label(r)).join(", ")} />
+                <FactRow label="Offices" value={org.countriesOfOperation.map((c) => countryName(c)).join(", ")} />
+                <FactRow label="Sectors" value={org.sectors.map((s) => s.sector.name).join(", ")} />
+              </>
+            ) : (
+              <>
+                <FactRow
+                  label="Owned by"
+                  value={ownedByRel ? ownedByRel.sourceOrganization.name : ""}
+                />
+                <FactRow label="Fund vehicle" value={ownedByRel?.fundVehicleName ?? ""} />
+                <FactRow label="Deal type" value={ownedByRel?.dealType ? label(ownedByRel.dealType) : ""} />
+                <FactRow label="Ownership" value={ownedByRel?.ownershipLevel ? label(ownedByRel.ownershipLevel) : ""} />
+                <FactRow label="Invested" value={ownedByRel?.investmentDate ? formatMonthYear(ownedByRel.investmentDate) : ""} />
+                <FactRow label="Into hold" value={ownedByRel?.investmentDate ? `${monthsSince(ownedByRel.investmentDate)} months` : ""} />
+                <FactRow label="Expected exit" value={org.likelyExitWindow ?? ""} />
+              </>
+            )}
+          </FactCard>
+
+          {org.type === "PE_FUND" ? (
+            <Card>
+              <CardContent className="p-4 pb-2">
+                <h3 className="m-0 text-sm font-medium">With us</h3>
+                <dl className="mt-1 flex flex-col">
+                  <FactRow label="Status" value={label(org.status)} />
+                  <FactRow label="Live mandates" value={String(liveMandates.length)} />
+                  <FactRow label={convertedLabel("Fees to date", feesWithClient.approx, displayCurrency)} value={feesWithClient.amount > 0 ? formatConvertedMoney(feesWithClient.amount, feesWithClient.approx, displayCurrency) : ""} />
+                  <FactRow label="Last contact" value={lastActivity ? formatRelativeShort(lastActivity.date) : ""} />
+                </dl>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card>
+              <CardContent className="p-4 pb-2">
+                <h3 className="m-0 text-sm font-medium">Company</h3>
+                <dl className="mt-1 flex flex-col">
+                  <FactRow label="Sector" value={org.sectors[0]?.sector.name ?? ""} />
+                  <FactRow label="Revenue" value={formatMoneyCompact(org.revenueAmount, org.revenueCurrency)} />
+                  <FactRow label="EBITDA" value={formatMoneyCompact(org.ebitdaAmount, org.ebitdaCurrency)} />
+                  <FactRow label="Employees" value={employeeRange(org.employeeCountMin, org.employeeCountMax)} />
+                </dl>
+              </CardContent>
+            </Card>
+          )}
+
           {user.role === "ADMIN" && org.archivedAt ? (
-            <div className="flex flex-col gap-2">
-              <form action={() => restoreRecordAction("ORGANIZATION", org.id)}>
-                <Button type="submit" variant="secondary" className="w-full">
-                  <ArchiveRestore className="h-[14px] w-[14px]" /> Restore
-                </Button>
-              </form>
-            </div>
+            <form action={() => restoreRecordAction("ORGANIZATION", org.id)}>
+              <Button type="submit" variant="secondary" className="w-full">
+                <ArchiveRestore className="h-[14px] w-[14px]" /> Restore
+              </Button>
+            </form>
           ) : null}
         </aside>
       </div>
-
-      <section className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[22px] py-[18px]">
-        <h2 className="m-0 mb-3.5 text-base font-medium">Activity</h2>
-        <Timeline items={timeline} emptyLabel="Nothing logged yet, use “Log activity” above to record a call, email, or note." />
-      </section>
-
-      <Tabs defaultValue="relationships">
-        <TabsList>
-          <TabsTrigger value="relationships">Relationships</TabsTrigger>
-          <TabsTrigger value="documents">Documents ({documents.length})</TabsTrigger>
-          {canViewAuditLog(user.role) ? <TabsTrigger value="audit">Audit</TabsTrigger> : null}
-        </TabsList>
-
-        <TabsContent value="relationships">
-          <div className="mb-3 flex justify-end">
-            <AddRelationshipDialog organizationId={org.id} organizations={allOrgsForRelationship} />
-          </div>
-          {org.relationshipsAsSource.length === 0 && org.relationshipsAsTarget.length === 0 ? (
-            <EmptyState title="No relationships yet" description="Connect this organisation to funds or portfolio companies." />
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Organisation</TableHead>
-                  <TableHead>Relationship</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Investment Date</TableHead>
-                  <TableHead>Exit Date</TableHead>
-                  <TableHead>Ownership %</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {org.relationshipsAsSource.map((r) => (
-                  <TableRow key={r.id}>
-                    <TableCell>
-                      <Link href={`/organisations/${r.targetOrganizationId}`} className="text-[var(--color-accent)]">
-                        {r.targetOrganization.name}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{forwardRelationshipLabel(r.type)}</TableCell>
-                    <TableCell>{r.investmentStatus ? label(r.investmentStatus) : ""}</TableCell>
-                    <TableCell>{r.investmentDate ? formatDate(r.investmentDate) : ""}</TableCell>
-                    <TableCell>{r.exitDate ? formatDate(r.exitDate) : ""}</TableCell>
-                    <TableCell>{r.ownershipPercentage ? `${r.ownershipPercentage}%` : ""}</TableCell>
-                  </TableRow>
-                ))}
-                {org.relationshipsAsTarget.map((r) => (
-                  <TableRow key={r.id}>
-                    <TableCell>
-                      <Link href={`/organisations/${r.sourceOrganizationId}`} className="text-[var(--color-accent)]">
-                        {r.sourceOrganization.name}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{inverseRelationshipLabel(r.type)}</TableCell>
-                    <TableCell>{r.investmentStatus ? label(r.investmentStatus) : ""}</TableCell>
-                    <TableCell>{r.investmentDate ? formatDate(r.investmentDate) : ""}</TableCell>
-                    <TableCell>{r.exitDate ? formatDate(r.exitDate) : ""}</TableCell>
-                    <TableCell>{r.ownershipPercentage ? `${r.ownershipPercentage}%` : ""}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </TabsContent>
-
-        <TabsContent value="documents">
-          <div className="mb-3 flex justify-end">
-            <UploadDocumentDialog linkField="organizationId" linkId={org.id} />
-          </div>
-          {documents.length === 0 ? (
-            <EmptyState title="No documents" />
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Uploaded</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {documents.map((d) => (
-                  <TableRow key={d.id}>
-                    <TableCell>
-                      <a href={`/api/documents/${d.documentId}/download`} className="text-[var(--color-accent)]">
-                        {d.document.displayName}
-                      </a>
-                      {d.document.restricted ? (
-                        <Badge tone="warning" className="ml-2">
-                          Restricted
-                        </Badge>
-                      ) : null}
-                    </TableCell>
-                    <TableCell>{label(d.document.category)}</TableCell>
-                    <TableCell>{formatDate(d.document.uploadedAt)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </TabsContent>
-
-        {canViewAuditLog(user.role) ? (
-          <TabsContent value="audit">
-            {auditLogs.length === 0 ? (
-              <EmptyState title="No audit history" />
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Action</TableHead>
-                    <TableHead>Actor</TableHead>
-                    <TableHead>Timestamp</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {auditLogs.map((a) => (
-                    <TableRow key={a.id}>
-                      <TableCell>{label(a.action)}</TableCell>
-                      <TableCell>{a.actor ? `${a.actor.firstName} ${a.actor.lastName}` : "System"}</TableCell>
-                      <TableCell>{formatDateTime(a.timestamp)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </TabsContent>
-        ) : null}
-      </Tabs>
     </div>
   );
 }

@@ -36,6 +36,26 @@ export function formatConvertedMoney(amount: number, _approx: boolean, currency:
   return formatMoney(amount, currency);
 }
 
+/** R6 screen 01 "Assets £2.4bn" / "Fund size £1.2bn" — a short form for large fund-scale figures; never shown as £0 for an unset value. */
+export function formatMoneyCompact(
+  amount: number | string | { toString(): string } | null | undefined,
+  currency: string | null | undefined,
+) {
+  if (amount === null || amount === undefined || amount === "") return "";
+  const numeric = typeof amount === "number" ? amount : Number(amount.toString());
+  if (Number.isNaN(numeric) || numeric === 0) return "";
+  try {
+    return new Intl.NumberFormat("en-GB", {
+      style: "currency",
+      currency: currency ?? "GBP",
+      notation: "compact",
+      maximumFractionDigits: 1,
+    }).format(numeric);
+  } catch {
+    return formatMoney(amount, currency);
+  }
+}
+
 /** Appends "in {currency}" to a label when the figure next to it is a converted total. */
 export function convertedLabel(label: string, approx: boolean, currency: string) {
   return approx ? `${label} in ${currency}` : label;
