@@ -2,12 +2,11 @@ import { GripVertical, Pencil } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/permissions";
 import { PermissionDeniedState } from "@/components/shell/states";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { label, OPPORTUNITY_STAGE_PROBABILITY } from "@/lib/labels";
 import { EDITABLE_STAGES } from "@/lib/validation/opportunity";
-import { LIVE_MANDATE_STATUSES } from "@/lib/rules";
-import { updateStageProbabilitiesAction } from "../actions";
+import { LIVE_MANDATE_STATUSES, MANDATE_STAGE_BAR_LABELS } from "@/lib/rules";
+import { EditProbabilityDialog } from "./edit-probability-dialog";
 
 export default async function SettingsPipelineStagesPage() {
   const user = await requireUser();
@@ -32,33 +31,22 @@ export default async function SettingsPipelineStagesPage() {
         <CardContent className="pt-4">
           <h3 className="text-sm font-semibold">Opportunities</h3>
           <p className="mb-2 text-xs text-[var(--color-ink-subtle)]">Ends with Won or Lost. Those two can&apos;t be renamed.</p>
-          <form action={updateStageProbabilitiesAction} className="flex flex-col">
-            {EDITABLE_STAGES.map((stage, i) => (
-              <div key={stage} className={i > 0 ? "flex items-center gap-3 border-t border-[var(--color-line)] py-2.5" : "flex items-center gap-3 py-2.5"}>
-                <GripVertical className="h-4 w-4 shrink-0 cursor-not-allowed text-[var(--color-muted)] opacity-50" />
-                <span className="w-5 shrink-0 text-sm text-[var(--color-ink-subtle)]">{i + 1}</span>
-                <span className="flex-1 text-sm text-[var(--color-ink)]">{label(stage)}</span>
-                <div className="flex items-center gap-1">
-                  <input
-                    name={stage}
-                    type="number"
-                    min={0}
-                    max={100}
-                    defaultValue={stageProbabilities[stage] ?? OPPORTUNITY_STAGE_PROBABILITY[stage]}
-                    className="h-8 w-16 rounded-md border border-[var(--color-border-strong)] px-2 text-right text-sm"
-                  />
-                  <span className="text-xs text-[var(--color-ink-subtle)]">% win</span>
+          <div className="flex flex-col">
+            {EDITABLE_STAGES.map((stage, i) => {
+              const probability = stageProbabilities[stage] ?? OPPORTUNITY_STAGE_PROBABILITY[stage] ?? 0;
+              const stageLabel = label(stage);
+              return (
+                <div key={stage} className={i > 0 ? "flex items-center gap-3 border-t border-[var(--color-line)] py-2.5" : "flex items-center gap-3 py-2.5"}>
+                  <GripVertical className="h-4 w-4 shrink-0 cursor-not-allowed text-[var(--color-muted)] opacity-50" />
+                  <span className="w-5 shrink-0 text-sm text-[var(--color-ink-subtle)]">{i + 1}</span>
+                  <span className="flex-1 text-sm text-[var(--color-ink)]">{stageLabel}</span>
+                  <span className="w-16 shrink-0 text-right text-sm text-[var(--color-ink-subtle)]">{probability}% win</span>
+                  <span className="w-16 shrink-0 text-right text-sm text-[var(--color-ink-subtle)]">{openCountByStage[stage] ?? 0} open</span>
+                  <EditProbabilityDialog stage={stage} stageLabel={stageLabel} probability={probability} />
                 </div>
-                <span className="w-16 shrink-0 text-right text-sm text-[var(--color-ink-subtle)]">{openCountByStage[stage] ?? 0} open</span>
-                <button type="button" disabled title="Renaming stages needs a small database change, not available yet" className="cursor-not-allowed text-[var(--color-muted)] opacity-50">
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))}
-            <div className="mt-3">
-              <Button type="submit">Save probabilities</Button>
-            </div>
-          </form>
+              );
+            })}
+          </div>
         </CardContent>
       </Card>
 
@@ -71,7 +59,8 @@ export default async function SettingsPipelineStagesPage() {
               <div key={status} className={i > 0 ? "flex items-center gap-3 border-t border-[var(--color-line)] py-2.5" : "flex items-center gap-3 py-2.5"}>
                 <GripVertical className="h-4 w-4 shrink-0 cursor-not-allowed text-[var(--color-muted)] opacity-50" />
                 <span className="w-5 shrink-0 text-sm text-[var(--color-ink-subtle)]">{i + 1}</span>
-                <span className="flex-1 text-sm text-[var(--color-ink)]">{label(status)}</span>
+                {/* Round 6 U5: the same labels the real mandate board/stage bar uses (mandates/stage-bar.tsx), not label(status)'s Title Case fallback -- one source of truth so the two can't drift apart again. */}
+                <span className="flex-1 text-sm text-[var(--color-ink)]">{MANDATE_STAGE_BAR_LABELS[status]}</span>
                 <span className="w-16 shrink-0 text-right text-sm text-[var(--color-ink-subtle)]">{liveCountByStatus[status] ?? 0} live</span>
                 <button type="button" disabled title="Renaming stages needs a small database change, not available yet" className="cursor-not-allowed text-[var(--color-muted)] opacity-50">
                   <Pencil className="h-3.5 w-3.5" />

@@ -2,8 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/permissions";
 import { PermissionDeniedState } from "@/components/shell/states";
 import { initials, cn } from "@/lib/utils";
-import { formatDistanceToNowStrict } from "date-fns";
-import { formatTime, isTodayInLondon, isYesterdayInLondon } from "@/lib/datetime";
+import { formatRelativeToNowStrict, formatTime, isTodayInLondon, isYesterdayInLondon } from "@/lib/datetime";
+import { isEmailConfigured } from "@/lib/email";
 import { InviteUserDialog } from "../settings-dialogs";
 import { UserRowMenu } from "../user-row-controls";
 import { UserRoleSelect } from "./user-role-select";
@@ -34,23 +34,25 @@ const ROLE_FOOTNOTES = [
 ];
 
 function statusText(u: { passwordHash: string | null; lastLoginAt: Date | null; createdAt: Date }, status: UserStatus): string {
-  if (status === "INVITED") return `Invited ${formatDistanceToNowStrict(u.createdAt, { addSuffix: true })}`;
+  if (status === "INVITED") return `Invited ${formatRelativeToNowStrict(u.createdAt, { addSuffix: true })}`;
   if (status === "DEACTIVATED") return "Deactivated";
   return "Active";
 }
 
-function lastSignedInText(u: { passwordHash: string | null; lastLoginAt: Date | null; createdAt: Date }): string {
-  if (!u.passwordHash) return `Invite sent ${formatDistanceToNowStrict(u.createdAt)} ago`;
+/** Round 6 U3: "Invite sent" is only true once email is actually configured (see InviteUserDialog); otherwise the invite was created, not sent, and the link had to be copied instead. */
+function lastSignedInText(u: { passwordHash: string | null; lastLoginAt: Date | null; createdAt: Date }, emailConfigured: boolean): string {
+  if (!u.passwordHash) return `${emailConfigured ? "Invite sent" : "Invite created"} ${formatRelativeToNowStrict(u.createdAt, { addSuffix: true })}`;
   if (!u.lastLoginAt) return "Never";
   if (isTodayInLondon(u.lastLoginAt)) return `Today, ${formatTime(u.lastLoginAt)}`;
   if (isYesterdayInLondon(u.lastLoginAt)) return "Yesterday";
-  return `${formatDistanceToNowStrict(u.lastLoginAt)} ago`;
+  return formatRelativeToNowStrict(u.lastLoginAt, { addSuffix: true });
 }
 
 export default async function SettingsUsersPage() {
   const user = await requireUser();
   if (user.role !== "ADMIN") return <PermissionDeniedState description="This page is administrator-only." />;
   const users = await prisma.user.findMany({ where: { workspaceId: user.workspaceId }, orderBy: { firstName: "asc" } });
+  const emailConfigured = isEmailConfigured();
 
   const invitedCount = users.filter((u) => !u.passwordHash).length;
   const summary = `${users.length} people${invitedCount > 0 ? ` · ${invitedCount} invite${invitedCount === 1 ? "" : "s"} waiting` : ""}`;
@@ -101,9 +103,11 @@ export default async function SettingsUsersPage() {
                 <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", STATUS_DOT[status])} />
                 {statusText(u, status)}
               </span>
-              <span className="truncate text-[var(--color-ink2)]">{lastSignedInText(u)}</span>
+              <span className="truncate text-[var(--color-ink2)]">{lastSignedInText(u, emailConfigured)}</span>
               <UserRowMenu
                 userId={u.id}
+                firstName={u.firstName}
+                lastName={u.lastName}
                 active={u.active}
                 isSelf={u.id === user.id}
                 hasPassword={Boolean(u.passwordHash)}

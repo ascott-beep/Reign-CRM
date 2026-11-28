@@ -1,13 +1,14 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { Plus } from "lucide-react";
+import { Plus, Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/components/shell/toast-provider";
 import { label } from "@/lib/labels";
 import { createLookupItemAction, createTagAction, createCustomFieldAction, inviteUserAction, type SettingsFormState, type LookupKind } from "./actions";
 
@@ -26,71 +27,143 @@ const INVITE_ROLES = [
   { value: "READ_ONLY", label: "Read only", description: "Can view everything but can't make changes." },
 ] as const;
 
-/** d13 — invites a user by email instead of setting a temporary password. */
+/**
+ * d13 — invites a user by email instead of setting a temporary password.
+ *
+ * Round 6 U3: this used to say "Invite sent" unconditionally, even in dev
+ * where no RESEND_API_KEY is set and no email actually goes out. inviteUserAction
+ * now reports back whether sending really happened (emailSent) -- when it
+ * didn't, the dialog stays open on a result view with the real invite link
+ * to copy instead of auto-closing on a false "sent" claim.
+ */
 export function InviteUserDialog() {
   const [open, setOpen] = useState(false);
-  const [role, setRole] = useState<string>("STANDARD");
-  const [state, formAction] = useActionState<SettingsFormState, FormData>(inviteUserAction, {});
-  const errors = state.errors ?? {};
-
-  if (state.success && open) setOpen(false);
+  // Remounts the form/result content fresh each time the dialog opens, so a
+  // "copy the link" result from a previous invite can't linger into the next one.
+  const [instanceKey, setInstanceKey] = useState(0);
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        setOpen(v);
+        if (v) setInstanceKey((k) => k + 1);
+      }}
+    >
       <DialogTrigger asChild>
         <Button>
           <Plus className="h-4 w-4" /> Invite user
         </Button>
       </DialogTrigger>
+      <InviteUserDialogContent key={instanceKey} onDone={() => setOpen(false)} />
+    </Dialog>
+  );
+}
+
+function InviteUserDialogContent({ onDone }: { onDone: () => void }) {
+  const { showToast } = useToast();
+  const [role, setRole] = useState<string>("STANDARD");
+  const [state, formAction] = useActionState<SettingsFormState, FormData>(inviteUserAction, {});
+  const [copied, setCopied] = useState(false);
+  const handledSentRef = useRef(false);
+  const errors = state.errors ?? {};
+
+  useEffect(() => {
+    if (state.success && state.emailSent && !handledSentRef.current) {
+      handledSentRef.current = true;
+      showToast({ kind: "success", title: "Invite sent" });
+      onDone();
+    }
+  }, [state, onDone, showToast]);
+
+  async function copyLink() {
+    if (!state.inviteUrl) return;
+    try {
+      await navigator.clipboard.writeText(state.inviteUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard access can be blocked (e.g. no secure context) -- the link is still selectable in the field above.
+    }
+  }
+
+  if (state.success && !state.emailSent) {
+    return (
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Invite a user</DialogTitle>
+          <DialogTitle>Invite created</DialogTitle>
         </DialogHeader>
-        <form action={formAction} className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="firstName">First name</Label>
-              <Input id="firstName" name="firstName" required />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="lastName">Last name</Label>
-              <Input id="lastName" name="lastName" required />
-            </div>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="email">Work email</Label>
-            <Input id="email" name="email" type="email" required />
-            <p className="text-xs text-[var(--color-ink-subtle)]">We&apos;ll email them a link to set a password. It lasts 7 days.</p>
-            {errors.email ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.email[0]}</p> : null}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label>Role</Label>
-            <input type="hidden" name="role" value={role} />
-            <div className="flex flex-col gap-2">
-              {INVITE_ROLES.map((r) => (
-                <label
-                  key={r.value}
-                  className={`flex cursor-pointer flex-col gap-0.5 rounded-md border px-3 py-2.5 text-sm transition-colors ${
-                    role === r.value
-                      ? "border-[var(--color-accent)] bg-[var(--color-canvas)]"
-                      : "border-[var(--color-border-strong)]"
-                  }`}
-                >
-                  <span className="flex items-center gap-2 font-medium text-[var(--color-ink)]">
-                    <input type="radio" name="roleRadio" value={r.value} checked={role === r.value} onChange={() => setRole(r.value)} className="h-3.5 w-3.5" />
-                    {r.label}
-                  </span>
-                  <span className="pl-5 text-xs text-[var(--color-ink-subtle)]">{r.description}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-          <DialogFooter>
-            <SubmitButton text="Send invite" />
-          </DialogFooter>
-        </form>
+        <p className="text-sm text-[var(--color-ink2)]">Email isn&apos;t set up yet, copy the invite link.</p>
+        <div className="flex items-center gap-2">
+          <Input readOnly value={state.inviteUrl ?? ""} onFocus={(e) => e.currentTarget.select()} />
+          <Button type="button" variant="secondary" onClick={copyLink}>
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5" /> Copied
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" /> Copy link
+              </>
+            )}
+          </Button>
+        </div>
+        <DialogFooter>
+          <Button onClick={onDone}>Done</Button>
+        </DialogFooter>
       </DialogContent>
-    </Dialog>
+    );
+  }
+
+  return (
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>Invite a user</DialogTitle>
+      </DialogHeader>
+      <form action={formAction} className="flex flex-col gap-4">
+        <div className="grid grid-cols-2 gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="firstName">First name</Label>
+            <Input id="firstName" name="firstName" required />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="lastName">Last name</Label>
+            <Input id="lastName" name="lastName" required />
+          </div>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="email">Work email</Label>
+          <Input id="email" name="email" type="email" required />
+          <p className="text-xs text-[var(--color-ink-subtle)]">We&apos;ll email them a link to set a password. It lasts 7 days.</p>
+          {errors.email ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.email[0]}</p> : null}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label>Role</Label>
+          <input type="hidden" name="role" value={role} />
+          <div className="flex flex-col gap-2">
+            {INVITE_ROLES.map((r) => (
+              <label
+                key={r.value}
+                className={`flex cursor-pointer flex-col gap-0.5 rounded-md border px-3 py-2.5 text-sm transition-colors ${
+                  role === r.value
+                    ? "border-[var(--color-accent)] bg-[var(--color-canvas)]"
+                    : "border-[var(--color-border-strong)]"
+                }`}
+              >
+                <span className="flex items-center gap-2 font-medium text-[var(--color-ink)]">
+                  <input type="radio" name="roleRadio" value={r.value} checked={role === r.value} onChange={() => setRole(r.value)} className="h-3.5 w-3.5" />
+                  {r.label}
+                </span>
+                <span className="pl-5 text-xs text-[var(--color-ink-subtle)]">{r.description}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <DialogFooter>
+          <SubmitButton text="Send invite" />
+        </DialogFooter>
+      </form>
+    </DialogContent>
   );
 }
 

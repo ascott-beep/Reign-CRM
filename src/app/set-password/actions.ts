@@ -53,6 +53,9 @@ export async function setPasswordAction(_prev: SetPasswordState, formData: FormD
     where: { id: record.userId },
     data: {
       passwordHash,
+      // Round 6 U4: the password itself is being set here, so this is a real
+      // "password changed" moment -- see passwordChangedAt's note on the schema.
+      passwordChangedAt: new Date(),
       ...(purpose === "invite" && firstName ? { firstName } : {}),
       ...(purpose === "invite" && lastName ? { lastName } : {}),
     },

@@ -49,7 +49,7 @@ export function OrganisationOverflowMenu({ organizationId, organizationName }: {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {deleteOpen ? <DeleteDialog type="ORGANIZATION" id={organizationId} listHref="/organisations" onClose={() => setDeleteOpen(false)} /> : null}
+      {deleteOpen ? <DeleteDialog type="ORGANIZATION" id={organizationId} recordLabel={organizationName} listHref="/organisations" onClose={() => setDeleteOpen(false)} /> : null}
     </>
   );
 }

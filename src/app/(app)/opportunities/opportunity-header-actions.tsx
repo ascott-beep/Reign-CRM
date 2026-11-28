@@ -112,7 +112,7 @@ export function OpportunityHeaderActions({
           setPendingHold(false);
         }}
       />
-      {deleteOpen ? <DeleteDialog type="OPPORTUNITY" id={opportunityId} listHref={listHref} onClose={() => setDeleteOpen(false)} /> : null}
+      {deleteOpen ? <DeleteDialog type="OPPORTUNITY" id={opportunityId} recordLabel={recordName} listHref={listHref} onClose={() => setDeleteOpen(false)} /> : null}
     </>
   );
 }

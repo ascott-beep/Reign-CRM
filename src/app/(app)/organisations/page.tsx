@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { label } from "@/lib/labels";
 import { initials } from "@/lib/utils";
-import { formatDistanceToNow } from "date-fns";
+import { formatRelativeToNow } from "@/lib/datetime";
 import { holdStageFromAcquisitionDate } from "@/lib/rules";
 import { OrganizationDuplicateTag } from "./duplicate-tag";
 import type { Prisma, OrganizationType, OrganizationStatus } from "@prisma/client";
@@ -275,7 +275,7 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
                 <span className="truncate text-[var(--color-ink2)]">{org.relationshipsAsTarget.length > 0 ? org.relationshipsAsTarget.map((r) => r.sourceOrganization.name).join(", ") : ""}</span>
                 <span>{hold ? <Badge tone={hold === "NEWLY_ACQUIRED" ? "info" : "neutral"}>{HOLD_STAGE_LABEL[hold]}</Badge> : ""}</span>
                 <span className="truncate text-[var(--color-ink2)]">{org.relationshipOwner ? `${org.relationshipOwner.firstName} ${org.relationshipOwner.lastName}` : ""}</span>
-                <span className={verified === "stale" ? "text-[var(--color-warn)]" : "text-[var(--color-muted)]"}>{org.lastVerifiedAt ? formatDistanceToNow(org.lastVerifiedAt, { addSuffix: true }) : "Never"}</span>
+                <span className={verified === "stale" ? "text-[var(--color-warn)]" : "text-[var(--color-muted)]"}>{org.lastVerifiedAt ? formatRelativeToNow(org.lastVerifiedAt, { addSuffix: true }) : "Never"}</span>
               </div>
             );
           })}

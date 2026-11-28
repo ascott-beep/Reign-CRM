@@ -394,16 +394,16 @@ export const LIVE_MANDATE_STATUSES = [
   "OFFER",
 ] as const;
 
-export const MANDATE_STAGE_AXIS_LABELS = ["Brief", "Search", "Long", "Short", "Int.", "Offer"];
-
-export const MANDATE_STATUS_SHORT_LABEL: Record<(typeof LIVE_MANDATE_STATUSES)[number], string> = {
-  BRIEF_RECEIVED: "Brief",
-  SEARCH_ACTIVE: "Search",
-  LONGLISTING: "Longlist",
-  SHORTLISTING: "Shortlist",
-  INTERVIEWING: "Interviews",
-  OFFER: "Offer",
-};
+/**
+ * Round 6 V1: the Overview "Live mandates" card used to show its own
+ * abbreviated labels here (axis row: "Search, Long, Short, Int.") and a
+ * slightly-different short form per row (MANDATE_STATUS_SHORT_LABEL) --
+ * two more stage-name lists that could drift from the real board and from
+ * each other. Both are gone; the card now reads straight from
+ * MANDATE_STAGE_BAR_LABELS below, the same single source of truth the real
+ * mandate record's stage bar uses (mandates/stage-bar.tsx) and the Pipeline
+ * stages settings page now also uses (U5).
+ */
 
 /** Position (0–100) of a live mandate's status along the Brief→Offer axis, for the range-dot. */
 export function mandateStagePosition(status: (typeof LIVE_MANDATE_STATUSES)[number]): number {

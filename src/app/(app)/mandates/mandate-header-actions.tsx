@@ -108,7 +108,7 @@ export function MandateHeaderActions({
           router.refresh();
         }}
       />
-      {deleteOpen ? <DeleteDialog type="MANDATE" id={mandateId} listHref={listHref} onClose={() => setDeleteOpen(false)} /> : null}
+      {deleteOpen ? <DeleteDialog type="MANDATE" id={mandateId} recordLabel={recordName} listHref={listHref} onClose={() => setDeleteOpen(false)} /> : null}
     </>
   );
 }

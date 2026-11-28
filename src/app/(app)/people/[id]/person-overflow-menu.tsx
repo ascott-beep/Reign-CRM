@@ -99,7 +99,7 @@ export function PersonOverflowMenu({
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
-      {deleteOpen ? <DeleteDialog type="PERSON" id={personId} listHref="/people" onClose={() => setDeleteOpen(false)} /> : null}
+      {deleteOpen ? <DeleteDialog type="PERSON" id={personId} recordLabel={personName} listHref="/people" onClose={() => setDeleteOpen(false)} /> : null}
       {canManage ? <DownloadDataDialog open={downloadOpen} onClose={() => setDownloadOpen(false)} personId={personId} personName={personName} /> : null}
       {canManage && isCandidate ? (
         <AnonymiseDialog personId={personId} firstName={firstName} mandateTitle={mandateTitle} open={anonymiseOpen} onClose={() => setAnonymiseOpen(false)} />
