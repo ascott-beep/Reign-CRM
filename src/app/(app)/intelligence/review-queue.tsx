@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { label } from "@/lib/labels";
 import { formatTime, formatShortDate, isTodayInLondon, isYesterdayInLondon } from "@/lib/datetime";
 import { suggestedActionFor } from "@/lib/rules";
+import { signalHeadline } from "@/lib/intelligence-signal";
 import { cn } from "@/lib/utils";
 import { acceptIntelligenceItemAction, acceptAndRemindIntelligenceItemAction, dismissIntelligenceItemAction } from "./actions";
 import { CreateOpportunityFromSignalDialog } from "./create-opportunity-from-signal-dialog";
@@ -40,8 +41,8 @@ function friendlyWhen(date: Date) {
   return formatShortDate(date);
 }
 
-/** Round 4 screen 23 (DlgR4Dismiss) — one reason picked in one click. */
-function DismissDialog({ item, open, onClose }: { item: QueueItem; open: boolean; onClose: () => void }) {
+/** Round 4 screen 23 (DlgR4Dismiss) — one reason picked in one click. Exported so the signal detail page's own Dismiss button (R6 I4) can reuse it instead of a second copy. */
+export function DismissDialog({ item, open, onClose }: { item: QueueItem; open: boolean; onClose: () => void }) {
   const router = useRouter();
   const [reason, setReason] = useState<IntelligenceDismissReason>("NOT_RELEVANT");
   const [pending, startTransition] = useTransition();
@@ -153,8 +154,9 @@ function SignalCard({ item }: { item: QueueItem }) {
         ) : null}
       </div>
 
+      {/* Round 6 Part H (I1, R6 screen 07): "Company: what happened", same headline derivation the signal detail page uses, not the raw stored title (which already starts with the company name, so showing both would repeat it). */}
       <Link href={`/intelligence/${item.id}`} className="mt-2 block text-[15px] font-medium text-[var(--color-ink)] hover:text-[var(--color-accent)]">
-        {item.title}
+        {item.organization.name}: {signalHeadline(item.title, item.organization.name)}
       </Link>
       {item.details ? <p className="mt-1.5 text-[13.5px] text-[var(--color-ink-muted)]">{item.details}</p> : null}
 

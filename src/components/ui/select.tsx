@@ -4,6 +4,7 @@ import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { skipAutoFocusAfterPointer } from "@/lib/input-modality";
 
 const Select = SelectPrimitive.Root;
 const SelectGroup = SelectPrimitive.Group;
@@ -17,7 +18,11 @@ const SelectTrigger = React.forwardRef<
     ref={ref}
     className={cn(
       // Round 3 item 15: form fields are 40px, matching Input — was 36px, inconsistent with it.
-      "flex h-10 w-full items-center justify-between rounded-md border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-[14px] py-1 text-[13px] text-[var(--color-ink)] shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
+      // Round 6 Part H (N2): this was the one shared field still using plain
+      // `focus:` instead of `focus-visible:` (Input and Button already used
+      // the right pseudo-class) -- a lingering ring after an ordinary mouse
+      // click/selection, on every Select across the app, traced back to here.
+      "flex h-10 w-full items-center justify-between rounded-md border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-[14px] py-1 text-[13px] text-[var(--color-ink)] shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
       className,
     )}
     {...props}
@@ -45,6 +50,10 @@ const SelectContent = React.forwardRef<
         className,
       )}
       {...props}
+      onCloseAutoFocus={(e) => {
+        skipAutoFocusAfterPointer(e);
+        props.onCloseAutoFocus?.(e);
+      }}
     >
       <SelectPrimitive.Viewport
         className={cn(

@@ -353,7 +353,6 @@ export function AskAtlasProvider({
                   className="h-7 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[var(--color-ink-subtle)]"
                 />
               )}
-              <span className="shrink-0 rounded-[4px] border border-[var(--color-border)] px-1.5 py-0.5 text-[11px] text-[var(--color-ink-subtle)]">esc</span>
             </div>
 
             {view === "empty" ? (

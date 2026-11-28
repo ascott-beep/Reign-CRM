@@ -2,18 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { PRACTICES, roleGroupsForPractice, type Practice } from "@/lib/practices";
-
-const SKIP_WORDS = new Set(["of", "and", "the", "&", "to", "in", "for"]);
-
-/** "Chief Financial Officer" -> "CFO", "Finance Director" -> "FD" -- ignores small connector words. */
-function titleInitials(title: string): string {
-  return title
-    .split(/[\s/-]+/)
-    .filter((word) => word && !SKIP_WORDS.has(word.toLowerCase()))
-    .map((word) => word.charAt(0).toUpperCase())
-    .join("");
-}
+import { PRACTICES, roleGroupsForPractice, titleInitials, type Practice } from "@/lib/practices";
 
 /**
  * Round 6 P4: "CF" and "CFO" must both find "Chief Financial Officer" even

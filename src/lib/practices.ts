@@ -111,3 +111,20 @@ export function allRoleTitles(): string[] {
   }
   return [...titles];
 }
+
+const TITLE_INITIALS_SKIP_WORDS = new Set(["of", "and", "the", "&", "to", "in", "for"]);
+
+/**
+ * "Chief Financial Officer" -> "CFO", "Finance Director" -> "FD" -- ignores
+ * small connector words. Shared by RolePicker's own abbreviation search
+ * (Round 6 P4) and lib/intelligence-signal.ts's role-from-text derivation
+ * (Round 6 I3), which is why it lives here rather than in a "use client"
+ * component file that only one of those two could import from.
+ */
+export function titleInitials(title: string): string {
+  return title
+    .split(/[\s/-]+/)
+    .filter((word) => word && !TITLE_INITIALS_SKIP_WORDS.has(word.toLowerCase()))
+    .map((word) => word.charAt(0).toUpperCase())
+    .join("");
+}

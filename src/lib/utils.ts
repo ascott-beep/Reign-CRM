@@ -15,7 +15,14 @@ export function formatMoney(
 ) {
   if (amount === null || amount === undefined || amount === "") return "";
   const numeric = typeof amount === "number" ? amount : Number(amount.toString());
-  if (Number.isNaN(numeric)) return "";
+  // Round 6 Part H (I3): a literal 0 is never a meaningful fee in this
+  // business (nobody is charging a £0 placement fee) -- it only ever means
+  // "not entered yet", same as null, so it's hidden the same way
+  // formatMoneyCompact below already treats it. This also protects every
+  // truthy-Decimal check elsewhere in the app (`opportunity.estimatedFeeAmount
+  // ? …`), since a Prisma Decimal(0) is a non-empty, truthy object/string and
+  // those guards alone don't catch it.
+  if (Number.isNaN(numeric) || numeric === 0) return "";
   try {
     return new Intl.NumberFormat("en-GB", {
       style: "currency",

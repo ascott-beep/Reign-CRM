@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRightCircle } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CreateOpportunityFromSignalDialog } from "../create-opportunity-from-signal-dialog";
 
@@ -10,7 +10,9 @@ import { CreateOpportunityFromSignalDialog } from "../create-opportunity-from-si
  * submit straight to convertIntelligenceToOpportunityAction (no pre-fill, no
  * review), skipping the Round 5 screen 11 dialog entirely. This opens that
  * same dialog instead, the same as the review queue's own "Create
- * opportunity" action.
+ * opportunity" action. Round 6 Part H (I4, R6 screen 06): sentence case
+ * "Create opportunity" (was Title Case "Convert to Opportunity"), with the
+ * same "+" the screenshot shows, not an arrow icon.
  */
 export function ConvertToOpportunityButton({
   item,
@@ -21,7 +23,7 @@ export function ConvertToOpportunityButton({
   return (
     <>
       <Button onClick={() => setOpen(true)}>
-        <ArrowRightCircle className="h-4 w-4" /> Convert to Opportunity
+        <Plus className="h-4 w-4" /> Create opportunity
       </Button>
       <CreateOpportunityFromSignalDialog item={item} open={open} onClose={() => setOpen(false)} />
     </>

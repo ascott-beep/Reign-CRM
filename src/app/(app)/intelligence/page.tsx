@@ -35,12 +35,11 @@ export default async function IntelligencePage() {
   const user = await requireUser();
   const aiConnected = Boolean(process.env.ANTHROPIC_API_KEY);
 
-  // Round 6 Part A item 6 (I1) -- manually logged signals don't need AI at
-  // all, so the To review/Accepted/Dismissed tabs and their signals must
-  // show as normal whether or not a key is configured; the AI-not-connected
-  // message is additional, not a replacement for the real page. (The exact
-  // slim-banner placement from R6 screen 07 is a later commit's job -- this
-  // is the minimum fix so the signals are never hidden.)
+  // Round 6 Part A item 6 / Part H (I1, R6 screen 07) -- manually logged
+  // signals don't need AI at all, so the To review/Accepted/Dismissed tabs
+  // and their signals show as normal whether or not a key is configured; the
+  // AI-not-connected message is a slim banner above them, not a replacement
+  // for the real page.
   const [pendingReview, accepted, dismissedRecently, organizations, workspace, watchlist] = await Promise.all([
     prisma.intelligenceItem.findMany({
       where: { workspaceId: user.workspaceId, archivedAt: null, reviewState: "PENDING_REVIEW" },
@@ -82,7 +81,7 @@ export default async function IntelligencePage() {
         }
       />
 
-      {!aiConnected ? <AiNotConnectedCard /> : null}
+      {!aiConnected ? <AiNotConnectedCard isAdmin={user.role === "ADMIN"} /> : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
         <Tabs defaultValue="review">

@@ -7,40 +7,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { OrganisationCombobox } from "@/components/ui/organisation-combobox";
 import { SegmentedToggle } from "@/components/ui/segmented-toggle";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { label } from "@/lib/labels";
 import { createIntelligenceAction } from "./actions";
-
-const TYPES = [
-  "LEADERSHIP_CHANGE",
-  "POTENTIAL_VACANCY",
-  "ACTIVE_VACANCY",
-  "ACQUISITION",
-  "INTEGRATION",
-  "CARVE_OUT",
-  "TRANSFORMATION",
-  "INTERNATIONAL_EXPANSION",
-  "EXIT_PREPARATION",
-  "REFINANCING",
-  "FINANCE_TEAM_WEAKNESS",
-  "FAILED_SEARCH",
-  "AGENCY_DISSATISFACTION",
-  "CANDIDATE_MOVEMENT",
-  "OTHER",
-];
-
-const CONFIDENCE_OPTIONS = [
-  { value: "UNVERIFIED", label: "Rumour" },
-  { value: "PARTIALLY_VERIFIED", label: "Likely" },
-  { value: "VERIFIED", label: "Verified" },
-] as const;
-
-const RELEVANCE_OPTIONS = [
-  { value: "LOW", label: "Low" },
-  { value: "MEDIUM", label: "Medium" },
-  { value: "HIGH", label: "High" },
-] as const;
+import { INTELLIGENCE_TYPES as TYPES, INTELLIGENCE_CONFIDENCE_OPTIONS as CONFIDENCE_OPTIONS, INTELLIGENCE_RELEVANCE_OPTIONS as RELEVANCE_OPTIONS } from "./signal-form-options";
 
 /** Round 4 screen 22 (DlgR4LogSignal) — a quick pop-up for a signal the team heard directly, filed in the same Intelligence list as AI research signals (createIntelligenceAction). */
 export function LogSignalDialog({
@@ -58,12 +30,12 @@ export function LogSignalDialog({
 }) {
   const [state, formAction] = useActionState(createIntelligenceAction, {});
   const errors = state.errors ?? {};
-  const [organizationId, setOrganizationId] = useState(presetOrganizationId ?? "");
+  const presetOrganizationName = organizations.find((o) => o.id === presetOrganizationId)?.name ?? null;
+  const [orgName, setOrgName] = useState(presetOrganizationName ?? "");
   const [type, setType] = useState("LEADERSHIP_CHANGE");
   const [confidence, setConfidence] = useState<(typeof CONFIDENCE_OPTIONS)[number]["value"]>("PARTIALLY_VERIFIED");
   const [relevance, setRelevance] = useState<(typeof RELEVANCE_OPTIONS)[number]["value"]>("HIGH");
 
-  const orgName = organizations.find((o) => o.id === organizationId)?.name ?? "";
   const title = orgName ? `${orgName} · ${label(type)}` : label(type);
 
   return (
@@ -82,18 +54,17 @@ export function LogSignalDialog({
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="organizationId">Organisation</Label>
-              <Select name="organizationId" value={organizationId} onValueChange={setOrganizationId} required>
-                <SelectTrigger id="organizationId">
-                  <SelectValue placeholder="Select organisation" />
-                </SelectTrigger>
-                <SelectContent>
-                  {organizations.map((o) => (
-                    <SelectItem key={o.id} value={o.id}>
-                      {o.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {/* Round 6 Part H (I2): was a plain <Select> of every organisation
+                  with no way to type-to-filter a long list -- OrganisationCombobox
+                  is the same type-to-search field the person form and the
+                  signal-to-opportunity dialog already use. */}
+              <OrganisationCombobox
+                name="organizationId"
+                defaultId={presetOrganizationId ?? null}
+                defaultName={presetOrganizationName}
+                placeholder="Search organisation"
+                onNameChange={setOrgName}
+              />
               {errors.organizationId ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.organizationId[0]}</p> : null}
             </div>
             <div className="flex flex-col gap-1.5">
@@ -121,7 +92,6 @@ export function LogSignalDialog({
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="sourceUrl">Source link</Label>
             <Input id="sourceUrl" name="sourceUrl" />
-            <p className="text-xs text-[var(--color-ink-subtle)]">Optional. Add more sources after saving.</p>
             {errors.sourceUrl ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.sourceUrl[0]}</p> : null}
           </div>
 
