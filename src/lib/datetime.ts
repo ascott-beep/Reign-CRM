@@ -29,6 +29,11 @@ export function formatLongDate(date: Date | string | number): string {
   return formatInLondon(date, "d MMMM yyyy");
 }
 
+/** "Mon 11 Jan 2027" — the date menu's own text input display (R6 screen 08). */
+export function formatDateMenu(date: Date | string | number): string {
+  return formatInLondon(date, "EEE d MMM yyyy");
+}
+
 /** "Nov 2026" */
 export function formatMonthYear(date: Date | string | number): string {
   return formatInLondon(date, "MMM yyyy");

@@ -149,6 +149,7 @@ export default async function OpportunitiesPage({
           </>
         }
         user={user}
+        hideDeskPicker
       />
       {fix === "no-next-action" ? <FixBanner label="Opportunities with no next action" clearHref="/opportunities" /> : null}
       <OpportunitiesView

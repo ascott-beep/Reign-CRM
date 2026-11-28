@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -73,11 +73,11 @@ export function OfferDialog({
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="offerDate">Offer date</Label>
-              <Input id="offerDate" name="offerDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} />
+              <DateMenu id="offerDate" name="offerDate" defaultValue={new Date().toISOString().slice(0, 10)} />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="proposedStartDate">Proposed start date</Label>
-              <Input id="proposedStartDate" name="proposedStartDate" type="date" />
+              <DateMenu id="proposedStartDate" name="proposedStartDate" />
             </div>
           </div>
           <div className="flex flex-col gap-1.5">

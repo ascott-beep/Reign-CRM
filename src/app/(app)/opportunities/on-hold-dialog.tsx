@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CalendarClock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
@@ -79,7 +79,7 @@ export function OnHoldDialog({
         <div className="flex flex-col gap-[18px] py-1">
           <div>
             <Label htmlFor="reviewDate">Review it on</Label>
-            <Input id="reviewDate" type="date" value={reviewDate} onChange={(e) => setReviewDate(e.target.value)} />
+            <DateMenu id="reviewDate" value={reviewDate} onChange={setReviewDate} />
           </div>
           <div className="-mt-2 flex flex-wrap gap-2">
             {QUICK_PICKS.map((p) => (

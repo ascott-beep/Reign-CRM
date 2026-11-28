@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUser, canMutate, canMergeRecords, PermissionError } from "@/lib/permissions";
 import { organizationFormSchema, organizationRelationshipSchema } from "@/lib/validation/organization";
@@ -81,9 +82,31 @@ async function syncOwnership(
 
 export type OrgFormState = {
   errors?: Record<string, string[]>;
+  message?: string;
   duplicates?: Awaited<ReturnType<typeof findOrganizationDuplicates>>;
   formValues?: Record<string, unknown>;
 };
+
+/** Round 6 Part B (R6 screen 08) — a save that reaches the database must never throw unhandled. */
+function saveErrorMessage(error: unknown): string {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === "P2002") return "Something with that name or website already exists.";
+  }
+  return "Something went wrong saving this. Try again.";
+}
+
+/**
+ * Round 6 Part B (R6 screen 08) — this used to return `{ duplicates }` alone,
+ * which the form never rendered anything for: a possible-duplicate match
+ * silently did nothing from the user's point of view, the exact "form fails
+ * silently" bug this round's error-banner rollout exists to close.
+ */
+function duplicateSaveMessage(duplicates: { name: string }[]): string {
+  const first = duplicates[0]?.name;
+  return first
+    ? `Couldn't save. "${first}" looks like it might already be this organisation.`
+    : "Couldn't save. This looks like it might already exist.";
+}
 
 function readForm(formData: FormData) {
   // Object.fromEntries would silently keep only the last value for a
@@ -147,11 +170,13 @@ export async function createOrganizationAction(_prev: OrgFormState, formData: Fo
       linkedinUrl: data.linkedinUrl,
     });
     if (duplicates.length > 0) {
-      return { duplicates, formValues: raw };
+      return { duplicates, message: duplicateSaveMessage(duplicates), formValues: raw };
     }
   }
 
-  const org = await prisma.organization.create({
+  let org: Awaited<ReturnType<typeof prisma.organization.create>>;
+  try {
+    org = await prisma.organization.create({
     data: {
       workspaceId: user.workspaceId,
       name: data.name,
@@ -208,26 +233,29 @@ export async function createOrganizationAction(_prev: OrgFormState, formData: Fo
     },
   });
 
-  await syncHiringPracticeAreas(org.id, user.workspaceId, data.hiringPracticeAreaIds);
-  if (data.type === "PORTFOLIO_COMPANY") {
-    await syncOwnership(org.id, user.workspaceId, user.id, {
-      ownedByOrganizationId: data.ownedByOrganizationId,
-      fundVehicleName: data.fundVehicleName,
-      dealType: data.dealType,
-      ownershipLevel: data.ownershipLevel,
-      investedDate: data.investedDate,
-      coInvestorOrganizationIds: data.coInvestorOrganizationIds,
-    });
-  }
+    await syncHiringPracticeAreas(org.id, user.workspaceId, data.hiringPracticeAreaIds);
+    if (data.type === "PORTFOLIO_COMPANY") {
+      await syncOwnership(org.id, user.workspaceId, user.id, {
+        ownedByOrganizationId: data.ownedByOrganizationId,
+        fundVehicleName: data.fundVehicleName,
+        dealType: data.dealType,
+        ownershipLevel: data.ownershipLevel,
+        investedDate: data.investedDate,
+        coInvestorOrganizationIds: data.coInvestorOrganizationIds,
+      });
+    }
 
-  await writeAuditLog({
-    workspaceId: user.workspaceId,
-    actorId: user.id,
-    entityType: "Organization",
-    entityId: org.id,
-    action: "CREATE",
-    changedFields: { name: org.name, type: org.type },
-  });
+    await writeAuditLog({
+      workspaceId: user.workspaceId,
+      actorId: user.id,
+      entityType: "Organization",
+      entityId: org.id,
+      action: "CREATE",
+      changedFields: { name: org.name, type: org.type },
+    });
+  } catch (error) {
+    return { message: saveErrorMessage(error), formValues: raw };
+  }
 
   revalidatePath("/organisations");
   if (formData.get("intent") === "another") {
@@ -259,60 +287,66 @@ export async function updateOrganizationAction(
       { name: data.name, website: data.website, linkedinUrl: data.linkedinUrl },
       orgId,
     );
-    if (duplicates.length > 0) return { duplicates, formValues: raw };
-  }
-
-  const updated = await prisma.organization.update({
-    where: { id: orgId },
-    data: {
-      name: data.name,
-      normalizedName: normalizeName(data.name),
-      type: data.type,
-      status: data.status,
-      website: data.website ?? null,
-      normalizedWebsiteDomain: normalizeWebsiteDomain(data.website),
-      linkedinUrl: data.linkedinUrl ?? null,
-      hqCity: data.hqCity ?? null,
-      hqRegion: data.hqRegion ?? null,
-      hqCountryCode: data.hqCountryCode ?? null,
-      employeeCountMin: data.employeeCountMin ?? null,
-      employeeCountMax: data.employeeCountMax ?? null,
-      description: data.description ?? null,
-      internalSummary: data.internalSummary ?? null,
-      accountPriority: data.accountPriority,
-      relationshipOwnerId: data.relationshipOwnerId ?? null,
-      source: data.source ?? null,
-      sourceUrl: data.sourceUrl ?? null,
-      ownershipTypeId: data.ownershipTypeId ?? null,
-      fundVintageOrCurrentFundName: data.fundVintageOrCurrentFundName ?? null,
-      aumAmount: data.aumAmount ?? null,
-      aumCurrency: data.aumCurrency ?? null,
-      portfolioClassification: data.portfolioClassification ?? null,
-      businessModelSummary: data.businessModelSummary ?? null,
-      investmentThesisSummary: data.investmentThesisSummary ?? null,
-    },
-  });
-
-  if (data.sectorIds) {
-    await prisma.organizationSector.deleteMany({ where: { organizationId: orgId } });
-    if (data.sectorIds.length > 0) {
-      await prisma.organizationSector.createMany({
-        data: data.sectorIds.map((sectorId, i) => ({ organizationId: orgId, sectorId, isPrimary: i === 0 })),
-      });
+    if (duplicates.length > 0) {
+      return { duplicates, message: duplicateSaveMessage(duplicates), formValues: raw };
     }
   }
 
-  await writeAuditLog({
-    workspaceId: user.workspaceId,
-    actorId: user.id,
-    entityType: "Organization",
-    entityId: orgId,
-    action: "UPDATE",
-    changedFields: diffFields(before as unknown as Record<string, unknown>, updated as unknown as Record<string, unknown>),
-  });
+  try {
+    const updated = await prisma.organization.update({
+      where: { id: orgId },
+      data: {
+        name: data.name,
+        normalizedName: normalizeName(data.name),
+        type: data.type,
+        status: data.status,
+        website: data.website ?? null,
+        normalizedWebsiteDomain: normalizeWebsiteDomain(data.website),
+        linkedinUrl: data.linkedinUrl ?? null,
+        hqCity: data.hqCity ?? null,
+        hqRegion: data.hqRegion ?? null,
+        hqCountryCode: data.hqCountryCode ?? null,
+        employeeCountMin: data.employeeCountMin ?? null,
+        employeeCountMax: data.employeeCountMax ?? null,
+        description: data.description ?? null,
+        internalSummary: data.internalSummary ?? null,
+        accountPriority: data.accountPriority,
+        relationshipOwnerId: data.relationshipOwnerId ?? null,
+        source: data.source ?? null,
+        sourceUrl: data.sourceUrl ?? null,
+        ownershipTypeId: data.ownershipTypeId ?? null,
+        fundVintageOrCurrentFundName: data.fundVintageOrCurrentFundName ?? null,
+        aumAmount: data.aumAmount ?? null,
+        aumCurrency: data.aumCurrency ?? null,
+        portfolioClassification: data.portfolioClassification ?? null,
+        businessModelSummary: data.businessModelSummary ?? null,
+        investmentThesisSummary: data.investmentThesisSummary ?? null,
+      },
+    });
+
+    if (data.sectorIds) {
+      await prisma.organizationSector.deleteMany({ where: { organizationId: orgId } });
+      if (data.sectorIds.length > 0) {
+        await prisma.organizationSector.createMany({
+          data: data.sectorIds.map((sectorId, i) => ({ organizationId: orgId, sectorId, isPrimary: i === 0 })),
+        });
+      }
+    }
+
+    await writeAuditLog({
+      workspaceId: user.workspaceId,
+      actorId: user.id,
+      entityType: "Organization",
+      entityId: orgId,
+      action: "UPDATE",
+      changedFields: diffFields(before as unknown as Record<string, unknown>, updated as unknown as Record<string, unknown>),
+    });
+  } catch (error) {
+    return { message: saveErrorMessage(error), formValues: raw };
+  }
 
   revalidatePath(`/organisations/${orgId}`);
-  redirect(`/organisations/${orgId}`);
+  redirect(`/organisations/${orgId}?created=${encodeURIComponent("Organisation saved")}`);
 }
 
 

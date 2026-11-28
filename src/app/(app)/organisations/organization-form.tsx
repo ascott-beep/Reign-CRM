@@ -1,11 +1,14 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
+import { FormErrorBanner, FieldError, FIELD_ERROR_BORDER } from "@/components/ui/form-error-banner";
+import { cn } from "@/lib/utils";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -159,6 +162,16 @@ export function OrganizationForm({
     });
   }
 
+  // Round 6 Part B (R6 screen 08) — scroll to the first bad field whenever a
+  // submit comes back with errors, so a save failure is never silent.
+  useEffect(() => {
+    const firstKey = Object.keys(errors)[0];
+    if (!firstKey && !state.message) return;
+    const el = firstKey ? (document.querySelector(`[name="${firstKey}"]`) as HTMLElement | null) : null;
+    (el ?? document.querySelector("[role=\"alert\"]"))?.scrollIntoView({ behavior: "smooth", block: "center" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
   function onCancel() {
     if (dirty) setConfirmDiscard(true);
     else router.push(cancelHref);
@@ -173,6 +186,8 @@ export function OrganizationForm({
         <input type="hidden" name="type" value={type} />
 
         <div className="mx-auto w-full max-w-[960px]">
+          <FormErrorBanner message={state.message} errorCount={Object.keys(errors).length} className="mb-5" />
+
           <div className="mb-6">
             <Label className="mb-2 block">What is it</Label>
             <SegmentedToggle options={WHAT_IS_IT} value={type as any} onChange={setType} />
@@ -183,13 +198,13 @@ export function OrganizationForm({
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="name">Name</Label>
-                <Input id="name" name="name" value={name} onChange={(e) => setName(e.target.value)} required />
-                {errors.name ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.name[0]}</p> : null}
+                <Input id="name" name="name" value={name} onChange={(e) => setName(e.target.value)} className={cn(errors.name && FIELD_ERROR_BORDER)} />
+                <FieldError message={errors.name?.[0]} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="website">Website {aiFilled.has("website") ? <FilledByAi /> : null}</Label>
                 <div className="flex gap-2">
-                  <Input id="website" name="website" value={website} onChange={(e) => setWebsite(e.target.value)} className="flex-1" />
+                  <Input id="website" name="website" value={website} onChange={(e) => setWebsite(e.target.value)} className={cn("flex-1", errors.website && FIELD_ERROR_BORDER)} />
                   <Button
                     type="button"
                     onClick={runResearch}
@@ -200,7 +215,7 @@ export function OrganizationForm({
                     Research
                   </Button>
                 </div>
-                {errors.website ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.website[0]}</p> : null}
+                <FieldError message={errors.website?.[0]} />
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -442,7 +457,7 @@ export function OrganizationForm({
 
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="investedDate">Invested</Label>
-                    <Input id="investedDate" name="investedDate" type="month" value={investedDate} onChange={(e) => setInvestedDate(e.target.value)} />
+                    <DateMenu id="investedDate" name="investedDate" variant="month" value={investedDate} onChange={setInvestedDate} />
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="likelyExitWindow">Expected exit</Label>

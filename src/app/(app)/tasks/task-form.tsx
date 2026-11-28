@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -91,7 +92,7 @@ export function TaskForm({
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="dueDate">Due date</Label>
-          <Input id="dueDate" name="dueDate" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} />
+          <DateMenu id="dueDate" name="dueDate" required defaultValue={new Date().toISOString().slice(0, 10)} />
         </div>
       </div>
 

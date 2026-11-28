@@ -68,7 +68,37 @@ export function DeleteDialog({ type, id, listHref, onClose }: { type: DeletableT
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-w-[600px]">
         {!current ? (
-          <p className="py-8 text-center text-sm text-[var(--color-muted)]">Loading…</p>
+          <>
+            <DialogHeader>
+              <DialogTitle>Delete this {typeNoun(type)}</DialogTitle>
+              {!error ? <div className="mt-1.5 h-4 w-48 animate-pulse rounded bg-[var(--color-sunk)]" /> : null}
+            </DialogHeader>
+            <div className="flex flex-col gap-[18px] py-1">
+              {error ? (
+                <p className="text-sm text-[var(--color-warn)]">{error}</p>
+              ) : (
+                <div className="overflow-hidden rounded-[4px] border border-[var(--color-line)]">
+                  <div className="border-b border-[var(--color-line)] bg-[var(--color-sunk)] px-3.5 py-2.5 text-[13px] text-[var(--color-muted)]">
+                    What happens to everything linked to it
+                  </div>
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className={`grid grid-cols-[150px_minmax(0,1fr)] gap-3 px-3.5 py-3 ${i > 0 ? "border-t border-[var(--color-line)]" : ""}`}>
+                      <div className="h-3.5 w-20 animate-pulse rounded bg-[var(--color-sunk)]" />
+                      <div className="h-3.5 w-32 animate-pulse rounded bg-[var(--color-sunk)]" />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="secondary" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button type="button" variant="destructive" disabled>
+                Delete {typeNoun(type)}
+              </Button>
+            </DialogFooter>
+          </>
         ) : current.blocked ? (
           <>
             <DialogHeader>

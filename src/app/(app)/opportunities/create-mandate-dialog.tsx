@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -96,67 +97,65 @@ export function CreateMandateDialog({ open, opportunityId, onClose }: { open: bo
           ) : null}
         </DialogHeader>
 
-        {!current ? (
-          <p className="py-8 text-center text-sm text-[var(--color-muted)]">Loading…</p>
-        ) : (
-          <div className="flex flex-col gap-[18px] py-1">
-            <div className="grid grid-cols-[auto_1fr] gap-3">
-              <div>
-                <Label htmlFor="agreedFeeCurrency">Agreed fee</Label>
-                <Select value={agreedFeeCurrency} onValueChange={setAgreedFeeCurrency}>
-                  <SelectTrigger id="agreedFeeCurrency" className="w-24">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CURRENCIES.map((c) => (
-                      <SelectItem key={c.code} value={c.code}>
-                        {c.code}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor="agreedFee">&nbsp;</Label>
-                <Input
-                  id="agreedFee"
-                  type="text"
-                  inputMode="decimal"
-                  value={formatMoneyAsTyped(agreedFee, agreedFeeCurrency)}
-                  onChange={(e) => {
-                    const digits = e.target.value.replace(/[^\d]/g, "");
-                    setAgreedFee(digits ? String(Number(digits)) : "");
-                  }}
-                />
-              </div>
-            </div>
-            {current.estimatedFeeAmount ? (
-              <p className="-mt-3 text-xs text-[var(--color-muted)]">
-                Estimate on the opportunity was {formatMoney(current.estimatedFeeAmount, current.estimatedFeeCurrency)}
-              </p>
-            ) : null}
-
+        <div className="flex flex-col gap-[18px] py-1">
+          <div className="grid grid-cols-[auto_1fr] gap-3">
             <div>
-              <Label htmlFor="startDate">Start date</Label>
-              <Input id="startDate" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-            </div>
-
-            <div>
-              <Label htmlFor="owner">Lead consultant</Label>
-              <Select value={ownerId} onValueChange={setOwnerId}>
-                <SelectTrigger id="owner">
+              <Label htmlFor="agreedFeeCurrency">Agreed fee</Label>
+              <Select value={agreedFeeCurrency} onValueChange={setAgreedFeeCurrency}>
+                <SelectTrigger id="agreedFeeCurrency" className="w-24">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {current.users.map((u) => (
-                    <SelectItem key={u.id} value={u.id}>
-                      {u.name}
+                  {CURRENCIES.map((c) => (
+                    <SelectItem key={c.code} value={c.code}>
+                      {c.code}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
+            <div>
+              <Label htmlFor="agreedFee">&nbsp;</Label>
+              <Input
+                id="agreedFee"
+                type="text"
+                inputMode="decimal"
+                value={formatMoneyAsTyped(agreedFee, agreedFeeCurrency)}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/[^\d]/g, "");
+                  setAgreedFee(digits ? String(Number(digits)) : "");
+                }}
+              />
+            </div>
+          </div>
+          {current?.estimatedFeeAmount ? (
+            <p className="-mt-3 text-xs text-[var(--color-muted)]">
+              Estimate on the opportunity was {formatMoney(current.estimatedFeeAmount, current.estimatedFeeCurrency)}
+            </p>
+          ) : null}
 
+          <div>
+            <Label htmlFor="startDate">Start date</Label>
+            <DateMenu id="startDate" value={startDate} onChange={setStartDate} />
+          </div>
+
+          <div>
+            <Label htmlFor="owner">Lead consultant</Label>
+            <Select value={ownerId} onValueChange={setOwnerId} disabled={!current}>
+              <SelectTrigger id="owner">
+                <SelectValue placeholder={current ? undefined : "Loading…"} />
+              </SelectTrigger>
+              <SelectContent>
+                {(current?.users ?? []).map((u) => (
+                  <SelectItem key={u.id} value={u.id}>
+                    {u.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {current ? (
             <div className="flex items-start gap-2.5 rounded-[6px] bg-[var(--color-sunk)] px-3.5 py-3 text-[13px] text-[var(--color-ink-subtle)]">
               <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
@@ -166,10 +165,10 @@ export function CreateMandateDialog({ open, opportunityId, onClose }: { open: bo
                 {current.documentCount === 1 ? "" : "s"}. The opportunity only converts when you confirm.
               </span>
             </div>
+          ) : null}
 
-            {error ? <p className="text-sm text-[var(--color-warn)]">{error}</p> : null}
-          </div>
-        )}
+          {error ? <p className="text-sm text-[var(--color-warn)]">{error}</p> : null}
+        </div>
 
         <DialogFooter className="items-center">
           <Button

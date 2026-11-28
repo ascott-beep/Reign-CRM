@@ -175,6 +175,7 @@ export default async function MandatesPage({
           </>
         }
         user={user}
+        hideDeskPicker
       />
       {fix === "no-hiring-manager" ? <FixBanner label="Mandates without a hiring manager" clearHref="/mandates" /> : null}
       <MandatesView

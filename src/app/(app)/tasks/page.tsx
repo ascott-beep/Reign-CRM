@@ -84,6 +84,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           </>
         }
         user={user}
+        hideDeskPicker
       />
 
       <TasksTabs active={tab} query={query} />

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUser, canMutate, PermissionError } from "@/lib/permissions";
 import { opportunityFormSchema, stageChangeSchema, createMandateFromOpportunitySchema, defaultProbabilityFor, CHANCE_OF_WINNING } from "@/lib/validation/opportunity";
@@ -16,7 +17,15 @@ export async function practiceAreaIdForPracticeKey(workspaceId: string, practice
   return row?.id ?? null;
 }
 
-export type OpportunityFormState = { errors?: Record<string, string[]>; formValues?: Record<string, unknown> };
+export type OpportunityFormState = { errors?: Record<string, string[]>; message?: string; formValues?: Record<string, unknown> };
+
+/** Round 6 Part B (R6 screen 08) — a save that reaches the database must never throw unhandled. */
+function saveErrorMessage(error: unknown): string {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === "P2002") return "Something about this opportunity already exists.";
+  }
+  return "Something went wrong saving this. Try again.";
+}
 
 async function getWorkspaceStageProbabilities(workspaceId: string): Promise<Record<string, number> | null> {
   const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { opportunityStageProbabilities: true } });
@@ -68,55 +77,60 @@ export async function createOpportunityAction(_prev: OpportunityFormState, formD
   const stage = data.stage ?? "SIGNAL_IDENTIFIED";
   const chance = data.chanceOfWinning ?? "MEDIUM";
 
-  const opportunity = await prisma.$transaction(async (tx) => {
-    const created = await tx.opportunity.create({
-      data: {
-        workspaceId: user.workspaceId,
-        name,
-        hiringOrganizationId: data.hiringOrganizationId,
-        portfolioCompanyId: data.portfolioCompanyId ?? null,
-        practiceAreaId,
-        type: data.type,
-        stage,
-        stageProbabilityDefault: defaultProbabilityFor(stage, overrides),
-        probabilityOverride: CHANCE_OF_WINNING[chance],
-        isProbabilityOverridden: true,
-        potentialRoleTitle: data.potentialRoleTitle ?? null,
-        employmentType: data.employmentType ?? null,
-        source: data.source,
-        leadContactPersonId: data.leadContactPersonId ?? null,
-        ownerId: data.ownerId,
-        estimatedFeeAmount: data.estimatedFeeAmount ?? null,
-        estimatedFeeCurrency: data.estimatedFeeCurrency ?? null,
-        expectedDecisionDate: data.expectedDecisionDate ?? null,
-        nextStepSummary: data.nextStepSummary ?? null,
-        notes: data.notes ?? null,
-        createdById: user.id,
-        stageHistory: { create: [{ toStage: stage as any, changedById: user.id, notes: "Opportunity created." }] },
-      },
+  let opportunity: Awaited<ReturnType<typeof prisma.opportunity.create>>;
+  try {
+    opportunity = await prisma.$transaction(async (tx) => {
+      const created = await tx.opportunity.create({
+        data: {
+          workspaceId: user.workspaceId,
+          name,
+          hiringOrganizationId: data.hiringOrganizationId,
+          portfolioCompanyId: data.portfolioCompanyId ?? null,
+          practiceAreaId,
+          type: data.type,
+          stage,
+          stageProbabilityDefault: defaultProbabilityFor(stage, overrides),
+          probabilityOverride: CHANCE_OF_WINNING[chance],
+          isProbabilityOverridden: true,
+          potentialRoleTitle: data.potentialRoleTitle ?? null,
+          employmentType: data.employmentType ?? null,
+          source: data.source,
+          leadContactPersonId: data.leadContactPersonId ?? null,
+          ownerId: data.ownerId,
+          estimatedFeeAmount: data.estimatedFeeAmount ?? null,
+          estimatedFeeCurrency: data.estimatedFeeCurrency ?? null,
+          expectedDecisionDate: data.expectedDecisionDate ?? null,
+          nextStepSummary: data.nextStepSummary ?? null,
+          notes: data.notes ?? null,
+          createdById: user.id,
+          stageHistory: { create: [{ toStage: stage as any, changedById: user.id, notes: "Opportunity created." }] },
+        },
+      });
+
+      const task = await tx.task.create({
+        data: {
+          workspaceId: user.workspaceId,
+          title: data.firstNextStepTitle!,
+          type: "FOLLOW_UP",
+          status: "TODO",
+          priority: "NORMAL",
+          assignedUserId: data.ownerId,
+          createdById: user.id,
+          dueDate: data.firstNextStepDueDate!,
+          relatedRecordType: "OPPORTUNITY",
+          relatedRecordId: created.id,
+          opportunities: { create: [{ opportunityId: created.id }] },
+        },
+      });
+      await tx.opportunity.update({ where: { id: created.id }, data: { primaryNextTaskId: task.id } });
+
+      return created;
     });
 
-    const task = await tx.task.create({
-      data: {
-        workspaceId: user.workspaceId,
-        title: data.firstNextStepTitle!,
-        type: "FOLLOW_UP",
-        status: "TODO",
-        priority: "NORMAL",
-        assignedUserId: data.ownerId,
-        createdById: user.id,
-        dueDate: data.firstNextStepDueDate!,
-        relatedRecordType: "OPPORTUNITY",
-        relatedRecordId: created.id,
-        opportunities: { create: [{ opportunityId: created.id }] },
-      },
-    });
-    await tx.opportunity.update({ where: { id: created.id }, data: { primaryNextTaskId: task.id } });
-
-    return created;
-  });
-
-  await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Opportunity", entityId: opportunity.id, action: "CREATE" });
+    await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Opportunity", entityId: opportunity.id, action: "CREATE" });
+  } catch (error) {
+    return { message: saveErrorMessage(error), formValues: raw };
+  }
 
   revalidatePath("/opportunities");
   redirect(`/opportunities/${opportunity.id}?created=${encodeURIComponent("Opportunity added")}`);
@@ -133,37 +147,42 @@ export async function updateOpportunityAction(opportunityId: string, _prev: Oppo
 
   const before = await prisma.opportunity.findUniqueOrThrow({ where: { id: opportunityId } });
   const name = await resolveOpportunityName(data.name, data.hiringOrganizationId, data.potentialRoleTitle);
-  const updated = await prisma.opportunity.update({
-    where: { id: opportunityId },
-    data: {
-      name,
-      hiringOrganizationId: data.hiringOrganizationId,
-      portfolioCompanyId: data.portfolioCompanyId ?? null,
-      type: data.type,
-      potentialRoleTitle: data.potentialRoleTitle ?? null,
-      employmentType: data.employmentType ?? null,
-      source: data.source,
-      leadContactPersonId: data.leadContactPersonId ?? null,
-      ownerId: data.ownerId,
-      estimatedFeeAmount: data.estimatedFeeAmount ?? null,
-      estimatedFeeCurrency: data.estimatedFeeCurrency ?? null,
-      expectedDecisionDate: data.expectedDecisionDate ?? null,
-      nextStepSummary: data.nextStepSummary ?? null,
-      notes: data.notes ?? null,
-    },
-  });
 
-  await writeAuditLog({
-    workspaceId: user.workspaceId,
-    actorId: user.id,
-    entityType: "Opportunity",
-    entityId: opportunityId,
-    action: "UPDATE",
-    changedFields: diffFields(before as unknown as Record<string, unknown>, updated as unknown as Record<string, unknown>),
-  });
+  try {
+    const updated = await prisma.opportunity.update({
+      where: { id: opportunityId },
+      data: {
+        name,
+        hiringOrganizationId: data.hiringOrganizationId,
+        portfolioCompanyId: data.portfolioCompanyId ?? null,
+        type: data.type,
+        potentialRoleTitle: data.potentialRoleTitle ?? null,
+        employmentType: data.employmentType ?? null,
+        source: data.source,
+        leadContactPersonId: data.leadContactPersonId ?? null,
+        ownerId: data.ownerId,
+        estimatedFeeAmount: data.estimatedFeeAmount ?? null,
+        estimatedFeeCurrency: data.estimatedFeeCurrency ?? null,
+        expectedDecisionDate: data.expectedDecisionDate ?? null,
+        nextStepSummary: data.nextStepSummary ?? null,
+        notes: data.notes ?? null,
+      },
+    });
+
+    await writeAuditLog({
+      workspaceId: user.workspaceId,
+      actorId: user.id,
+      entityType: "Opportunity",
+      entityId: opportunityId,
+      action: "UPDATE",
+      changedFields: diffFields(before as unknown as Record<string, unknown>, updated as unknown as Record<string, unknown>),
+    });
+  } catch (error) {
+    return { message: saveErrorMessage(error), formValues: raw };
+  }
 
   revalidatePath(`/opportunities/${opportunityId}`);
-  redirect(`/opportunities/${opportunityId}`);
+  redirect(`/opportunities/${opportunityId}?created=${encodeURIComponent("Opportunity saved")}`);
 }
 
 export async function changeOpportunityStageAction(input: {

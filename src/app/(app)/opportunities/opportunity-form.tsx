@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarClock } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -15,6 +14,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PillSelect } from "@/components/ui/pill-select";
 import { RolePicker } from "@/components/ui/role-picker";
 import { FormPageHeader } from "@/components/ui/form-page-header";
+import { FormErrorBanner, FieldError, FIELD_ERROR_BORDER } from "@/components/ui/form-error-banner";
 import { useActionState } from "react";
 import { cn } from "@/lib/utils";
 import { label } from "@/lib/labels";
@@ -37,20 +37,6 @@ const SOURCES = [
   "OTHER",
 ];
 const EMPLOYMENT_TYPES = ["PERMANENT", "INTERIM", "FRACTIONAL", "FIXED_TERM", "CONTRACT"];
-
-function quickDateOptions(): { label: string; value: string }[] {
-  const today = new Date();
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const nextWeek = new Date(today);
-  nextWeek.setDate(nextWeek.getDate() + 7);
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
-  return [
-    { label: "Today", value: iso(today) },
-    { label: "Tomorrow", value: iso(tomorrow) },
-    { label: "Next week", value: iso(nextWeek) },
-  ];
-}
 
 /** Round 5 screen 06 "New opportunity": sticky header, Practice then Role, auto-generated read-only Name, stage chips, estimated fee -- no separate live Likely fee preview panel. */
 export function OpportunityForm({
@@ -98,7 +84,6 @@ export function OpportunityForm({
   const [ownerId, setOwnerId] = useState(values.ownerId ?? currentUserId);
   const [nextStepTitle, setNextStepTitle] = useState(values.firstNextStepTitle ?? "");
   const [nextStepDate, setNextStepDate] = useState(values.firstNextStepDueDate ?? "");
-  const [pickingDate, setPickingDate] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
@@ -116,6 +101,16 @@ export function OpportunityForm({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [dirty]);
 
+  // Round 6 Part B (R6 screen 08) — scroll to the first bad field whenever a
+  // submit comes back with errors, so a save failure is never silent.
+  useEffect(() => {
+    const firstKey = Object.keys(errors)[0];
+    if (!firstKey && !state.message) return;
+    const el = firstKey ? (document.querySelector(`[name="${firstKey}"]`) as HTMLElement | null) : null;
+    (el ?? document.querySelector("[role=\"alert\"]"))?.scrollIntoView({ behavior: "smooth", block: "center" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
   function onCancel() {
     if (dirty) setConfirmDiscard(true);
     else router.push(cancelHref);
@@ -127,6 +122,8 @@ export function OpportunityForm({
         <FormPageHeader section="Opportunities" title={isEdit ? "Edit opportunity" : "New opportunity"} submitLabel={isEdit ? "Save changes" : submitLabel} onCancel={onCancel} />
 
         <div className="mx-auto w-full max-w-[960px]">
+          <FormErrorBanner message={state.message} errorCount={Object.keys(errors).length} className="mt-6" />
+
           <section className="grid grid-cols-[160px_1fr] gap-x-6 gap-y-4 py-6">
             <h2 className="pt-2 text-[15px] font-medium">The search</h2>
             <div className="grid grid-cols-2 gap-4">
@@ -138,7 +135,7 @@ export function OpportunityForm({
                   defaultName={presetOrganizationName}
                   onNameChange={setOrgName}
                 />
-                {errors.hiringOrganizationId ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.hiringOrganizationId[0]}</p> : null}
+                <FieldError message={errors.hiringOrganizationId?.[0]} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="portfolioCompanyId">Portfolio company</Label>
@@ -264,7 +261,7 @@ export function OpportunityForm({
 
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="expectedDecisionDate">Expected close</Label>
-                <Input id="expectedDecisionDate" name="expectedDecisionDate" type="date" defaultValue={values.expectedDecisionDate} />
+                <DateMenu id="expectedDecisionDate" name="expectedDecisionDate" defaultValue={values.expectedDecisionDate} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="ownerId">Owner</Label>
@@ -287,33 +284,15 @@ export function OpportunityForm({
                 <div className="col-span-2 flex flex-col gap-1.5">
                   <Label htmlFor="firstNextStepTitle">Next step</Label>
                   <div className="flex gap-2">
-                    <Input name="firstNextStepTitle" value={nextStepTitle} onChange={(e) => setNextStepTitle(e.target.value)} required className="flex-1" />
-                    <div className="relative">
-                      <Button type="button" variant="secondary" onClick={() => setPickingDate((v) => !v)}>
-                        <CalendarClock className="h-[14px] w-[14px]" /> {nextStepDate || "Pick a date"}
-                      </Button>
-                      {pickingDate ? (
-                        <div className="absolute right-0 z-20 mt-1 flex w-56 flex-col gap-1 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] p-1.5 shadow-[var(--shadow-overlay)]">
-                          {quickDateOptions().map((o) => (
-                            <button
-                              key={o.value}
-                              type="button"
-                              onClick={() => {
-                                setNextStepDate(o.value);
-                                setPickingDate(false);
-                              }}
-                              className="rounded-[4px] px-2.5 py-1.5 text-left text-sm hover:bg-[var(--color-active)]"
-                            >
-                              {o.label}
-                            </button>
-                          ))}
-                          <Input type="date" value={nextStepDate} onChange={(e) => setNextStepDate(e.target.value)} className="mt-1" />
-                        </div>
-                      ) : null}
-                    </div>
-                    <input type="hidden" name="firstNextStepDueDate" value={nextStepDate} />
+                    <Input
+                      name="firstNextStepTitle"
+                      value={nextStepTitle}
+                      onChange={(e) => setNextStepTitle(e.target.value)}
+                      className={cn("flex-1", errors.firstNextStepTitle && FIELD_ERROR_BORDER)}
+                    />
+                    <DateMenu name="firstNextStepDueDate" value={nextStepDate} onChange={setNextStepDate} className="w-44 shrink-0" />
                   </div>
-                  {errors.firstNextStepTitle ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.firstNextStepTitle[0]}</p> : null}
+                  <FieldError message={errors.firstNextStepTitle?.[0]} />
                 </div>
               ) : null}
             </div>

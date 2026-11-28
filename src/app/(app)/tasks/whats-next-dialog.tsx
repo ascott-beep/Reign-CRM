@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, CornerDownLeft, Phone, Users as MeetingIcon, SquareCheck, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
 import { SegmentedToggle } from "@/components/ui/segmented-toggle";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -180,7 +181,7 @@ function WhatsNextDialogInner({ task, onClose }: { task: CompletedTaskSummary; o
               <Button type="button" variant="secondary" className="h-8 px-2.5 text-xs" onClick={() => quickDate("next-week")}>
                 Next week
               </Button>
-              <Input type="date" value={nextDue} onChange={(e) => setNextDue(e.target.value)} className="h-8 w-36 text-xs" aria-label="Pick a date" />
+              <DateMenu value={nextDue} onChange={setNextDue} className="h-8 w-36 text-xs" aria-label="Pick a date" />
               <Input type="time" value={nextTime} onChange={(e) => setNextTime(e.target.value)} className="h-8 w-24 text-xs" aria-label="Time" />
             </div>
           </div>
