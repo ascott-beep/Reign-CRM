@@ -23,6 +23,7 @@ export function InteractiveStageBar({
   days,
   onChangeStage,
   recordName,
+  showDayCount,
 }: {
   steps: { key: string; label: string }[];
   currentIndex: number;
@@ -30,6 +31,8 @@ export function InteractiveStageBar({
   onChangeStage: (key: string, note?: string) => Promise<unknown>;
   /** e.g. "Chief Financial Officer · Vantage Logistics Group" — shown under the dialog title. */
   recordName: string;
+  /** See StageProgressBar — defaults to true (Mandates); the opportunity record page passes false (Round 6 Q5). */
+  showDayCount?: boolean;
 }) {
   const [pendingStep, setPendingStep] = useState<{ key: string; label: string } | null>(null);
   const [note, setNote] = useState("");
@@ -43,6 +46,7 @@ export function InteractiveStageBar({
         steps={steps}
         currentIndex={currentIndex}
         days={days}
+        showDayCount={showDayCount}
         onStepClick={(key, index) => {
           const step = steps[index];
           if (step) setPendingStep(step);

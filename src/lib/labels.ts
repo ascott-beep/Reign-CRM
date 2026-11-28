@@ -71,6 +71,16 @@ const OVERRIDES: Record<string, string> = {
   DISCOVERY_ARRANGED: "Discovery arranged",
   PROPOSAL_OR_TERMS: "Proposal and terms",
 
+  // OpportunitySource (Round 6 Q5: "Existing Relationship" and the rest of this
+  // list were Title Case via humanizeEnum's default split-and-capitalise; every
+  // multi-word value gets the same sentence-case override as P7, not just the
+  // one the QA note happened to screenshot)
+  CANDIDATE_INTELLIGENCE: "Candidate intelligence",
+  FUND_INTRODUCTION: "Fund introduction",
+  CLIENT_INBOUND: "Client inbound",
+  EXISTING_RELATIONSHIP: "Existing relationship",
+  WEBSITE_INBOUND: "Website inbound",
+
   // Fee / engagement
   PERCENTAGE_OF_BASE: "% of Base Salary",
   PERCENTAGE_OF_TOTAL_CASH: "% of Total Cash",

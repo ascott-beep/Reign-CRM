@@ -11,9 +11,7 @@ import { Button } from "@/components/ui/button";
 import { restoreRecordAction } from "@/lib/delete-actions";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { MoreDetails } from "@/components/ui/more-details";
 import { StageProgressBar } from "@/components/ui/stage-progress-bar";
-import { InteractiveStageBar } from "@/components/ui/interactive-stage-bar";
 import { PersonHoverCard, OrganizationHoverCard, UserHoverCard } from "@/components/shell/entity-hover-card";
 import { NextUpCard } from "@/components/ui/next-up-card";
 import { HistoryWithFilters } from "@/components/ui/history-filters";
@@ -25,17 +23,18 @@ import { getOpportunityTimeline } from "@/lib/timeline";
 import {
   OPPORTUNITY_STAGE_BAR_STEPS,
   OPPORTUNITY_STAGE_BAR_LABELS,
+  OPEN_OPPORTUNITY_STAGES,
   opportunityStageBarStep,
   daysPerStage,
-  weightedOpportunityValue,
   opportunityProbability,
+  chanceOfWinningLabel,
 } from "@/lib/rules";
 import { formatDate, formatAuditWhen } from "@/lib/datetime";
 import { describeAuditLog } from "@/lib/audit";
 import { UploadDocumentDialog } from "../../documents/upload-document-dialog";
 import { Composer } from "../../activities/composer";
 import { OpportunityHeaderActions } from "../opportunity-header-actions";
-import { changeOpportunityStageAction } from "../actions";
+import { OpportunityStageBar } from "../opportunity-stage-bar";
 
 export default async function OpportunityDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -46,9 +45,10 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
     include: {
       hiringOrganization: true,
       portfolioCompany: true,
+      practiceArea: true,
       owner: true,
       createdBy: true,
-      leadContactPerson: true,
+      leadContactPerson: { include: { clientContactProfile: true } },
       sourcePerson: true,
       relatedFunds: { include: { organization: true } },
       stakeholders: { include: { person: true } },
@@ -74,6 +74,11 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
 
   const barStep = opportunityStageBarStep(opportunity.stage, stageHistory);
   const days = daysPerStage(stageHistory.map((h) => ({ stage: h.toStage, at: h.changedAt })));
+  // Round 6 Q5 (R6 screen 04): the design's header/Key facts layout (Client,
+  // Contact in the header, Chance, etc) is for an open, unconverted
+  // opportunity; Lost/On hold/already-converted keep their own existing
+  // layout below, since no R6 screen covers those states.
+  const isOpenUnconverted = !opportunity.wonMandateId && (OPEN_OPPORTUNITY_STAGES as string[]).includes(opportunity.stage);
 
   // Section 4 composer "With" picker — the record's contacts.
   const composerPeople = [
@@ -91,40 +96,70 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
         title={
           <div className="flex items-center gap-2">
             {opportunity.name}
-            <StatusBadge value={opportunity.stage} />
+            {/* Round 6 Q5: the stage bar (or, for Lost, the absence of one) already
+                says where an open opportunity stands — this badge is kept only for
+                Lost and On hold, which have no other visible status marker on this
+                page, matching the R6 04 screenshot's plain title for every other case. */}
+            {["LOST", "ON_HOLD"].includes(opportunity.stage) ? <StatusBadge value={opportunity.stage} /> : null}
           </div>
         }
         description={
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <OrganizationHoverCard organizationId={opportunity.hiringOrganizationId} name={opportunity.hiringOrganization.name} typeLabel={label(opportunity.hiringOrganization.type)}>
-              <Link href={`/organisations/${opportunity.hiringOrganizationId}`} className="text-[var(--color-accent)]">
-                {opportunity.hiringOrganization.name}
-              </Link>
-            </OrganizationHoverCard>
-            {opportunity.portfolioCompany ? (
-              <>
-                <span className="text-[var(--color-ink-subtle)]">·</span>
-                <OrganizationHoverCard
-                  organizationId={opportunity.portfolioCompany.id}
-                  name={opportunity.portfolioCompany.name}
-                  typeLabel={label(opportunity.portfolioCompany.type)}
-                >
-                  <Link href={`/organisations/${opportunity.portfolioCompany.id}`} className="text-[var(--color-accent)]">
-                    {opportunity.portfolioCompany.name}
-                  </Link>
-                </OrganizationHoverCard>
-              </>
-            ) : null}
-            <span>
-              {opportunity.wonMandateId && opportunity.wonMandate
-                ? formatMoney(opportunity.wonMandate.fixedFeeAmount ?? opportunity.estimatedFeeAmount, opportunity.wonMandate.fixedFeeCurrency ?? opportunity.estimatedFeeCurrency)
-                : formatMoney(opportunity.estimatedFeeAmount, opportunity.estimatedFeeCurrency)}{" "}
-              {opportunity.wonMandateId ? "agreed fee" : "estimated fee"}
-            </span>
-            <UserHoverCard firstName={opportunity.owner.firstName} lastName={opportunity.owner.lastName}>
-              <span>Owner {opportunity.owner.firstName} {opportunity.owner.lastName}</span>
-            </UserHoverCard>
-          </div>
+          isOpenUnconverted ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <OrganizationHoverCard organizationId={opportunity.hiringOrganizationId} name={opportunity.hiringOrganization.name} typeLabel={label(opportunity.hiringOrganization.type)}>
+                <Link href={`/organisations/${opportunity.hiringOrganizationId}`} className="text-[var(--color-accent)]">
+                  {opportunity.hiringOrganization.name}
+                </Link>
+              </OrganizationHoverCard>
+              {opportunity.leadContactPerson ? (
+                <PersonHoverCard personId={opportunity.leadContactPerson.id} firstName={opportunity.leadContactPerson.firstName} lastName={opportunity.leadContactPerson.lastName}>
+                  <span>
+                    Contact{" "}
+                    <Link href={`/people/${opportunity.leadContactPerson.id}`} className="text-[var(--color-accent)]">
+                      {opportunity.leadContactPerson.firstName} {opportunity.leadContactPerson.lastName}
+                    </Link>
+                    {opportunity.leadContactPerson.clientContactProfile?.roleAtFirm ? ` · ${label(opportunity.leadContactPerson.clientContactProfile.roleAtFirm)}` : ""}
+                  </span>
+                </PersonHoverCard>
+              ) : null}
+              {opportunity.estimatedFeeAmount ? (
+                <span>
+                  {formatMoney(opportunity.estimatedFeeAmount, opportunity.estimatedFeeCurrency)} · {opportunityProbability(opportunity)}%
+                </span>
+              ) : null}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <OrganizationHoverCard organizationId={opportunity.hiringOrganizationId} name={opportunity.hiringOrganization.name} typeLabel={label(opportunity.hiringOrganization.type)}>
+                <Link href={`/organisations/${opportunity.hiringOrganizationId}`} className="text-[var(--color-accent)]">
+                  {opportunity.hiringOrganization.name}
+                </Link>
+              </OrganizationHoverCard>
+              {opportunity.portfolioCompany ? (
+                <>
+                  <span className="text-[var(--color-ink-subtle)]">·</span>
+                  <OrganizationHoverCard
+                    organizationId={opportunity.portfolioCompany.id}
+                    name={opportunity.portfolioCompany.name}
+                    typeLabel={label(opportunity.portfolioCompany.type)}
+                  >
+                    <Link href={`/organisations/${opportunity.portfolioCompany.id}`} className="text-[var(--color-accent)]">
+                      {opportunity.portfolioCompany.name}
+                    </Link>
+                  </OrganizationHoverCard>
+                </>
+              ) : null}
+              <span>
+                {opportunity.wonMandateId && opportunity.wonMandate
+                  ? formatMoney(opportunity.wonMandate.fixedFeeAmount ?? opportunity.estimatedFeeAmount, opportunity.wonMandate.fixedFeeCurrency ?? opportunity.estimatedFeeCurrency)
+                  : formatMoney(opportunity.estimatedFeeAmount, opportunity.estimatedFeeCurrency)}{" "}
+                {opportunity.wonMandateId ? "agreed fee" : "estimated fee"}
+              </span>
+              <UserHoverCard firstName={opportunity.owner.firstName} lastName={opportunity.owner.lastName}>
+                <span>Owner {opportunity.owner.firstName} {opportunity.owner.lastName}</span>
+              </UserHoverCard>
+            </div>
+          )
         }
         actions={
           <>
@@ -175,18 +210,18 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
               steps={OPPORTUNITY_STAGE_BAR_STEPS.map((s) => ({ key: s, label: OPPORTUNITY_STAGE_BAR_LABELS[s] }))}
               currentIndex={barStep - 1}
               days={days}
+              showDayCount={false}
               finalStepDateLabel={opportunity.closedAt ? formatDate(opportunity.closedAt) : undefined}
             />
           ) : (
-            <InteractiveStageBar
+            <OpportunityStageBar
+              opportunityId={opportunity.id}
+              currentStage={opportunity.stage}
               steps={OPPORTUNITY_STAGE_BAR_STEPS.map((s) => ({ key: s, label: OPPORTUNITY_STAGE_BAR_LABELS[s] }))}
               currentIndex={barStep - 1}
               days={days}
               recordName={`${opportunity.potentialRoleTitle ?? opportunity.name} · ${opportunity.hiringOrganization.name}`}
-              onChangeStage={async (toStage, note) => {
-                "use server";
-                await changeOpportunityStageAction({ opportunityId: opportunity.id, toStage, notes: note });
-              }}
+              context={opportunity.name}
             />
           )}
         </div>
@@ -194,20 +229,28 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
 
       <Tabs defaultValue="activity">
         <TabsList>
-          <TabsTrigger value="activity">Activity</TabsTrigger>
+          <TabsTrigger value="activity">Timeline</TabsTrigger>
           <TabsTrigger value="documents">Documents ({documents.length})</TabsTrigger>
           {canViewAuditLog(user.role) ? <TabsTrigger value="audit">Audit</TabsTrigger> : null}
         </TabsList>
 
         <TabsContent value="activity">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
-            {/* Left sidebar — key facts only (section 3); everything else under More details. */}
+            {/* Round 6 Q5 (R6 screen 04): "Key facts show everything; no More details
+                expander." For the common open, unconverted case this is exactly the
+                field list and order from the screenshot (Client, Portfolio company if
+                applicable, Practice, Estimated fee, Chance, Expected close, Owner) —
+                an empty field is simply left out, never shown blank. Type, Role,
+                Source, related funds, stakeholders, next step and notes aren't in that
+                list, so they're no longer shown here (still visible/editable via Edit);
+                Lost/On hold/already-converted, which no R6 screen covers, keep plain
+                equivalents of what they showed before, just without the expander. */}
             <Card>
               <CardContent className="flex flex-col gap-3 pt-4">
                 <h3 className="text-sm font-semibold">Key facts</h3>
                 <dl className="grid grid-cols-1 gap-2 text-sm">
                   <div className="flex justify-between gap-2">
-                    <dt className="text-[var(--color-ink-subtle)]">Company</dt>
+                    <dt className="text-[var(--color-ink-subtle)]">Client</dt>
                     <dd className="truncate text-right">
                       <OrganizationHoverCard organizationId={opportunity.hiringOrganizationId} name={opportunity.hiringOrganization.name} typeLabel={label(opportunity.hiringOrganization.type)}>
                         <Link href={`/organisations/${opportunity.hiringOrganizationId}`} className="text-[var(--color-accent)]">
@@ -216,20 +259,19 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                       </OrganizationHoverCard>
                     </dd>
                   </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[var(--color-ink-subtle)]">Contact</dt>
-                    <dd className="truncate text-right">
-                      {opportunity.leadContactPerson ? (
-                        <PersonHoverCard personId={opportunity.leadContactPerson.id} firstName={opportunity.leadContactPerson.firstName} lastName={opportunity.leadContactPerson.lastName}>
-                          <Link href={`/people/${opportunity.leadContactPerson.id}`} className="text-[var(--color-accent)]">
-                            {opportunity.leadContactPerson.firstName} {opportunity.leadContactPerson.lastName}
+                  {opportunity.portfolioCompany ? (
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-[var(--color-ink-subtle)]">Portfolio company</dt>
+                      <dd className="truncate text-right">
+                        <OrganizationHoverCard organizationId={opportunity.portfolioCompany.id} name={opportunity.portfolioCompany.name} typeLabel={label(opportunity.portfolioCompany.type)}>
+                          <Link href={`/organisations/${opportunity.portfolioCompany.id}`} className="text-[var(--color-accent)]">
+                            {opportunity.portfolioCompany.name}
                           </Link>
-                        </PersonHoverCard>
-                      ) : (
-                        ""
-                      )}
-                    </dd>
-                  </div>
+                        </OrganizationHoverCard>
+                      </dd>
+                    </div>
+                  ) : null}
+
                   {opportunity.wonMandateId && opportunity.wonMandate ? (
                     <>
                       <div className="flex justify-between gap-2">
@@ -255,16 +297,30 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                     </>
                   ) : (
                     <>
-                      <div className="flex justify-between gap-2">
-                        <dt className="text-[var(--color-ink-subtle)]">Estimated fee</dt>
-                        <dd>{formatMoney(opportunity.estimatedFeeAmount, opportunity.estimatedFeeCurrency)}</dd>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <dt className="text-[var(--color-ink-subtle)]">Likely fee</dt>
-                        <dd>
-                          {formatMoney(weightedOpportunityValue(opportunity), opportunity.estimatedFeeCurrency)} · {opportunityProbability(opportunity)}%
-                        </dd>
-                      </div>
+                      {opportunity.practiceArea ? (
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-[var(--color-ink-subtle)]">Practice</dt>
+                          <dd>{opportunity.practiceArea.name}</dd>
+                        </div>
+                      ) : null}
+                      {opportunity.estimatedFeeAmount ? (
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-[var(--color-ink-subtle)]">Estimated fee</dt>
+                          <dd>{formatMoney(opportunity.estimatedFeeAmount, opportunity.estimatedFeeCurrency)}</dd>
+                        </div>
+                      ) : null}
+                      {opportunity.stage !== "LOST" ? (
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-[var(--color-ink-subtle)]">Chance</dt>
+                          <dd>{chanceOfWinningLabel(opportunityProbability(opportunity))}</dd>
+                        </div>
+                      ) : null}
+                      {opportunity.expectedDecisionDate ? (
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-[var(--color-ink-subtle)]">Expected close</dt>
+                          <dd>{formatDate(opportunity.expectedDecisionDate)}</dd>
+                        </div>
+                      ) : null}
                       <div className="flex justify-between gap-2">
                         <dt className="text-[var(--color-ink-subtle)]">Owner</dt>
                         <dd className="truncate text-right">
@@ -273,71 +329,29 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                           </UserHoverCard>
                         </dd>
                       </div>
-                      <div className="flex justify-between gap-2">
-                        <dt className="text-[var(--color-ink-subtle)]">Expected close</dt>
-                        <dd>{opportunity.expectedDecisionDate ? formatDate(opportunity.expectedDecisionDate) : ""}</dd>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <dt className="text-[var(--color-ink-subtle)]">Source</dt>
-                        <dd>{label(opportunity.source)}</dd>
-                      </div>
+                      {opportunity.stage === "LOST" ? (
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-[var(--color-ink-subtle)]">Loss reason</dt>
+                          <dd className="truncate text-right">
+                            {label(opportunity.lossReason)} {opportunity.lossExplanation ? `· ${opportunity.lossExplanation}` : ""}
+                          </dd>
+                        </div>
+                      ) : null}
+                      {opportunity.stage === "ON_HOLD" && opportunity.onHoldReason ? (
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-[var(--color-ink-subtle)]">On hold</dt>
+                          <dd className="truncate text-right">{opportunity.onHoldReason}</dd>
+                        </div>
+                      ) : null}
+                      {opportunity.stage === "ON_HOLD" && opportunity.holdReviewDate ? (
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-[var(--color-ink-subtle)]">Review on</dt>
+                          <dd>{formatDate(opportunity.holdReviewDate)}</dd>
+                        </div>
+                      ) : null}
                     </>
                   )}
                 </dl>
-
-                <MoreDetails>
-                  <dl className="grid grid-cols-1 gap-2 text-sm">
-                    <div className="flex justify-between"><dt className="text-[var(--color-ink-subtle)]">Type</dt><dd>{label(opportunity.type)}</dd></div>
-                    <div className="flex justify-between"><dt className="text-[var(--color-ink-subtle)]">Role</dt><dd>{opportunity.potentialRoleTitle || ""}</dd></div>
-                    <div className="flex justify-between"><dt className="text-[var(--color-ink-subtle)]">Source</dt><dd>{label(opportunity.source)}</dd></div>
-                    <div className="flex justify-between"><dt className="text-[var(--color-ink-subtle)]">Related funds</dt><dd className="truncate text-right">{opportunity.relatedFunds.map((f) => f.organization.name).join(", ") || ""}</dd></div>
-                    <div className="flex justify-between"><dt className="text-[var(--color-ink-subtle)]">Created by</dt><dd>{opportunity.createdBy.firstName} {opportunity.createdBy.lastName}</dd></div>
-                  </dl>
-                  <div>
-                    <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted)]">Stakeholders ({opportunity.stakeholders.length})</h4>
-                    {opportunity.stakeholders.length === 0 ? (
-                      <p className="text-sm text-[var(--color-ink-subtle)]">None recorded.</p>
-                    ) : (
-                      <ul className="flex flex-col gap-2">
-                        {opportunity.stakeholders.map((s) => (
-                          <li key={s.id} className="flex items-center justify-between text-sm">
-                            <PersonHoverCard personId={s.personId} firstName={s.person.firstName} lastName={s.person.lastName}>
-                              <Link href={`/people/${s.personId}`} className="text-[var(--color-accent)] hover:underline">
-                                {s.person.firstName} {s.person.lastName}
-                              </Link>
-                            </PersonHoverCard>
-                            <span className="text-xs text-[var(--color-ink-subtle)]">{label(s.role)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                  <div>
-                    <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted)]">Next step</h4>
-                    <p className="whitespace-pre-wrap text-sm text-[var(--color-ink-muted)]">{opportunity.nextStepSummary || ""}</p>
-                  </div>
-                  <div>
-                    <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted)]">Notes</h4>
-                    <p className="whitespace-pre-wrap text-sm text-[var(--color-ink-muted)]">{opportunity.notes || ""}</p>
-                  </div>
-                  {opportunity.stage === "LOST" ? (
-                    <div>
-                      <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted)]">Loss reason</h4>
-                      <p className="text-sm text-[var(--color-ink-muted)]">
-                        {label(opportunity.lossReason)} {opportunity.lossExplanation ? `· ${opportunity.lossExplanation}` : ""}
-                      </p>
-                    </div>
-                  ) : null}
-                  {opportunity.stage === "ON_HOLD" ? (
-                    <div>
-                      <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted)]">On hold</h4>
-                      {opportunity.onHoldReason ? <p className="text-sm text-[var(--color-ink-muted)]">{opportunity.onHoldReason}</p> : null}
-                      {opportunity.holdReviewDate ? (
-                        <p className="mt-1 text-xs text-[var(--color-ink-subtle)]">Review on {formatDate(opportunity.holdReviewDate)}</p>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </MoreDetails>
               </CardContent>
             </Card>
 

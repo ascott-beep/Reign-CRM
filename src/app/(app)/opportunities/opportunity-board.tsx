@@ -2,21 +2,30 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import Link from "next/link";
+import { MoreHorizontal, Pencil } from "lucide-react";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from "@/components/ui/dropdown-menu";
 import { formatMoney, formatConvertedMoney, convertedLabel, cn } from "@/lib/utils";
 import { convertedTotal } from "@/lib/currency";
 import { OPEN_OPPORTUNITY_STAGES, OPPORTUNITY_STAGE_SHORT_LABEL } from "@/lib/rules";
 import type { NextActionStatus } from "@/lib/next-action-status";
 import { changeOpportunityStageAction } from "./actions";
 import { LostReasonDialog, type LostReasonResult } from "./lost-reason-dialog";
-import { OnHoldDialog, type OnHoldResult } from "./on-hold-dialog";
 import { CreateMandateDialog } from "./create-mandate-dialog";
-
-const CONVERT_COLUMN_ID = "WON";
 
 export type BoardOpportunity = {
   id: string;
+  /** Already "Company · Role" (round 6 Q1/Q2) — the same title the card, the record header and the Convert dialog all show. */
   name: string;
   stage: string;
   organizationName: string;
@@ -30,8 +39,58 @@ export type BoardOpportunity = {
   nextActionStatus: NextActionStatus;
 };
 
-/** Round 5 screen 07: title, client, the client contact and their role, and the fee. Nothing else. */
-function Card({ opp }: { opp: BoardOpportunity }) {
+/** Round 6 Q4 (R6 screen 05): ⋯ menu on every card — Move to, Convert to mandate, Mark lost, Edit — so none of the three depends on a successful drag. */
+function CardMenu({
+  opp,
+  onMove,
+  onConvert,
+  onMarkLost,
+}: {
+  opp: BoardOpportunity;
+  onMove: (toStage: string) => void;
+  onConvert: () => void;
+  onMarkLost: () => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label="Opportunity actions"
+          onClick={(e) => e.stopPropagation()}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--color-muted)] hover:bg-[var(--color-active)]"
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>Move to</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            {OPEN_OPPORTUNITY_STAGES.filter((s) => s !== opp.stage).map((s) => (
+              <DropdownMenuItem key={s} onSelect={() => onMove(s)}>
+                {OPPORTUNITY_STAGE_SHORT_LABEL[s]}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuItem onSelect={onConvert}>Convert to mandate</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onMarkLost} className="text-[var(--color-warn)]">
+          Mark lost
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href={`/opportunities/${opp.id}/edit`}>
+            <Pencil className="h-3.5 w-3.5" /> Edit
+          </Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Round 6 Q2 (R6 screen 05): title is "Company · Role" (opp.name), not the role alone; client, contact and role, and the fee below it. */
+function Card({ opp, onMove, onConvert, onMarkLost }: { opp: BoardOpportunity; onMove: (toStage: string) => void; onConvert: () => void; onMarkLost: () => void }) {
   const router = useRouter();
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: opp.id });
   const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`, zIndex: 20 } : undefined;
@@ -49,11 +108,19 @@ function Card({ opp }: { opp: BoardOpportunity }) {
       {...attributes}
       onClick={handleClick}
       className={cn(
-        "box-border flex cursor-default flex-col gap-2 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] p-3 text-[var(--color-ink)]",
+        // Round 6 Q4: select-none keeps a short, accidental mouse drag from
+        // highlighting the card's text instead of picking the card up —
+        // the activationConstraint distance below stops it registering as a
+        // drag at all, but without this the browser's own text selection can
+        // still kick in first and make a real drag feel like it "didn't work".
+        "box-border flex cursor-default select-none flex-col gap-2 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] p-3 text-[var(--color-ink)]",
         isDragging && "shadow-[0_10px_28px_rgba(0,0,0,0.18)]",
       )}
     >
-      <span className="line-clamp-2 text-[14.5px] font-medium leading-tight">{opp.potentialRoleTitle ?? opp.name}</span>
+      <div className="flex items-start justify-between gap-2">
+        <span className="line-clamp-2 text-[14.5px] font-medium leading-tight">{opp.name}</span>
+        <CardMenu opp={opp} onMove={onMove} onConvert={onConvert} onMarkLost={onMarkLost} />
+      </div>
       <span className="truncate text-[13px] leading-tight text-[var(--color-muted)]">{opp.organizationName}</span>
       {opp.contactName ? (
         <span className="truncate text-[13px] leading-tight text-[var(--color-muted)]">
@@ -78,9 +145,11 @@ export function OpportunityBoard({
   const router = useRouter();
   const [items, setItems] = useState(initialOpportunities);
   const [pendingLost, setPendingLost] = useState<string | null>(null);
-  const [pendingHold, setPendingHold] = useState<string | null>(null);
-  const [pendingWon, setPendingWon] = useState<string | null>(null);
+  const [pendingConvert, setPendingConvert] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Round 6 Q4: the same activationConstraint pattern as the Mandates candidate
+  // board (candidate-board.tsx) — a few pixels of pointer movement are needed
+  // before dnd-kit treats this as a drag, so a plain click still opens the card.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
 
   const columns = useMemo(() => {
@@ -97,6 +166,9 @@ export function OpportunityBoard({
     });
   }
 
+  // Round 6 Q3 (R6 screen 05): the board is stage columns only now — there's no
+  // more Won (or Lost/On hold) drop target, so every drag lands on one of the
+  // six open stages and just moves the opportunity there.
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
     if (!over) return;
@@ -104,25 +176,11 @@ export function OpportunityBoard({
     const toStage = String(over.id);
     const current = items.find((i) => i.id === id);
     if (!current || current.stage === toStage) return;
-
-    if (toStage === "WON") {
-      setItems((prev) => prev.map((i) => (i.id === id ? { ...i, stage: toStage } : i)));
-      changeOpportunityStageAction({ opportunityId: id, toStage }).then(() => setPendingWon(id));
-      return;
-    }
-    if (toStage === "LOST") {
-      setPendingLost(id);
-      return;
-    }
-    if (toStage === "ON_HOLD") {
-      setPendingHold(id);
-      return;
-    }
     applyMove(id, toStage);
   }
 
   const pendingLostOpp = items.find((i) => i.id === pendingLost);
-  const pendingHoldOpp = items.find((i) => i.id === pendingHold);
+  const pendingConvertOpp = items.find((i) => i.id === pendingConvert);
 
   return (
     <div className="flex flex-1 flex-col">
@@ -131,46 +189,46 @@ export function OpportunityBoard({
         <div className="flex flex-1 items-stretch gap-2 overflow-x-auto" style={{ minHeight: 420 }}>
           {OPEN_OPPORTUNITY_STAGES.map((stage) => {
             const stageItems = columns[stage] ?? [];
+            // Round 6 Q2: totals convert into the workspace's own default currency —
+            // the same displayCurrency the cards' own fees already read in, so a
+            // column full of GBP cards never shows a EUR total above them.
             const { amount: weighted, approx } = convertedTotal(
               stageItems.map((o) => ({ amount: o.weightedValue, currency: o.estimatedFeeCurrency })),
               displayCurrency,
               ratesToGbp,
             );
             return (
-              <ColumnShell key={stage} stage={stage} items={stageItems} weighted={weighted} approx={approx} displayCurrency={displayCurrency} />
+              <ColumnShell
+                key={stage}
+                stage={stage}
+                items={stageItems}
+                weighted={weighted}
+                approx={approx}
+                displayCurrency={displayCurrency}
+                onMove={(id, toStage) => applyMove(id, toStage)}
+                onConvert={setPendingConvert}
+                onMarkLost={setPendingLost}
+              />
             );
           })}
-          <ConvertColumn />
         </div>
       </DndContext>
 
       <LostReasonDialog
         open={pendingLostOpp !== undefined}
-        context={
-          pendingLostOpp
-            ? `${pendingLostOpp.potentialRoleTitle ?? pendingLostOpp.name} · ${pendingLostOpp.organizationName} · ${formatMoney(pendingLostOpp.estimatedFeeAmount, pendingLostOpp.estimatedFeeCurrency)}`
-            : undefined
-        }
+        context={pendingLostOpp ? `${pendingLostOpp.name} · ${formatMoney(pendingLostOpp.estimatedFeeAmount, pendingLostOpp.estimatedFeeCurrency)}` : undefined}
         onCancel={() => setPendingLost(null)}
         onConfirm={(result: LostReasonResult) => {
           if (pendingLost) applyMove(pendingLost, "LOST", result);
           setPendingLost(null);
         }}
       />
-      <OnHoldDialog
-        open={pendingHoldOpp !== undefined}
-        context={pendingHoldOpp ? `${pendingHoldOpp.potentialRoleTitle ?? pendingHoldOpp.name} · ${pendingHoldOpp.organizationName}` : undefined}
-        onCancel={() => setPendingHold(null)}
-        onConfirm={(result: OnHoldResult) => {
-          if (pendingHold) applyMove(pendingHold, "ON_HOLD", result);
-          setPendingHold(null);
-        }}
-      />
       <CreateMandateDialog
-        open={pendingWon !== null}
-        opportunityId={pendingWon}
+        open={pendingConvert !== null}
+        opportunityId={pendingConvert}
+        context={pendingConvertOpp?.name}
         onClose={() => {
-          setPendingWon(null);
+          setPendingConvert(null);
           router.refresh();
         }}
       />
@@ -184,12 +242,18 @@ function ColumnShell({
   weighted,
   approx,
   displayCurrency,
+  onMove,
+  onConvert,
+  onMarkLost,
 }: {
   stage: (typeof OPEN_OPPORTUNITY_STAGES)[number];
   items: BoardOpportunity[];
   weighted: number;
   approx: boolean;
   displayCurrency: string;
+  onMove: (id: string, toStage: string) => void;
+  onConvert: (id: string) => void;
+  onMarkLost: (id: string) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
 
@@ -208,26 +272,8 @@ function ColumnShell({
         </span>
       </div>
       {items.map((o) => (
-        <Card key={o.id} opp={o} />
+        <Card key={o.id} opp={o} onMove={(toStage) => onMove(o.id, toStage)} onConvert={() => onConvert(o.id)} onMarkLost={() => onMarkLost(o.id)} />
       ))}
-    </div>
-  );
-}
-
-/** Round 5 screen 07: the pipeline's last column is a drop target, not a stage with cards of its own. */
-function ConvertColumn() {
-  const { setNodeRef, isOver } = useDroppable({ id: CONVERT_COLUMN_ID });
-
-  return (
-    <div
-      ref={setNodeRef}
-      className={cn(
-        "flex w-[220px] shrink-0 flex-col items-center justify-center gap-2 rounded-[6px] border border-dashed p-2 text-center text-[13px] text-[var(--color-muted)]",
-        isOver ? "border-[var(--color-navy)] text-[var(--color-ink)]" : "border-[var(--color-line)]",
-      )}
-    >
-      <ArrowRight className="h-4 w-4" />
-      <span>Convert to mandate</span>
     </div>
   );
 }
