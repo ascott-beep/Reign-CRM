@@ -21,6 +21,7 @@ export function OrganisationCombobox({
   defaultName,
   placeholder = "Search",
   onNameChange,
+  onSelect,
 }: {
   name: string;
   defaultId?: string | null;
@@ -28,6 +29,8 @@ export function OrganisationCombobox({
   placeholder?: string;
   /** Fires with the current text whenever it changes -- e.g. for a live "Client · Role" name suggestion elsewhere on the same form. */
   onNameChange?: (name: string) => void;
+  /** Fires with the picked organisation's id whenever a result (or a quick-created org) is selected -- Round 6 P6's "owned by" lookup needs the id, not just the display name. */
+  onSelect?: (org: { id: string; name: string }) => void;
 }) {
   const [selectedId, setSelectedId] = useState(defaultId ?? "");
   const [query, setQuery] = useState(defaultName ?? "");
@@ -68,6 +71,7 @@ export function OrganisationCombobox({
     setQuery(org.name);
     setOpen(false);
     onNameChange?.(org.name);
+    onSelect?.({ id: org.id, name: org.name });
   }
 
   async function addNew() {

@@ -21,11 +21,38 @@ const OVERRIDES: Record<string, string> = {
   D_NOT_RELEVANT: "D · Not Relevant",
   NOT_RATED: "Not Rated",
 
-  // Seniority
-  BOARD_OR_C_SUITE: "Board / C-Suite",
-  N_MINUS_1: "N-1 (Direct Report to C-Suite)",
+  // Seniority (Round 6 P7: sentence case throughout, "C-suite" not "C-Suite")
+  BOARD_OR_C_SUITE: "Board / C-suite",
+  N_MINUS_1: "N-1 (direct report to C-suite)",
   DIRECTOR_OR_VP: "Director / VP",
+  HEAD_OF: "Head of",
+  SENIOR_MANAGER: "Senior manager",
+  INDIVIDUAL_CONTRIBUTOR: "Individual contributor",
   CONSULTANT_OR_INTERIM: "Consultant / Interim",
+
+  // Equity (Round 6 P7)
+  SWEET_EQUITY: "Sweet equity",
+  CO_INVEST: "Co-invest",
+
+  // Looking status (Round 6 P7)
+  ACTIVELY_LOOKING: "Actively looking",
+  OPEN_TO_OFFERS: "Open to offers",
+  NOT_LOOKING: "Not looking",
+  PLACED_BY_US: "Placed by us",
+
+  // Open-to and deal experience (Round 6 P9 record page — same labels the person form's PillSelects already use)
+  NON_EXEC: "Non-exec",
+  BUY_AND_BUILD: "Buy and build",
+  CARVE_OUT: "Carve-out",
+  EXIT_OR_SALE: "Exit or sale",
+  IPO: "IPO",
+
+  // Consent status / legal basis (Round 6 P9 Audit tab — sentence case, not humanizeEnum's Title Case)
+  NOT_REQUESTED: "Not requested",
+  NOT_REQUIRED: "Not required",
+  LEGITIMATE_INTEREST: "Legitimate interest",
+  LEGAL_OBLIGATION: "Legal obligation",
+  NOT_SET: "Not set",
 
   // StakeholderRole
   PROCUREMENT_OR_TERMS: "Procurement / Terms",

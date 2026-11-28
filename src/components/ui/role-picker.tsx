@@ -4,6 +4,32 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { PRACTICES, roleGroupsForPractice, type Practice } from "@/lib/practices";
 
+const SKIP_WORDS = new Set(["of", "and", "the", "&", "to", "in", "for"]);
+
+/** "Chief Financial Officer" -> "CFO", "Finance Director" -> "FD" -- ignores small connector words. */
+function titleInitials(title: string): string {
+  return title
+    .split(/[\s/-]+/)
+    .filter((word) => word && !SKIP_WORDS.has(word.toLowerCase()))
+    .map((word) => word.charAt(0).toUpperCase())
+    .join("");
+}
+
+/**
+ * Round 6 P4: "CF" and "CFO" must both find "Chief Financial Officer" even
+ * though neither substring appears in that text. Alongside the existing
+ * plain substring match, a short query (2 to 4 letters) is also matched
+ * against the title's initials, so this covers every abbreviation the
+ * practice lists use (CFO, CTO, CPO, CDO, COO, CCO, CRO, CMO, CEO, FD, MD)
+ * without hard-coding any of them.
+ */
+function titleMatchesQuery(title: string, q: string): boolean {
+  if (title.toLowerCase().includes(q)) return true;
+  if (q.length < 2 || q.length > 4) return false;
+  if (!/^[a-z]+$/i.test(q)) return false;
+  return titleInitials(title).toLowerCase().startsWith(q);
+}
+
 /**
  * Round 5 screen 10 "Role list by practice": pick the practice(s) first,
  * then this lists exactly that practice's titles, grouped as on
@@ -38,7 +64,7 @@ export function RolePicker({ practices, value, onChange, name }: { practices: Pr
       if (group.group === "Board and CEO") seenGroups.add("Board and CEO");
       if (seenGroups.has(key)) continue;
       seenGroups.add(key);
-      const titles = q ? group.titles.filter((t) => t.toLowerCase().includes(q)) : group.titles;
+      const titles = q ? group.titles.filter((t) => titleMatchesQuery(t, q)) : group.titles;
       if (titles.length > 0) sections.push({ practiceLabel: practice, group: group.group, titles });
     }
   }
@@ -79,7 +105,8 @@ export function RolePicker({ practices, value, onChange, name }: { practices: Pr
         <div className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] shadow-[var(--shadow-overlay)]">
           {sections.map((s) => (
             <div key={`${s.practiceLabel}:${s.group}`}>
-              <div className="px-3 pt-2 text-[11px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">{s.group}</div>
+              {/* Round 6 P5: sentence case (the group names already are), muted colour, no uppercase transform. */}
+              <div className="px-3 pt-2 text-[11px] font-medium text-[var(--color-ink-subtle)]">{s.group}</div>
               {s.titles.map((t) => (
                 <button key={t} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => select(t)} className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-[var(--color-active)]">
                   {t}
