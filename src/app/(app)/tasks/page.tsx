@@ -75,7 +75,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                 { value: "team", label: "Team", href: `/tasks?${new URLSearchParams({ tab, view: "team", ...(personId ? { person: personId } : {}) }).toString()}` },
               ]}
             />
-            <PersonFilter options={users} currentUser={user} selectedId={personId} mine={view === "mine"} query={{ tab }} />
+            {view === "team" ? <PersonFilter options={users} selectedId={personId} query={{ tab }} /> : null}
             <Button asChild>
               <Link href="/tasks/new">
                 <Plus className="h-[14px] w-[14px]" /> New task

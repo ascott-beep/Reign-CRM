@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { CornerDownLeft, Plus } from "lucide-react";
-import { createTaskAction } from "./actions";
+import { quickAddTaskAction } from "./actions";
+import { useToast } from "@/components/shell/toast-provider";
+import { formatShortWeekdayDate } from "@/lib/datetime";
 
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
@@ -47,30 +49,45 @@ function parseDueDate(text: string): { title: string; dueDate: Date } {
   return { title: text.trim(), dueDate: today };
 }
 
+/** Round 6 T3: "Call Testy…"/"Email…"/"Meeting…" at the start of the typed text picks the matching task type; anything else keeps the old default (Other). */
+const VERB_TYPES: Record<string, string> = { call: "CALL", email: "EMAIL", meeting: "MEETING" };
+
+function detectType(text: string): string {
+  const match = /^([a-z]+)\b/i.exec(text.trim());
+  if (!match) return "OTHER";
+  return VERB_TYPES[match[1]!.toLowerCase()] ?? "OTHER";
+}
+
 export function QuickAddTask({ currentUserId }: { currentUserId: string }) {
   const [value, setValue] = useState("");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { showToast } = useToast();
 
   function submit() {
     const trimmed = value.trim();
     if (!trimmed) return;
     const { title, dueDate } = parseDueDate(trimmed);
-    const fd = new FormData();
-    fd.set("title", title);
-    fd.set("dueDate", dueDate.toISOString());
-    fd.set("assignedUserId", currentUserId);
-    fd.set("type", "OTHER");
-    fd.set("priority", "NORMAL");
-    fd.set("status", "TODO");
+    const type = detectType(trimmed);
+    setValue("");
     startTransition(async () => {
-      try {
-        await createTaskAction({}, fd);
-      } catch {
-        // createTaskAction redirects on success (throws NEXT_REDIRECT) — nothing else to catch here.
-      }
-      setValue("");
+      const result = await quickAddTaskAction({ title, type, dueDate: dueDate.toISOString(), assignedUserId: currentUserId });
       router.refresh();
+
+      // Round 6 T2: the quick add box only ever shows on the "To do" tab, so
+      // tell the user where the task actually landed when that's somewhere
+      // else, with a link straight to it.
+      const jumpParams = new URLSearchParams(searchParams.toString());
+      jumpParams.set("tab", result.tab);
+      const landedElsewhere = result.tab !== "todo";
+
+      showToast({
+        kind: "success",
+        title: `Task added for ${formatShortWeekdayDate(result.dueDate)}`,
+        actionLabel: landedElsewhere ? "View" : undefined,
+        onAction: landedElsewhere ? () => router.push(`/tasks?${jumpParams.toString()}`) : undefined,
+      });
     });
   }
 

@@ -39,6 +39,11 @@ export function formatMonthYear(date: Date | string | number): string {
   return formatInLondon(date, "MMM yyyy");
 }
 
+/** "Sun 29 Nov" -- Tasks quick add's "Task added for ..." toast (R6 T2). */
+export function formatShortWeekdayDate(date: Date | string | number): string {
+  return formatInLondon(date, "EEE d MMM");
+}
+
 /** "14:05" */
 export function formatTime(date: Date | string | number): string {
   return formatInLondon(date, "HH:mm");

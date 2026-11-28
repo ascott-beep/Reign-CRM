@@ -7,6 +7,7 @@ import { requireUser, canMutate, PermissionError } from "@/lib/permissions";
 import { taskFormSchema } from "@/lib/validation/task";
 import { writeAuditLog } from "@/lib/audit";
 import { syncPrimaryNextTask, linksFromTask } from "@/lib/next-task";
+import { isBeforeTodayInLondon, isTodayInLondon } from "@/lib/datetime";
 
 export type TaskFormState = { errors?: Record<string, string[]>; formValues?: Record<string, unknown> };
 
@@ -88,6 +89,72 @@ export async function createTaskAction(_prev: TaskFormState, formData: FormData)
 
   revalidatePath("/tasks");
   redirect(backLinkFor(data));
+}
+
+export type QuickAddResult = { id: string; dueDate: string; tab: "todo" | "upcoming" };
+
+/**
+ * Round 6 T2/T3 — the Tasks page's quick add box. Separate from
+ * createTaskAction because that one redirects on success (built for the
+ * full "New task" form/page), which quick add neither wants nor needs: it
+ * stays on the Tasks page and instead needs the created task's due date
+ * back, to confirm what happened in a toast and say which tab it landed in.
+ */
+export async function quickAddTaskAction(input: { title: string; type: string; dueDate: string; assignedUserId: string }): Promise<QuickAddResult> {
+  const user = await requireUser();
+  if (!canMutate(user.role)) throw new PermissionError();
+
+  const parsed = taskFormSchema.safeParse({
+    title: input.title,
+    type: input.type,
+    dueDate: input.dueDate,
+    assignedUserId: input.assignedUserId,
+    priority: "NORMAL",
+    status: "TODO",
+  });
+  if (!parsed.success) {
+    throw new Error(parsed.error.flatten().fieldErrors.title?.[0] ?? "Couldn't add that task.");
+  }
+  const data = parsed.data;
+
+  const task = await prisma.task.create({
+    data: {
+      workspaceId: user.workspaceId,
+      title: data.title,
+      type: data.type,
+      status: "TODO",
+      priority: "NORMAL",
+      assignedUserId: data.assignedUserId,
+      createdById: user.id,
+      dueDate: data.dueDate,
+    },
+  });
+
+  await prisma.inAppNotification.create({
+    data: { userId: data.assignedUserId, type: "TASK_ASSIGNED", title: `New task: ${task.title}`, relatedTaskId: task.id },
+  });
+  await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Task", entityId: task.id, action: "CREATE" });
+  revalidatePath("/tasks");
+
+  const tab = isBeforeTodayInLondon(task.dueDate) || isTodayInLondon(task.dueDate) ? "todo" : "upcoming";
+  return { id: task.id, dueDate: task.dueDate.toISOString(), tab };
+}
+
+/** Round 6 T4 — links a task to an organisation from the row's hover "Link" action, for a task with no linked record at all. */
+export async function linkTaskOrganizationAction(taskId: string, organizationId: string) {
+  const user = await requireUser();
+  if (!canMutate(user.role)) throw new PermissionError();
+
+  await prisma.task.update({
+    where: { id: taskId },
+    data: {
+      relatedRecordType: "ORGANIZATION",
+      relatedRecordId: organizationId,
+      organizations: { create: [{ organizationId }] },
+    },
+  });
+  await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Task", entityId: taskId, action: "UPDATE", changedFields: { linkedOrganizationId: organizationId } });
+  revalidatePath("/tasks");
 }
 
 const TASK_LINK_INCLUDE = {
