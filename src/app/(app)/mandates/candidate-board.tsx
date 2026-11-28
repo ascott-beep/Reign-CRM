@@ -128,6 +128,21 @@ export function CandidateBoard({ candidates }: { candidates: BoardCandidate[] })
   const [items, setItems] = useState(candidates);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [hiddenOpen, setHiddenOpen] = useState(false);
+
+  // Round 6 Part A item 4 (M1): `items` is only ever seeded from `candidates`
+  // on first mount, so a candidate added after this board was first rendered
+  // (via the Add candidate dialog's revalidation, which re-renders the
+  // parent server component with a fresh `candidates` prop) never reached
+  // the board's own state -- it showed up in the server-computed "N
+  // candidates" summary but not in any column, until a hard reload. Resync
+  // whenever the server gives us a new list, adjusting state during render
+  // (React's documented pattern for this) rather than in an effect, so it
+  // can't cascade an extra render.
+  const [prevCandidates, setPrevCandidates] = useState(candidates);
+  if (candidates !== prevCandidates) {
+    setPrevCandidates(candidates);
+    setItems(candidates);
+  }
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
 
   const columns = useMemo(() => {

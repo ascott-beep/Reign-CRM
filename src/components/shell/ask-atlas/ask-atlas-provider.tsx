@@ -59,7 +59,17 @@ function dockedChips(recordContext: string): string[] {
   return [`Summarise ${noun}`, "What is the latest?", "Who else could fit?", "Draft a client update"];
 }
 
-export function AskAtlasProvider({ children, suggestedQuestions }: { children: React.ReactNode; suggestedQuestions: SuggestedQuestion[] }) {
+const AI_NOT_CONNECTED_MESSAGE = "Ask AI needs the AI connection set up first. An admin can add it in Settings.";
+
+export function AskAtlasProvider({
+  children,
+  suggestedQuestions,
+  aiConnected,
+}: {
+  children: React.ReactNode;
+  suggestedQuestions: SuggestedQuestion[];
+  aiConnected: boolean;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -80,21 +90,35 @@ export function AskAtlasProvider({ children, suggestedQuestions }: { children: R
 
   const view: View = turns.length > 0 || asking || askError ? "answer" : query.trim().length >= 2 ? "results" : "empty";
 
-  const ask = useCallback(async (q: string, context: string | undefined, priorTurns: ConversationTurn[]) => {
-    const trimmed = q.trim();
-    if (!trimmed) return;
-    setAsking(true);
-    setAskError(null);
-    try {
-      const history = priorTurns.map((t) => ({ question: t.question, answer: t.result.answer }));
-      const result = await askAtlasAction(trimmed, context, history);
-      setTurns((prev) => [...prev, { question: trimmed, result }]);
-    } catch (e) {
-      setAskError(e instanceof Error ? e.message : "Something went wrong.");
-    } finally {
-      setAsking(false);
-    }
-  }, []);
+  const ask = useCallback(
+    async (q: string, context: string | undefined, priorTurns: ConversationTurn[]) => {
+      const trimmed = q.trim();
+      if (!trimmed) return;
+      // Round 6 Part A item 5 (S1) -- a thrown Server Action error gets its
+      // message redacted by Next.js in production, which is what surfaced as
+      // a raw "Minified React error" instead of this plain message. Checking
+      // aiConnected here (known server-side, passed down as a prop) means the
+      // common "no key configured" case never reaches the server action, and
+      // a genuine runtime error still falls through to the catch below.
+      if (!aiConnected) {
+        setAsking(false);
+        setAskError(AI_NOT_CONNECTED_MESSAGE);
+        return;
+      }
+      setAsking(true);
+      setAskError(null);
+      try {
+        const history = priorTurns.map((t) => ({ question: t.question, answer: t.result.answer }));
+        const result = await askAtlasAction(trimmed, context, history);
+        setTurns((prev) => [...prev, { question: trimmed, result }]);
+      } catch {
+        setAskError("Something went wrong. Try again.");
+      } finally {
+        setAsking(false);
+      }
+    },
+    [aiConnected],
+  );
 
   const openPanel = useCallback((opts?: OpenOptions) => {
     setQuery("");

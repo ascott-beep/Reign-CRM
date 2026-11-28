@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
+import { unstable_update } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { requireUser, requireAdmin } from "@/lib/permissions";
 import { inviteUserSchema, workspaceSettingsSchema, currencySettingsSchema, staleThresholdsSchema, lookupItemSchema, aiResearchSettingsSchema } from "@/lib/validation/settings";
@@ -429,6 +430,10 @@ export async function updateProfileAction(formData: FormData) {
   const timezone = String(formData.get("timezone") ?? "").trim();
   if (!firstName || !lastName) throw new Error("First and last name are required.");
   await prisma.user.update({ where: { id: user.id }, data: { firstName, lastName, timezone: timezone || undefined } });
+  // Round 6 Part A item 7 (U1) — the sidebar and everywhere else read the
+  // name from the session (requireUser() -> session.user), not a fresh DB
+  // query, so without this the new name doesn't show anywhere until sign-out.
+  await unstable_update({ user: { firstName, lastName } });
   revalidatePath("/settings/profile");
 }
 

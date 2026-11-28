@@ -14,6 +14,8 @@ import { TagBox } from "@/components/ui/tag-box";
 import { RolePicker } from "@/components/ui/role-picker";
 import { MoneyInput } from "@/components/ui/money-input";
 import { FormPageHeader } from "@/components/ui/form-page-header";
+import { FormErrorBanner, FieldError, FIELD_ERROR_BORDER } from "@/components/ui/form-error-banner";
+import { cn } from "@/lib/utils";
 import { label } from "@/lib/labels";
 import { COUNTRIES } from "@/lib/iso";
 import { PRACTICES, PRACTICE_LABEL, type Practice } from "@/lib/practices";
@@ -141,6 +143,16 @@ export function PersonForm({
     return () => clearTimeout(handle);
   }, [firstName, lastName, email, dupDismissed]);
 
+  // Round 6 Part A items 2/8 (P1, P2) — scroll to the first bad field whenever
+  // a submit comes back with errors, so a save failure is never silent.
+  useEffect(() => {
+    const firstKey = Object.keys(errors)[0];
+    if (!firstKey && !state.message) return;
+    const el = firstKey ? (document.querySelector(`[name="${firstKey}"]`) as HTMLElement | null) : null;
+    (el ?? document.querySelector("[role=\"alert\"]"))?.scrollIntoView({ behavior: "smooth", block: "center" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
   function onCancel() {
     if (dirty) setConfirmDiscard(true);
     else router.push(cancelHref);
@@ -155,6 +167,8 @@ export function PersonForm({
         <input type="hidden" name="personCategory" value={who} />
 
         <div className="mx-auto w-full max-w-[960px]">
+          <FormErrorBanner message={state.message} errorCount={Object.keys(errors).length} className="mb-5" />
+
           <div className="mb-6">
             <Label className="mb-2 block">Who are they</Label>
             <SegmentedToggle options={WHO_ARE_THEY} value={who as any} onChange={setWho} />
@@ -181,13 +195,13 @@ export function PersonForm({
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="firstName">First name</Label>
-                <Input id="firstName" name="firstName" value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
-                {errors.firstName ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.firstName[0]}</p> : null}
+                <Input id="firstName" name="firstName" value={firstName} onChange={(e) => setFirstName(e.target.value)} className={cn(errors.firstName && FIELD_ERROR_BORDER)} />
+                <FieldError message={errors.firstName?.[0]} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="lastName">Last name</Label>
-                <Input id="lastName" name="lastName" value={lastName} onChange={(e) => setLastName(e.target.value)} required />
-                {errors.lastName ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.lastName[0]}</p> : null}
+                <Input id="lastName" name="lastName" value={lastName} onChange={(e) => setLastName(e.target.value)} className={cn(errors.lastName && FIELD_ERROR_BORDER)} />
+                <FieldError message={errors.lastName?.[0]} />
               </div>
 
               {who !== "OTHER" ? (
@@ -512,8 +526,8 @@ export function PersonForm({
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="primaryEmail">Email</Label>
-                <Input id="primaryEmail" name="primaryEmail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-                {errors.primaryEmail ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.primaryEmail[0]}</p> : null}
+                <Input id="primaryEmail" name="primaryEmail" type="text" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} className={cn(errors.primaryEmail && FIELD_ERROR_BORDER)} />
+                <FieldError message={errors.primaryEmail?.[0]} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="primaryPhone">Mobile</Label>
@@ -521,7 +535,8 @@ export function PersonForm({
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="linkedinUrl">LinkedIn</Label>
-                <Input id="linkedinUrl" name="linkedinUrl" value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} />
+                <Input id="linkedinUrl" name="linkedinUrl" value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} className={cn(errors.linkedinUrl && FIELD_ERROR_BORDER)} />
+                <FieldError message={errors.linkedinUrl?.[0]} />
               </div>
             </div>
           </section>

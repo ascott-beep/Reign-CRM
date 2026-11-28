@@ -26,7 +26,7 @@ if (process.env.AZURE_AD_CLIENT_ID && process.env.AZURE_AD_CLIENT_SECRET && proc
   );
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
   ...authConfig,
   providers: [
     Credentials({
@@ -85,13 +85,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       user.lastName = existing.lastName;
       return true;
     },
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger, session }) {
       if (user) {
         token.id = user.id as string;
         token.role = user.role as string;
         token.workspaceId = user.workspaceId as string;
         token.firstName = user.firstName as string;
         token.lastName = user.lastName as string;
+      }
+      // Round 6 Part A item 7 (U1) — lets a server action refresh the name
+      // in the session right after saving My profile, via unstable_update(),
+      // instead of it only showing up again at next sign-in.
+      if (trigger === "update" && session?.user) {
+        if (typeof session.user.firstName === "string") token.firstName = session.user.firstName;
+        if (typeof session.user.lastName === "string") token.lastName = session.user.lastName;
       }
       return token;
     },

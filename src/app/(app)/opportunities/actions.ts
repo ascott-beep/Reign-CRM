@@ -314,6 +314,16 @@ export async function convertOpportunityToMandateAction(opportunityId: string, f
     },
   });
 
+  // Round 6 Part A item 8 (Q8) — the lead contact is stored on the opportunity
+  // as a scalar field (leadContactPersonId), separate from the stakeholders
+  // list, so it was never carried across: the mandate's hiringManagerPersonId
+  // below did get set, but the "Client side" section (mandate.stakeholders)
+  // stayed empty even when the opportunity clearly had a known contact.
+  const stakeholdersToCarryOver = opportunity.stakeholders.map((s) => ({ personId: s.personId, role: s.role }));
+  if (opportunity.leadContactPersonId && !stakeholdersToCarryOver.some((s) => s.personId === opportunity.leadContactPersonId)) {
+    stakeholdersToCarryOver.push({ personId: opportunity.leadContactPersonId, role: "HIRING_MANAGER" });
+  }
+
   if (opportunity.stage === "LOST") throw new Error("A lost opportunity can't be converted to a mandate.");
   if (opportunity.wonMandateId) {
     // Already converted — idempotent no-op, just route to the existing mandate.
@@ -369,7 +379,7 @@ export async function convertOpportunityToMandateAction(opportunityId: string, f
         createdById: user.id,
         relatedFunds: { create: opportunity.relatedFunds.map((f) => ({ organizationId: f.organizationId })) },
         functionalSpecialisms: { create: opportunity.functionalSpecialisms.map((s) => ({ specialismId: s.specialismId })) },
-        stakeholders: { create: opportunity.stakeholders.map((s) => ({ personId: s.personId, role: s.role })) },
+        stakeholders: { create: stakeholdersToCarryOver },
       },
     });
 

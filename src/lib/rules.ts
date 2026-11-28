@@ -17,8 +17,8 @@ export const STALE_THRESHOLDS = {
 export const CANDIDATE_STEP_COUNT = 6;
 
 const CANDIDATE_STEP: Record<CandidateProcessStage, { step: number; label: string } | null> = {
-  SOURCED: { step: 1, label: "Identified" },
-  LONGLISTED: { step: 1, label: "Identified" },
+  SOURCED: { step: 1, label: "Longlist" },
+  LONGLISTED: { step: 1, label: "Longlist" },
   CONTACT_REQUIRED: { step: 2, label: "Approached" },
   CONTACTED: { step: 2, label: "Approached" },
   INTERESTED: { step: 2, label: "Approached" },
@@ -68,9 +68,8 @@ export function candidatePlainStatus(stage: CandidateProcessStage): { label: str
     case "PLACED":
       return { label: "Placed", tone: "success" };
     case "SOURCED":
-      return { label: "Identified", tone: "neutral" };
     case "LONGLISTED":
-      return { label: "Longlisted", tone: "neutral" };
+      return { label: "Longlist", tone: "neutral" };
     case "QUALIFIED":
       return { label: "Qualified", tone: "neutral" };
     case "SUBMITTED":

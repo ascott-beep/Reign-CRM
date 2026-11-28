@@ -35,28 +35,12 @@ export default async function IntelligencePage() {
   const user = await requireUser();
   const aiConnected = Boolean(process.env.ANTHROPIC_API_KEY);
 
-  // Log signal still works with no AI key -- a manual signal needs nowhere near it -- so
-  // the organisation list for its picker is fetched either way.
-  if (!aiConnected) {
-    const organizations = await prisma.organization.findMany({ where: { workspaceId: user.workspaceId, archivedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } });
-    return (
-      <div className="flex flex-col gap-6">
-        <PageHeader
-          title="Intelligence"
-          actions={
-            <>
-              <Button asChild variant="secondary">
-                <Link href="/intelligence/log">Signal log</Link>
-              </Button>
-              <LogSignalButton organizations={organizations} currentUserId={user.id} />
-            </>
-          }
-        />
-        <AiNotConnectedCard />
-      </div>
-    );
-  }
-
+  // Round 6 Part A item 6 (I1) -- manually logged signals don't need AI at
+  // all, so the To review/Accepted/Dismissed tabs and their signals must
+  // show as normal whether or not a key is configured; the AI-not-connected
+  // message is additional, not a replacement for the real page. (The exact
+  // slim-banner placement from R6 screen 07 is a later commit's job -- this
+  // is the minimum fix so the signals are never hidden.)
   const [pendingReview, accepted, dismissedRecently, organizations, workspace, watchlist] = await Promise.all([
     prisma.intelligenceItem.findMany({
       where: { workspaceId: user.workspaceId, archivedAt: null, reviewState: "PENDING_REVIEW" },
@@ -97,6 +81,8 @@ export default async function IntelligencePage() {
           </>
         }
       />
+
+      {!aiConnected ? <AiNotConnectedCard /> : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
         <Tabs defaultValue="review">

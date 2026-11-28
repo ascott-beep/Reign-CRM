@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUser, canMutate, canMergeRecords, PermissionError } from "@/lib/permissions";
 import { personFormSchema, employmentHistorySchema, candidateProfileSchema } from "@/lib/validation/person";
@@ -11,9 +12,24 @@ import { areaNameForPractice, PRACTICES, type Practice } from "@/lib/practices";
 
 export type PersonFormState = {
   errors?: Record<string, string[]>;
+  message?: string;
   duplicates?: Awaited<ReturnType<typeof findPersonDuplicates>>;
   formValues?: Record<string, unknown>;
 };
+
+/**
+ * Round 6 Part A item 2 (P2) — a save that reaches the database must never
+ * throw unhandled: that either crashes the whole page or (for a Server
+ * Action with no error boundary wired up) just silently does nothing from
+ * the user's point of view. Every known-shape error gets a plain English
+ * message; anything else gets a safe generic one, never the raw error.
+ */
+function saveErrorMessage(error: unknown): string {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === "P2002") return "Someone already has that email address saved.";
+  }
+  return "Something went wrong saving this. Try again.";
+}
 
 /** Object.fromEntries would silently keep only the last value for a repeated name (an array field's several hidden inputs) -- getAll per key keeps every one. */
 function readForm(formData: FormData) {
@@ -69,7 +85,9 @@ export async function createPersonAction(_prev: PersonFormState, formData: FormD
   const isCandidate = data.personCategory === "CANDIDATE" || (!data.personCategory && data.personTypes.includes("CANDIDATE"));
   const isClientContact = data.personCategory === "CLIENT_CONTACT" || (!data.personCategory && data.personTypes.includes("CLIENT_CONTACT"));
 
-  const person = await prisma.person.create({
+  let person: Awaited<ReturnType<typeof prisma.person.create>>;
+  try {
+    person = await prisma.person.create({
     data: {
       workspaceId: user.workspaceId,
       firstName: data.firstName,
@@ -138,18 +156,21 @@ export async function createPersonAction(_prev: PersonFormState, formData: FormD
           }
         : undefined,
     },
-  });
+    });
 
-  await syncPersonPracticeAreas(person.id, user.workspaceId, data.practiceAreaIds);
+    await syncPersonPracticeAreas(person.id, user.workspaceId, data.practiceAreaIds);
 
-  await writeAuditLog({
-    workspaceId: user.workspaceId,
-    actorId: user.id,
-    entityType: "Person",
-    entityId: person.id,
-    action: "CREATE",
-    changedFields: { firstName: person.firstName, lastName: person.lastName },
-  });
+    await writeAuditLog({
+      workspaceId: user.workspaceId,
+      actorId: user.id,
+      entityType: "Person",
+      entityId: person.id,
+      action: "CREATE",
+      changedFields: { firstName: person.firstName, lastName: person.lastName },
+    });
+  } catch (error) {
+    return { message: saveErrorMessage(error), formValues: rawWithArrays };
+  }
 
   revalidatePath("/people");
   if (formData.get("intent") === "another") {
@@ -170,41 +191,45 @@ export async function updatePersonAction(personId: string, _prev: PersonFormStat
   const data = parsed.data;
   const before = await prisma.person.findUniqueOrThrow({ where: { id: personId } });
 
-  const updated = await prisma.person.update({
-    where: { id: personId },
-    data: {
-      firstName: data.firstName,
-      lastName: data.lastName,
-      preferredName: data.preferredName ?? null,
-      pronouns: data.pronouns ?? null,
-      primaryEmail: data.primaryEmail ?? null,
-      secondaryEmail: data.secondaryEmail ?? null,
-      primaryPhone: data.primaryPhone ?? null,
-      linkedinUrl: data.linkedinUrl ?? null,
-      city: data.city ?? null,
-      region: data.region ?? null,
-      countryCode: data.countryCode ?? null,
-      personTypes: data.personTypes,
-      relationshipStatus: data.relationshipStatus,
-      relationshipOwnerId: data.relationshipOwnerId ?? null,
-      headlineOverride: data.headlineOverride ?? null,
-      currentOrganizationOverrideId: data.currentOrganizationOverrideId ?? null,
-      source: data.source ?? null,
-      sourceUrl: data.sourceUrl ?? null,
-      summary: data.summary ?? null,
-      doNotContact: data.doNotContact ?? false,
-      doNotContactReason: data.doNotContactReason ?? null,
-    },
-  });
+  try {
+    const updated = await prisma.person.update({
+      where: { id: personId },
+      data: {
+        firstName: data.firstName,
+        lastName: data.lastName,
+        preferredName: data.preferredName ?? null,
+        pronouns: data.pronouns ?? null,
+        primaryEmail: data.primaryEmail ?? null,
+        secondaryEmail: data.secondaryEmail ?? null,
+        primaryPhone: data.primaryPhone ?? null,
+        linkedinUrl: data.linkedinUrl ?? null,
+        city: data.city ?? null,
+        region: data.region ?? null,
+        countryCode: data.countryCode ?? null,
+        personTypes: data.personTypes,
+        relationshipStatus: data.relationshipStatus,
+        relationshipOwnerId: data.relationshipOwnerId ?? null,
+        headlineOverride: data.headlineOverride ?? null,
+        currentOrganizationOverrideId: data.currentOrganizationOverrideId ?? null,
+        source: data.source ?? null,
+        sourceUrl: data.sourceUrl ?? null,
+        summary: data.summary ?? null,
+        doNotContact: data.doNotContact ?? false,
+        doNotContactReason: data.doNotContactReason ?? null,
+      },
+    });
 
-  await writeAuditLog({
-    workspaceId: user.workspaceId,
-    actorId: user.id,
-    entityType: "Person",
-    entityId: personId,
-    action: "UPDATE",
-    changedFields: diffFields(before as unknown as Record<string, unknown>, updated as unknown as Record<string, unknown>),
-  });
+    await writeAuditLog({
+      workspaceId: user.workspaceId,
+      actorId: user.id,
+      entityType: "Person",
+      entityId: personId,
+      action: "UPDATE",
+      changedFields: diffFields(before as unknown as Record<string, unknown>, updated as unknown as Record<string, unknown>),
+    });
+  } catch (error) {
+    return { message: saveErrorMessage(error), formValues: rawWithArrays };
+  }
 
   revalidatePath(`/people/${personId}`);
   redirect(`/people/${personId}`);

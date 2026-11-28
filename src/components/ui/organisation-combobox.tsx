@@ -84,6 +84,15 @@ export function OrganisationCombobox({
 
   const exactMatch = results.some((r) => r.name.toLowerCase() === query.trim().toLowerCase());
 
+  // Round 6 Part A item 3 (O1): Enter here must only pick a result, never
+  // submit the surrounding form. Creating a new organisation still needs an
+  // explicit click on "Add as new organisation", not an Enter press.
+  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (results[0]) select(results[0]);
+  }
+
   return (
     <div ref={containerRef} className="relative">
       <input type="hidden" name={name} value={selectedId} />
@@ -98,6 +107,7 @@ export function OrganisationCombobox({
             setSelectedId("");
             setOpen(true);
           }}
+          onKeyDown={onKeyDown}
           className="w-full bg-transparent outline-none placeholder:text-[var(--color-ink-subtle)]"
         />
       </div>

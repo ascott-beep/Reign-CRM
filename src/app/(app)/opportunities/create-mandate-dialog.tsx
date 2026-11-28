@@ -52,7 +52,13 @@ export function CreateMandateDialog({ open, opportunityId, onClose }: { open: bo
         setLoadedFor(opportunityId);
         setOwnerId(d.ownerId);
         setAgreedFee(d.estimatedFeeAmount ?? "");
-        setAgreedFeeCurrency(d.estimatedFeeCurrency);
+        // Round 6 Part A item 8 (Q9) -- an opportunity with no estimated fee yet has
+        // estimatedFeeCurrency null at runtime (its type here says string, but the
+        // database column is nullable). Submitting "null" as a 4-character string
+        // failed the server action's currency validation, which made the WHOLE
+        // overrides object parse fail and silently drop every field, including the
+        // start date typed just above it -- not just the currency.
+        setAgreedFeeCurrency(d.estimatedFeeCurrency || "GBP");
       })
       .catch(() => setError("Could not load this opportunity."));
   }, [open, opportunityId]);

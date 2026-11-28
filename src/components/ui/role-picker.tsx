@@ -49,6 +49,15 @@ export function RolePicker({ practices, value, onChange, name }: { practices: Pr
     setOpen(false);
   }
 
+  // Round 6 Part A item 3 (O1): Enter here must only pick a title, never
+  // submit the surrounding form.
+  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const firstTitle = sections[0]?.titles[0];
+    if (firstTitle) select(firstTitle);
+  }
+
   return (
     <div ref={containerRef} className="relative">
       <input type="hidden" name={name} value={value} />
@@ -61,6 +70,7 @@ export function RolePicker({ practices, value, onChange, name }: { practices: Pr
             onChange(e.target.value);
             setOpen(true);
           }}
+          onKeyDown={onKeyDown}
           className="w-full bg-transparent outline-none"
         />
         <ChevronDown className="h-4 w-4 shrink-0 text-[var(--color-ink-subtle)]" />

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRightCircle, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/permissions";
 import { PageHeader } from "@/components/shell/page-header";
@@ -10,7 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { label } from "@/lib/labels";
 import { formatDate } from "@/lib/datetime";
-import { convertIntelligenceToOpportunityAction, verifyIntelligenceAction } from "../actions";
+import { verifyIntelligenceAction } from "../actions";
+import { ConvertToOpportunityButton } from "./convert-to-opportunity-button";
 
 export default async function IntelligenceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -18,7 +19,15 @@ export default async function IntelligenceDetailPage({ params }: { params: Promi
 
   const item = await prisma.intelligenceItem.findFirst({
     where: { id, workspaceId: user.workspaceId },
-    include: { organization: true, owner: true, createdBy: true, sourcePerson: true, verifiedBy: true, convertedOpportunity: true },
+    include: {
+      organization: true,
+      owner: true,
+      createdBy: true,
+      sourcePerson: true,
+      verifiedBy: true,
+      convertedOpportunity: true,
+      sources: { select: { url: true, title: true } },
+    },
   });
   if (!item) notFound();
 
@@ -51,13 +60,7 @@ export default async function IntelligenceDetailPage({ params }: { params: Promi
                 </Button>
               </form>
             ) : null}
-            {canConvert ? (
-              <form action={convertIntelligenceToOpportunityAction.bind(null, item.id)}>
-                <Button type="submit">
-                  <ArrowRightCircle className="h-4 w-4" /> Convert to Opportunity
-                </Button>
-              </form>
-            ) : null}
+            {canConvert ? <ConvertToOpportunityButton item={item} /> : null}
             {item.convertedOpportunityId ? (
               <Button variant="secondary" asChild>
                 <Link href={`/opportunities/${item.convertedOpportunityId}`}>View Opportunity</Link>
