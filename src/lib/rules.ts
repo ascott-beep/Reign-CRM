@@ -126,11 +126,11 @@ export function candidateBoardColumn(stage: CandidateProcessStage): CandidateBoa
   }
 }
 
-export const MANDATE_LIVE_BOARD_COLUMNS = ["Brief", "Searching", "Shortlist", "Interviews", "Offer"] as const;
+export const MANDATE_LIVE_BOARD_COLUMNS = ["Brief", "Searching", "Longlist", "Shortlist", "Interviews", "Offer"] as const;
 export type MandateLiveBoardColumn = (typeof MANDATE_LIVE_BOARD_COLUMNS)[number];
 
 const CANDIDATE_TO_MANDATE_BOARD_COLUMN: Record<CandidateBoardColumn, MandateLiveBoardColumn> = {
-  Longlist: "Searching",
+  Longlist: "Longlist",
   Approached: "Searching",
   Interested: "Searching",
   Shortlist: "Shortlist",
@@ -139,7 +139,7 @@ const CANDIDATE_TO_MANDATE_BOARD_COLUMN: Record<CandidateBoardColumn, MandateLiv
   Placed: "Offer",
 };
 
-const MANDATE_BOARD_COLUMN_RANK: Record<MandateLiveBoardColumn, number> = { Brief: 0, Searching: 1, Shortlist: 2, Interviews: 3, Offer: 4 };
+const MANDATE_BOARD_COLUMN_RANK: Record<MandateLiveBoardColumn, number> = { Brief: 0, Searching: 1, Longlist: 2, Shortlist: 3, Interviews: 4, Offer: 5 };
 
 /** A mandate's board column, worked out from its furthest candidate so it never needs setting by hand, except Brief (no candidates yet). */
 export function mandateBoardColumn(candidateStages: CandidateProcessStage[]): MandateLiveBoardColumn {
@@ -153,18 +153,24 @@ export function mandateBoardColumn(candidateStages: CandidateProcessStage[]): Ma
   return furthest;
 }
 
-/** One-line mandate board card summary: count at the furthest stage, or the running total while still searching. */
+/**
+ * One-line mandate board card summary (R7 02): "No candidates yet" with none
+ * visible, "{n} at offer" for the count specifically at the Offer stage when
+ * that's the furthest column reached, otherwise the plain total visible
+ * candidate count ("14 candidates") — no other per-column wording.
+ */
 export function mandateBoardCardLine(candidateStages: CandidateProcessStage[]): string {
   const visible = candidateStages.filter((s) => !isCandidateHidden(s));
   if (visible.length === 0) return "No candidates yet";
   const column = mandateBoardColumn(candidateStages);
-  if (column === "Searching" || column === "Brief") return `${visible.length} candidate${visible.length === 1 ? "" : "s"}`;
-  const atFurthest = visible.filter((s) => {
-    const c = candidateBoardColumn(s);
-    return c ? CANDIDATE_TO_MANDATE_BOARD_COLUMN[c] === column : false;
-  }).length;
-  const columnWord = column === "Shortlist" ? "on shortlist" : column === "Interviews" ? "interviewing" : "at offer";
-  return `${atFurthest} ${columnWord}`;
+  if (column === "Offer") {
+    const atOffer = visible.filter((s) => {
+      const c = candidateBoardColumn(s);
+      return c ? CANDIDATE_TO_MANDATE_BOARD_COLUMN[c] === column : false;
+    }).length;
+    return `${atOffer} at offer`;
+  }
+  return `${visible.length} candidate${visible.length === 1 ? "" : "s"}`;
 }
 
 /**

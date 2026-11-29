@@ -152,6 +152,10 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
     candidateTitle: currentTitle(p.candidatePerson),
     candidateCompany: currentCompany(p.candidatePerson),
     stage: p.stage,
+    // R7 03: same two expressions candidateRows above already uses for its
+    // dot/next-step text, so the board and the List view never disagree.
+    nextStepText: p.primaryNextTask?.title ?? candidateNextStepFallback(p.stage, p.candidatePerson.firstName),
+    nextActionStatus: nextActionStatus(p.primaryNextTask?.dueDate),
   }));
 
   const banner = mandateConsistencyCheck(

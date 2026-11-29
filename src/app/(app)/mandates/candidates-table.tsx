@@ -90,56 +90,62 @@ export function CandidatesTable({
   const [detailId, setDetailId] = useState<string | null>(null);
   const [exitRow, setExitRow] = useState<CandidateRow | null>(null);
 
+  // R7 03: this used to rely on candidates-tab.tsx's shared white card for its
+  // boxed look; that wrapper is gone now (the Board view must sit flush on
+  // the page), so the List view keeps its own card here instead of going
+  // unboxed along with it.
   return (
-    <div className="min-w-[640px]">
-      <div className={cn(GRID, "mt-2 h-10 text-xs text-[var(--color-muted)]")}>
-        <span className="min-w-0 truncate">Candidate</span>
-        <span className="min-w-0 truncate">Where they are</span>
-        <span className="min-w-0 truncate">Progress</span>
-        <span className="min-w-0 truncate">Fit</span>
-        <span className="min-w-0 truncate">Next step</span>
+    <div className="overflow-x-auto rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-6 pb-1.5 pt-[22px]">
+      <div className="min-w-[640px]">
+        <div className={cn(GRID, "mt-2 h-10 text-xs text-[var(--color-muted)]")}>
+          <span className="min-w-0 truncate">Candidate</span>
+          <span className="min-w-0 truncate">Where they are</span>
+          <span className="min-w-0 truncate">Progress</span>
+          <span className="min-w-0 truncate">Fit</span>
+          <span className="min-w-0 truncate">Next step</span>
+        </div>
+
+        {rows.length === 0 ? (
+          <p className="py-6 text-sm text-[var(--color-muted)]">No candidates on this search yet.</p>
+        ) : (
+          rows.map((r) => <Row key={r.id} r={r} onOpenDetail={setDetailId} onExit={setExitRow} />)
+        )}
+
+        {hiddenRows.length > 0 ? (
+          <>
+            <button
+              type="button"
+              onClick={() => setShowHidden((v) => !v)}
+              className="flex h-[46px] w-full items-center justify-between border-t border-[var(--color-line)] text-[13.5px] text-[var(--color-ink2)]"
+            >
+              <span>
+                {hiddenRows.length} candidate{hiddenRows.length === 1 ? "" : "s"} no longer in the process
+              </span>
+              <span className="text-[var(--color-muted)]">{showHidden ? "Hide" : "Show"}</span>
+            </button>
+            {showHidden ? hiddenRows.map((r) => <Row key={r.id} r={r} onOpenDetail={setDetailId} onExit={null} />) : null}
+          </>
+        ) : null}
+
+        <ProcessDetailDialog
+          candidateProcessId={detailId}
+          onClose={() => setDetailId(null)}
+          onStageChange={() => {
+            /* list re-renders from server data on revalidate */
+          }}
+        />
+
+        <ProcessStageDialog
+          open={exitRow !== null}
+          candidateFirstName={exitRow?.candidateFirstName}
+          context={`${exitRow?.statusLabel ?? ""} · ${mandateTitle}, ${organizationName}`}
+          onCancel={() => setExitRow(null)}
+          onConfirm={(result: ProcessStageDialogResult) => {
+            if (exitRow) changeProcessStageAction({ candidateProcessId: exitRow.id, ...result });
+            setExitRow(null);
+          }}
+        />
       </div>
-
-      {rows.length === 0 ? (
-        <p className="py-6 text-sm text-[var(--color-muted)]">No candidates on this search yet.</p>
-      ) : (
-        rows.map((r) => <Row key={r.id} r={r} onOpenDetail={setDetailId} onExit={setExitRow} />)
-      )}
-
-      {hiddenRows.length > 0 ? (
-        <>
-          <button
-            type="button"
-            onClick={() => setShowHidden((v) => !v)}
-            className="flex h-[46px] w-full items-center justify-between border-t border-[var(--color-line)] text-[13.5px] text-[var(--color-ink2)]"
-          >
-            <span>
-              {hiddenRows.length} candidate{hiddenRows.length === 1 ? "" : "s"} no longer in the process
-            </span>
-            <span className="text-[var(--color-muted)]">{showHidden ? "Hide" : "Show"}</span>
-          </button>
-          {showHidden ? hiddenRows.map((r) => <Row key={r.id} r={r} onOpenDetail={setDetailId} onExit={null} />) : null}
-        </>
-      ) : null}
-
-      <ProcessDetailDialog
-        candidateProcessId={detailId}
-        onClose={() => setDetailId(null)}
-        onStageChange={() => {
-          /* list re-renders from server data on revalidate */
-        }}
-      />
-
-      <ProcessStageDialog
-        open={exitRow !== null}
-        candidateFirstName={exitRow?.candidateFirstName}
-        context={`${exitRow?.statusLabel ?? ""} · ${mandateTitle}, ${organizationName}`}
-        onCancel={() => setExitRow(null)}
-        onConfirm={(result: ProcessStageDialogResult) => {
-          if (exitRow) changeProcessStageAction({ candidateProcessId: exitRow.id, ...result });
-          setExitRow(null);
-        }}
-      />
     </div>
   );
 }
