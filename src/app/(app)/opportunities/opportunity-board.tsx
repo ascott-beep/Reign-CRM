@@ -17,7 +17,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { formatMoney, formatConvertedMoney, convertedLabel, cn } from "@/lib/utils";
 import { convertedTotal } from "@/lib/currency";
-import { OPEN_OPPORTUNITY_STAGES, OPPORTUNITY_STAGE_SHORT_LABEL } from "@/lib/rules";
+import { OPEN_OPPORTUNITY_STAGES, OPPORTUNITY_STAGE_SHORT_LABEL, OPPORTUNITY_STAGE_BAR_LABELS } from "@/lib/rules";
+import { OPPORTUNITY_STAGE_PROBABILITY } from "@/lib/labels";
+import { NextActionDot } from "@/components/ui/next-action-dot";
 import type { NextActionStatus } from "@/lib/next-action-status";
 import { changeOpportunityStageAction } from "./actions";
 import { LostReasonDialog, type LostReasonResult } from "./lost-reason-dialog";
@@ -89,7 +91,14 @@ function CardMenu({
   );
 }
 
-/** Round 6 Q2 (R6 screen 05): title is "Company · Role" (opp.name), not the role alone; client, contact and role, and the fee below it. */
+/**
+ * R7 01: the role title and the company are two separate clamped lines
+ * again (not the combined "Company · Role" opp.name string, which is kept
+ * for the record page title, the Convert dialog, etc. — see BoardOpportunity
+ * above), then the contact, then a footer row pinned to the card's bottom
+ * with the fee on the left and the next-action dot on the right. Fixed
+ * height, whatever the content, per the shared "every card is 128px" rule.
+ */
 function Card({ opp, onMove, onConvert, onMarkLost }: { opp: BoardOpportunity; onMove: (toStage: string) => void; onConvert: () => void; onMarkLost: () => void }) {
   const router = useRouter();
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: opp.id });
@@ -113,22 +122,20 @@ function Card({ opp, onMove, onConvert, onMarkLost }: { opp: BoardOpportunity; o
         // the activationConstraint distance below stops it registering as a
         // drag at all, but without this the browser's own text selection can
         // still kick in first and make a real drag feel like it "didn't work".
-        "box-border flex cursor-default select-none flex-col gap-2 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] p-3 text-[var(--color-ink)]",
+        "box-border flex h-[128px] w-full cursor-default select-none flex-col gap-1 overflow-hidden rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] p-3 text-[var(--color-ink)]",
         isDragging && "shadow-[0_10px_28px_rgba(0,0,0,0.18)]",
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="line-clamp-2 text-[14.5px] font-medium leading-tight">{opp.name}</span>
+        <span className="line-clamp-2 text-[14.5px] font-medium leading-tight">{opp.potentialRoleTitle ?? opp.name}</span>
         <CardMenu opp={opp} onMove={onMove} onConvert={onConvert} onMarkLost={onMarkLost} />
       </div>
       <span className="truncate text-[13px] leading-tight text-[var(--color-muted)]">{opp.organizationName}</span>
-      {opp.contactName ? (
-        <span className="truncate text-[13px] leading-tight text-[var(--color-muted)]">
-          {opp.contactName}
-          {opp.contactRole ? ` · ${opp.contactRole}` : ""}
-        </span>
-      ) : null}
-      <span className="text-sm">{formatMoney(opp.estimatedFeeAmount, opp.estimatedFeeCurrency)}</span>
+      {opp.contactName ? <span className="truncate text-[13px] leading-tight text-[var(--color-muted)]">{opp.contactName}</span> : null}
+      <span className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--color-line)] pt-2 text-sm">
+        <span className="truncate">{formatMoney(opp.estimatedFeeAmount, opp.estimatedFeeCurrency)}</span>
+        <NextActionDot status={opp.nextActionStatus} />
+      </span>
     </div>
   );
 }
@@ -186,7 +193,19 @@ export function OpportunityBoard({
     <div className="flex flex-1 flex-col">
       {error ? <p className="mb-3 text-sm text-[var(--color-warn)]">{error}</p> : null}
       <DndContext id="opportunity-board" sensors={sensors} onDragEnd={handleDragEnd}>
-        <div className="flex flex-1 items-stretch gap-2 overflow-x-auto" style={{ minHeight: 420 }}>
+        {/*
+          R7 01: Tailwind's `xl` breakpoint is 1280px — at that width and up,
+          the six columns are plain equal fractions (grid-cols-6) so they
+          always fit the row, however narrow that makes each one. Below
+          1280px, each column has a 170px floor (minmax(170px, 1fr)) instead,
+          so the row's own minimum width can exceed the viewport and
+          overflow-x-auto takes over rather than squashing columns thinner
+          than that.
+        */}
+        <div
+          className="grid flex-1 grid-cols-[repeat(6,minmax(170px,1fr))] items-stretch gap-2 overflow-x-auto xl:grid-cols-6"
+          style={{ minHeight: 420 }}
+        >
           {OPEN_OPPORTUNITY_STAGES.map((stage) => {
             const stageItems = columns[stage] ?? [];
             // Round 6 Q2: totals convert into the workspace's own default currency —
@@ -256,19 +275,26 @@ function ColumnShell({
   onMarkLost: (id: string) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
+  const probability = OPPORTUNITY_STAGE_PROBABILITY[stage] ?? 0;
 
   return (
     <div
       ref={setNodeRef}
       className={cn(
-        "flex w-[220px] shrink-0 flex-col gap-2 rounded-[6px] border bg-[var(--color-sunk)] p-2",
+        "flex min-w-0 flex-col gap-2 rounded-[6px] border bg-[var(--color-sunk)] p-2",
         isOver ? "border-[var(--color-navy)]" : "border-[var(--color-line)]",
       )}
     >
-      <div className="flex items-baseline justify-between gap-2 px-1.5 pb-1 pt-0.5">
-        <span className="text-[14px] font-medium">{OPPORTUNITY_STAGE_SHORT_LABEL[stage]}</span>
-        <span title={convertedLabel("Likely fees", approx, displayCurrency)} className="text-[13px] text-[var(--color-muted)]">
-          {formatConvertedMoney(weighted, approx, displayCurrency)}
+      <div className="flex flex-col gap-1.5 px-1.5 pb-1 pt-0.5">
+        <span className="truncate text-[14px] font-medium">{OPPORTUNITY_STAGE_BAR_LABELS[stage as keyof typeof OPPORTUNITY_STAGE_BAR_LABELS]}</span>
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[13px] text-[var(--color-muted)]">{probability}% likely</span>
+          <span title={convertedLabel("Likely fees", approx, displayCurrency)} className="text-[13px] text-[var(--color-muted)]">
+            {formatConvertedMoney(weighted, approx, displayCurrency)}
+          </span>
+        </div>
+        <span className="h-1 w-full overflow-hidden rounded-full bg-[var(--color-track)]">
+          <span className="block h-full rounded-full bg-[var(--color-navy)]" style={{ width: `${probability}%` }} />
         </span>
       </div>
       {items.map((o) => (

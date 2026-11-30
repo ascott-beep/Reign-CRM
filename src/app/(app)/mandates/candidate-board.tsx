@@ -4,8 +4,10 @@ import { useMemo, useState } from "react";
 import { MoreHorizontal, ChevronDown, ChevronRight } from "lucide-react";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { NextActionDot } from "@/components/ui/next-action-dot";
 import { CANDIDATE_BOARD_COLUMNS, candidateBoardColumn, candidatePlainStatus, type CandidateBoardColumn } from "@/lib/rules";
-import { initials, cn } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import type { NextActionStatus } from "@/lib/next-action-status";
 import { changeProcessStageAction } from "./candidate-process-actions";
 import { ProcessStageDialog, type ProcessStageDialogResult } from "./process-stage-dialog";
 import { ProcessDetailDialog } from "./process-detail-dialog";
@@ -18,6 +20,8 @@ export type BoardCandidate = {
   candidateTitle: string | null;
   candidateCompany: string | null;
   stage: CandidateProcessStage;
+  nextStepText: string | null;
+  nextActionStatus: NextActionStatus;
 };
 
 /** The raw stage used when a candidate is dropped into (or moved to) a column that groups several stored stages. */
@@ -31,9 +35,23 @@ const CANONICAL_STAGE_FOR_COLUMN: Record<CandidateBoardColumn, CandidateProcessS
   Placed: "PLACED",
 };
 
+/**
+ * R7 03: no avatar circle (dropped), the name wraps to 2 lines before an
+ * ellipsis instead of cutting at 1 (long names like "Katarzyna Wysocki" were
+ * being cut), then role · company, a thin divider, then the footer row
+ * pinned to the bottom with the next step on the left and the dot on the
+ * right. Fixed 128px height whatever the content, like the other boards.
+ * Clicking the card body opens the detail dialog; the ⋯ button has its own
+ * stopPropagation so it still opens its menu instead.
+ */
 function Card({ c, onOpenDetail }: { c: BoardCandidate; onOpenDetail: (id: string) => void }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: c.id });
   const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`, zIndex: 20, boxShadow: "var(--shadow-overlay)" } : undefined;
+
+  function handleClick() {
+    if (isDragging) return;
+    onOpenDetail(c.id);
+  }
 
   return (
     <div
@@ -41,21 +59,21 @@ function Card({ c, onOpenDetail }: { c: BoardCandidate; onOpenDetail: (id: strin
       style={style}
       {...listeners}
       {...attributes}
+      onClick={handleClick}
       className={cn(
-        "box-border flex w-full cursor-default items-start gap-2.5 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] p-2.5 text-[var(--color-ink)]",
+        "box-border flex h-[128px] w-full cursor-default select-none flex-col gap-1 overflow-hidden rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] p-2.5 text-[var(--color-ink)]",
         isDragging && "opacity-40",
       )}
     >
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--color-chip)] text-[11px] font-semibold text-[var(--color-ink2)]">
-        {initials(c.candidateFirstName, c.candidateName.split(" ").slice(-1)[0] ?? "")}
+      <div className="flex items-start justify-between gap-2">
+        <span className="line-clamp-2 text-[13.5px] font-medium leading-tight">{c.candidateName}</span>
+        <CardMenu candidate={c} />
+      </div>
+      <span className="truncate text-xs text-[var(--color-muted)]">{[c.candidateTitle, c.candidateCompany].filter(Boolean).join(" · ")}</span>
+      <span className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--color-line)] pt-2 text-xs text-[var(--color-ink2)]">
+        <span className="truncate">{c.nextStepText ?? "No next step"}</span>
+        <NextActionDot status={c.nextActionStatus} />
       </span>
-      <button type="button" onClick={() => onOpenDetail(c.id)} className="min-w-0 flex-1 cursor-pointer text-left">
-        <span className="block truncate text-[13.5px]">{c.candidateName}</span>
-        <span className="mt-0.5 block truncate text-xs text-[var(--color-muted)]">
-          {[c.candidateTitle, c.candidateCompany].filter(Boolean).join(" · ")}
-        </span>
-      </button>
-      <CardMenu candidate={c} />
     </div>
   );
 }
@@ -103,19 +121,27 @@ function CardMenu({ candidate }: { candidate: BoardCandidate }) {
   );
 }
 
+/**
+ * R7 03: no panel/background/border around the column any more (unlike the
+ * Opportunities and Mandates boards, which keep theirs) — the header and
+ * cards sit directly on the page. A column still gets a dashed drop
+ * outline while something is dragged over it, so drag and drop stays
+ * legible without a permanent box. min-h keeps every column running down
+ * to the bottom of the screen instead of stopping short of it.
+ */
 function Column({ column, items, onOpenDetail }: { column: CandidateBoardColumn; items: BoardCandidate[]; onOpenDetail: (id: string) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: column });
   return (
     <div
       ref={setNodeRef}
       className={cn(
-        "flex w-[216px] shrink-0 flex-col gap-2 rounded-[6px] border bg-[var(--color-sunk)] p-2",
-        isOver ? "border-[var(--color-navy)]" : "border-[var(--color-line)]",
+        "flex min-h-[calc(100vh-320px)] min-w-0 flex-1 flex-col gap-2 rounded-[6px] border border-transparent p-1",
+        isOver && "border-dashed border-[var(--color-navy)]",
       )}
     >
-      <div className="flex items-baseline justify-between px-1.5 pb-1 pt-0.5">
+      <div className="flex flex-col px-1.5 pb-1.5 pt-0.5">
         <span className="text-[13.5px] font-medium">{column}</span>
-        <span className="text-xs text-[var(--color-muted)]">{items.length}</span>
+        {items.length > 0 ? <span className="text-xs text-[var(--color-muted)]">{items.length}</span> : null}
       </div>
       {items.map((c) => (
         <Card key={c.id} c={c} onOpenDetail={onOpenDetail} />
@@ -171,15 +197,16 @@ export function CandidateBoard({ candidates }: { candidates: BoardCandidate[] })
   return (
     <div className="flex flex-col gap-3">
       <DndContext id="candidate-board" sensors={sensors} onDragEnd={handleDragEnd}>
-        <div className="flex gap-2.5 overflow-x-auto pb-1" style={{ minHeight: 120 }}>
-          {CANDIDATE_BOARD_COLUMNS.filter((c) => c !== "Placed" || columns.grouped.Placed.length > 0).map((c) => (
+        {/* R7 03: full page width, all seven columns sharing it equally, no sideways scroll. */}
+        <div className="flex w-full gap-3 pb-1">
+          {CANDIDATE_BOARD_COLUMNS.map((c) => (
             <Column key={c} column={c} items={columns.grouped[c]} onOpenDetail={setDetailId} />
           ))}
         </div>
       </DndContext>
 
       {columns.hidden.length > 0 ? (
-        <div className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)]">
+        <div className="w-full rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)]">
           <button
             type="button"
             onClick={() => setHiddenOpen((v) => !v)}

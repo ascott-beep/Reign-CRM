@@ -124,6 +124,7 @@ export default async function MandatesPage({
       column: mandateBoardColumn(stages),
       organizationName: clientLabel(m),
       cardLine: mandateBoardCardLine(stages),
+      nextActionStatus: nextActionStatus(m.primaryNextTask?.dueDate),
     };
   });
 
