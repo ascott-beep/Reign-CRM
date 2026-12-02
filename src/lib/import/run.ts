@@ -4,6 +4,7 @@ import { normalizeName, normalizeWebsiteDomain } from "@/lib/normalize";
 import { generateMandateReference } from "@/lib/mandate-reference";
 import { findPersonDuplicates, findOrganizationDuplicates, findOpportunityDuplicates, findMandateDuplicates } from "@/lib/duplicates";
 import { mapRawRow, coerceRow } from "@/lib/import/row-engine";
+import { fieldsFor } from "@/lib/import/fields";
 import { resolveOrCreateOrganization } from "@/lib/import/organization-resolve";
 import { matchOwner } from "@/lib/import/user-match";
 import type { ColumnMapping, DuplicateChoice, ImportEntityTypeKey } from "@/lib/import/types";
@@ -83,6 +84,11 @@ async function applyNote(workspaceId: string, target: TagTarget, entityId: strin
 
 export type ProcessedRowOutcome = { result: "created" | "merged" | "skipped" | "error"; message?: string };
 
+function toBoolean(raw: string | undefined): boolean | undefined {
+  if (!raw) return undefined;
+  return ["true", "yes", "y", "1"].includes(raw.trim().toLowerCase());
+}
+
 async function processPerson(workspaceId: string, userId: string, fields: Record<string, string>, tagValues: string[], noteEntries: { column: string; value: string }[], duplicateChoice: DuplicateChoice | undefined, createdIds: CreatedIdsBucket): Promise<ProcessedRowOutcome> {
   const email = fields.primaryEmail?.toLowerCase() || null;
   const existingMatches = duplicateChoice === "create" ? [] : await findPersonDuplicates(workspaceId, { firstName: fields.firstName ?? "", lastName: fields.lastName ?? "", primaryEmail: email });
@@ -95,6 +101,12 @@ async function processPerson(workspaceId: string, userId: string, fields: Record
     if (org.created) addCreatedId(createdIds, "Organization", org.id);
   }
   const relationshipOwnerId = fields.relationshipOwnerId ? await matchOwner(workspaceId, fields.relationshipOwnerId) : null;
+
+  // Mirrors createPersonAction/updatePersonAction's own personCategory -> personTypes derivation,
+  // so an imported row ends up with the same shape as one entered by hand.
+  const isCandidate = fields.personCategory === "CANDIDATE";
+  const isClientContact = fields.personCategory === "CLIENT_CONTACT";
+  const personTypes = fields.personCategory ? [fields.personCategory as never] : [];
 
   if (existing && duplicateChoice !== "create") {
     if (duplicateChoice === "skip") return { result: "skipped" };
@@ -111,14 +123,57 @@ async function processPerson(workspaceId: string, userId: string, fields: Record
       region: fields.region || undefined,
       countryCode: fields.countryCode?.toUpperCase() || undefined,
       personCategory: fields.personCategory || undefined,
+      relationshipStatus: fields.relationshipStatus || undefined,
       headlineOverride: fields.currentTitle || undefined,
       currentOrganizationOverrideId: currentOrganizationOverrideId || undefined,
       relationshipOwnerId: relationshipOwnerId || undefined,
       source: fields.source || undefined,
       sourceUrl: fields.sourceUrl || undefined,
       summary: fields.summary || undefined,
+      doNotContact: toBoolean(fields.doNotContact),
     });
     await prisma.person.update({ where: { id: existing.id }, data: patch as any });
+
+    if (isCandidate) {
+      const currentProfile = await prisma.candidateProfile.findUnique({ where: { personId: existing.id } });
+      const incoming = {
+        seniorityValues: fields.seniority ? [fields.seniority as never] : undefined,
+        currentBaseAmount: fields.currentBaseAmount ? Number(fields.currentBaseAmount) : undefined,
+        currentBaseCurrency: fields.currentBaseCurrency || undefined,
+        noticePeriodValue: fields.noticePeriodValue ? Number(fields.noticePeriodValue) : undefined,
+        noticePeriodUnit: fields.noticePeriodUnit || undefined,
+        lookingStatus: (fields.lookingStatus as never) || undefined,
+        equityType: (fields.equityType as never) || undefined,
+        peBackedRolesCount: fields.peBackedRolesCount ? Number(fields.peBackedRolesCount) : undefined,
+        exitsDelivered: fields.exitsDelivered ? Number(fields.exitsDelivered) : undefined,
+      };
+      if (currentProfile) {
+        const profilePatch = mergeOnlyEmpty(currentProfile as unknown as Record<string, unknown>, {
+          ...incoming,
+          seniorityValues: currentProfile.seniorityValues.length === 0 ? incoming.seniorityValues : undefined,
+        });
+        if (Object.keys(profilePatch).length > 0) await prisma.candidateProfile.update({ where: { personId: existing.id }, data: profilePatch as any });
+      } else {
+        await prisma.candidateProfile.create({
+          data: { personId: existing.id, status: "PROSPECT", rating: "NOT_RATED", consentStatus: "NOT_REQUESTED", legalBasis: "NOT_SET", ...incoming, seniorityValues: incoming.seniorityValues ?? [] },
+        });
+      }
+    }
+    if (isClientContact) {
+      const currentProfile = await prisma.clientContactProfile.findUnique({ where: { personId: existing.id } });
+      const incoming = {
+        roleAtFirm: (fields.roleAtFirm as never) || undefined,
+        relationship: (fields.contactRelationship as never) || undefined,
+        decisionRole: (fields.decisionRole as never) || undefined,
+      };
+      if (currentProfile) {
+        const profilePatch = mergeOnlyEmpty(currentProfile as unknown as Record<string, unknown>, incoming);
+        if (Object.keys(profilePatch).length > 0) await prisma.clientContactProfile.update({ where: { personId: existing.id }, data: profilePatch as any });
+      } else {
+        await prisma.clientContactProfile.create({ data: { personId: existing.id, ...incoming } });
+      }
+    }
+
     await applyTags(workspaceId, "person", existing.id, tagValues);
     await applyNote(workspaceId, "person", existing.id, userId, noteEntries);
     return { result: "merged" };
@@ -138,16 +193,45 @@ async function processPerson(workspaceId: string, userId: string, fields: Record
       city: fields.city || null,
       region: fields.region || null,
       countryCode: fields.countryCode?.toUpperCase() || null,
-      personTypes: [],
+      personTypes,
       personCategory: (fields.personCategory as any) || null,
       headlineOverride: fields.currentTitle || null,
       currentOrganizationOverrideId,
       relationshipOwnerId,
-      relationshipStatus: "RESEARCH_ONLY",
+      relationshipStatus: (fields.relationshipStatus as any) || "RESEARCH_ONLY",
       source: fields.source || "Import",
       sourceUrl: fields.sourceUrl || null,
       summary: fields.summary || null,
+      doNotContact: toBoolean(fields.doNotContact) ?? false,
       createdById: userId,
+      candidateProfile: isCandidate
+        ? {
+            create: {
+              status: "PROSPECT",
+              rating: "NOT_RATED",
+              consentStatus: "NOT_REQUESTED",
+              legalBasis: "NOT_SET",
+              seniorityValues: fields.seniority ? ([fields.seniority] as never) : [],
+              currentBaseAmount: fields.currentBaseAmount ? Number(fields.currentBaseAmount) : null,
+              currentBaseCurrency: fields.currentBaseCurrency || null,
+              noticePeriodValue: fields.noticePeriodValue ? Number(fields.noticePeriodValue) : null,
+              noticePeriodUnit: fields.noticePeriodUnit || null,
+              lookingStatus: (fields.lookingStatus as any) || null,
+              equityType: (fields.equityType as any) || null,
+              peBackedRolesCount: fields.peBackedRolesCount ? Number(fields.peBackedRolesCount) : null,
+              exitsDelivered: fields.exitsDelivered ? Number(fields.exitsDelivered) : null,
+            },
+          }
+        : undefined,
+      clientContactProfile: isClientContact
+        ? {
+            create: {
+              roleAtFirm: (fields.roleAtFirm as any) || null,
+              relationship: (fields.contactRelationship as any) || null,
+              decisionRole: (fields.decisionRole as any) || null,
+            },
+          }
+        : undefined,
     },
   });
   addCreatedId(createdIds, "Person", created.id);
@@ -235,6 +319,7 @@ async function processOpportunity(workspaceId: string, userId: string, fields: R
       portfolioCompanyId: portfolioCompanyId || undefined,
       potentialRoleTitle: fields.potentialRoleTitle || undefined,
       leadContactPersonId: leadContactPersonId || undefined,
+      employmentType: (fields.employmentType as any) || undefined,
       estimatedFeeAmount: fields.estimatedFeeAmount ? Number(fields.estimatedFeeAmount) : undefined,
       estimatedFeeCurrency: fields.estimatedFeeCurrency || undefined,
       nextStepSummary: fields.nextStepSummary || undefined,
@@ -260,6 +345,7 @@ async function processOpportunity(workspaceId: string, userId: string, fields: R
       stage: (fields.stage as any) || "SIGNAL_IDENTIFIED",
       potentialRoleTitle: fields.potentialRoleTitle || null,
       source: (fields.source as any) || "OTHER",
+      employmentType: (fields.employmentType as any) || null,
       leadContactPersonId,
       ownerId,
       estimatedFeeAmount: fields.estimatedFeeAmount ? Number(fields.estimatedFeeAmount) : null,
@@ -370,10 +456,21 @@ export async function runImportChunk(
 
   for (const row of rows) {
     const mapped = mapRawRow(mapping, row.raw, overrides[row.rowIndex]);
-    const { errors } = coerceRow(entityType, mapped.fields);
+    const { values, errors } = coerceRow(entityType, mapped.fields);
     if (errors.length > 0) {
       errorCount++;
       continue;
+    }
+
+    // coerceRow's select-kind values are the canonical enum key (e.g. "HIGH"
+    // for raw text "High"); process*() below still take raw strings and cast
+    // enums with `as any`, so swap in the resolved value here rather than the
+    // free text the user typed or a template's Allowed values sheet shows.
+    for (const field of fieldsFor(entityType)) {
+      if (field.kind === "select") {
+        const resolved = values[field.key]?.value;
+        if (typeof resolved === "string") mapped.fields[field.key] = resolved;
+      }
     }
 
     try {

@@ -116,23 +116,32 @@ export function Step3Review({
     setProgress({ processedRows: 0, totalRows: rowIndexesToImport.length, successRows: 0, errorRows: 0 });
 
     let done = false;
+    let last = { processedRows: 0, totalRows: rowIndexesToImport.length, successRows: 0, errorRows: 0, done: false };
     while (!done) {
-      const result = await runImportChunkAction(jobId);
-      setProgress(result);
-      done = result.done;
+      last = await runImportChunkAction(jobId);
+      setProgress(last);
+      done = last.done;
     }
 
     setRunning(false);
     router.refresh();
+    const successLabel = `${last.successRows} ${last.successRows === 1 ? ENTITY_LABELS[entityType].singular : plural} imported`;
+    const bodyParts = [
+      last.errorRows > 0 ? `${last.errorRows} row${last.errorRows === 1 ? "" : "s"} failed to import` : null,
+      fixingLeft.length > 0 ? `${fixingLeft.length} row${fixingLeft.length === 1 ? "" : "s"} skipped until fixed` : null,
+    ].filter((part): part is string => part !== null);
     showToast({
-      kind: "undo",
-      title: `${rowIndexesToImport.length} ${rowIndexesToImport.length === 1 ? ENTITY_LABELS[entityType].singular : plural} imported`,
-      body: fixingLeft.length > 0 ? `${fixingLeft.length} row${fixingLeft.length === 1 ? "" : "s"} skipped until fixed` : undefined,
-      actionLabel: "Undo",
-      onAction: () => {
-        // Undo is also available from the Recent imports panel; this keeps the toast's own action working right after a run.
-        void undoImportAction(jobId).then(() => router.refresh());
-      },
+      kind: last.successRows > 0 ? "undo" : "error",
+      title: successLabel,
+      body: bodyParts.length > 0 ? bodyParts.join(", ") : undefined,
+      actionLabel: last.successRows > 0 ? "Undo" : undefined,
+      onAction:
+        last.successRows > 0
+          ? () => {
+              // Undo is also available from the Recent imports panel; this keeps the toast's own action working right after a run.
+              void undoImportAction(jobId).then(() => router.refresh());
+            }
+          : undefined,
     });
   }
 
