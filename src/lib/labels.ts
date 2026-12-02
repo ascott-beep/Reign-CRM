@@ -63,6 +63,22 @@ const OVERRIDES: Record<string, string> = {
   PROCUREMENT_OR_TERMS: "Procurement / Terms",
   HR: "HR",
 
+  // DecisionRole
+  HIRING_DECISION_MAKER: "Hiring decision maker",
+
+  // PortfolioClassification (matching the CARVE_OUT hyphenation above)
+  ADD_ON: "Add-on",
+
+  // Status enums shared across Organisation/Person/Candidate (Round 8 Part C:
+  // found via the import template's Allowed values sheet, but these were
+  // already Title Case on the live Organisations/People list Status badges
+  // too, which also call label() via StatusBadge)
+  ACTIVE_CLIENT: "Active client",
+  DO_NOT_CONTACT: "Do not contact",
+  RESEARCH_ONLY: "Research only",
+  OUTREACH_PLANNED: "Outreach planned",
+  ACTIVE_RELATIONSHIP: "Active relationship",
+
   // PersonType
   TALENT_OR_HR: "Talent / HR",
 
@@ -96,9 +112,16 @@ const OVERRIDES: Record<string, string> = {
   PERCENTAGE_OF_BASE: "% of Base Salary",
   PERCENTAGE_OF_TOTAL_CASH: "% of Total Cash",
   DAY_RATE_MARGIN: "Day Rate Margin",
-
-  // Off-limits / confidentiality
-  DO_NOT_CONTACT: "Do Not Contact",
+  RETAINED_SEARCH: "Retained search",
+  EXCLUSIVE_CONTINGENT: "Exclusive contingent",
+  INTERIM_ASSIGNMENT: "Interim assignment",
+  TALENT_MAPPING: "Talent mapping",
+  ON_HOLD: "On hold",
+  FIXED_TERM: "Fixed term",
+  ON_SITE: "On site",
+  DIRECT_CLIENT: "Direct client",
+  REPEAT_BUSINESS: "Repeat business",
+  HIGHLY_CONFIDENTIAL: "Highly confidential",
 
   // Placement status
   PLANNED_START: "Planned Start",
@@ -113,8 +136,9 @@ const OVERRIDES: Record<string, string> = {
   LATE_HOLD: "Late Hold (> 48 months)",
   EXIT_ANNOUNCED: "Exit Announced",
 
-  // Off-limits
-  ACTIVE_CLIENT: "Active Client",
+  // Off-limits (ACTIVE_CLIENT and DO_NOT_CONTACT for this reason enum share
+  // their raw values with OrganizationStatus/PersonRelationshipStatus/etc, so
+  // they use the single sentence-case entries above, not a separate one here)
   PLACEMENT_GUARANTEE: "Placement Guarantee",
   MANDATE_SPECIFIC: "Mandate-Specific",
   INTERNAL_DECISION: "Internal Decision",
@@ -151,6 +175,22 @@ const OVERRIDES: Record<string, string> = {
   CANDIDATE_WITHDREW: "Candidate withdrew",
   AWAITING_FEEDBACK: "Awaiting feedback",
   RESCHEDULED: "Rescheduled",
+
+  // RoleAtFirm (Round 8 Part C: found via the import template's Allowed
+  // values sheet, but this was already Title Case on the person form's own
+  // "Role at the firm" select too, which also calls label() for this enum)
+  MANAGING_PARTNER: "Managing partner",
+  OPERATING_PARTNER: "Operating partner",
+  INVESTMENT_DIRECTOR: "Investment director",
+  HEAD_OF_TALENT: "Head of talent",
+  HEAD_OF_PORTFOLIO: "Head of portfolio",
+  PORTFOLIO_CEO: "Portfolio CEO",
+  PORTFOLIO_CFO: "Portfolio CFO",
+
+  // PersonCategory (Round 8 Part C import "Type" field -- matches the person
+  // form's own WHO_ARE_THEY wording, which hardcodes this rather than calling
+  // label())
+  CLIENT_CONTACT: "Client contact",
 };
 
 export function label(value: string | null | undefined): string {
