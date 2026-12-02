@@ -86,7 +86,7 @@ This is for the first set-up, so it has to be very easy.
 
 Adding calls is what Adam's partner will do most. She'll drop in raw transcripts or a summary she has already made in Claude.
 
-- **Add call notes pop-up:** open it from the "Add call notes" button on people, opportunities and mandates, and from "+ New → Call notes" (shortcut C).
+- **Add call notes pop-up:** open it from the "Add call notes" button on people, opportunities and mandates, and from "+ New → Call notes".
   - With: pre-filled with the current record. She can add more people.
   - Date.
   - Transcript or notes: a big text box for pasting. Files can also be dropped: .docx, .txt, .vtt (Teams and Zoom), .srt, .pdf, and Otter or Fireflies exports.
@@ -118,7 +118,7 @@ Adding calls is what Adam's partner will do most. She'll drop in raw transcripts
   - A call shows a summary of up to 4 lines, then tags (5 details updated, 2 tasks), Transcript and Full summary.
   - "Call notes" replaces "Call" as the first log button.
   - Add a search box at the top of the Timeline that searches entries and transcripts. Global search also covers transcripts (Postgres full-text search).
-- **New menu:** Task, Call notes, Person, Organisation, Opportunity, Mandate, then a divider, then Candidates from CVs and Import.
+- **New menu:** titles only, no letters next to them (as in round 5). Task, Call notes, Person, Organisation, Opportunity, Mandate, then a divider, then Candidates from CVs and Import.
 
 ## Data (suggested)
 
