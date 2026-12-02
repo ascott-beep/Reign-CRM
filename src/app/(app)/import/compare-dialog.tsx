@@ -58,8 +58,8 @@ export function CompareDialog({
               return (
                 <div key={key} className="grid grid-cols-[1fr_1fr_1fr] gap-3 border-b border-[var(--color-border)] px-4 py-2 text-[13px] last:border-b-0">
                   <span className="text-[var(--color-ink-subtle)]">{key}</span>
-                  <span className="text-[var(--color-ink)]">{existingValue || "·"}</span>
-                  <span className={differs ? "font-medium text-[var(--color-accent)]" : "text-[var(--color-ink)]"}>{incomingValue || "·"}</span>
+                  <span className="text-[var(--color-ink)]">{existingValue}</span>
+                  <span className={differs ? "font-medium text-[var(--color-accent)]" : "text-[var(--color-ink)]"}>{incomingValue}</span>
                 </div>
               );
             })}

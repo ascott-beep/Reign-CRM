@@ -13,6 +13,9 @@ export type ShowToastInput = {
   /** "Undo" on an undo toast, "View" on a success toast, "Retry" on an error toast -- whatever the action does. */
   actionLabel?: string;
   onAction?: () => void;
+  /** Round 8 fixes #5: a second action alongside the first, e.g. "View" next to "Undo" on an import toast. Optional and additive -- every other toast keeps its single action. */
+  secondaryActionLabel?: string;
+  onSecondaryAction?: () => void;
 };
 
 type Toast = ShowToastInput & { id: string };
@@ -119,6 +122,18 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
         <p className="text-[13.5px] font-medium leading-snug">{toast.title}</p>
         {toast.body ? <p className={cn("mt-0.5 text-[13px] leading-snug", isUndo ? "opacity-80" : "text-[var(--color-ink-subtle)]")}>{toast.body}</p> : null}
       </div>
+      {toast.secondaryActionLabel && toast.onSecondaryAction ? (
+        <button
+          type="button"
+          onClick={() => {
+            toast.onSecondaryAction?.();
+            onDismiss();
+          }}
+          className={cn("shrink-0 text-[13px] font-medium", isUndo ? "text-[var(--color-navy-ink)] underline" : "text-[var(--color-accent)] hover:underline")}
+        >
+          {toast.secondaryActionLabel}
+        </button>
+      ) : null}
       {toast.actionLabel && toast.onAction ? (
         <button
           type="button"

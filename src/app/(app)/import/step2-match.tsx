@@ -79,7 +79,7 @@ export function Step2Match({
               )}
             >
               <span className="truncate text-[13.5px] text-[var(--color-ink)]">{m.column}</span>
-              <span className="truncate text-[13.5px] text-[var(--color-ink-subtle)]">{m.firstValue || "·"}</span>
+              <span className="truncate text-[13.5px] text-[var(--color-ink-subtle)]">{m.firstValue}</span>
               <Select value={value || undefined} onValueChange={(v) => setDraft((prev) => ({ ...prev, [m.column]: v }))}>
                 <SelectTrigger className="h-9">
                   <SelectValue placeholder="Choose a field" />

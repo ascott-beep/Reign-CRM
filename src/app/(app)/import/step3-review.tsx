@@ -46,6 +46,13 @@ const COLUMNS: Record<ImportEntityTypeKey, Column[]> = {
 type Filter = "all" | "ready" | "fixing" | "duplicate";
 const FILTER_LABEL: Record<Filter, string> = { all: "All", ready: "Ready", fixing: "Need fixing", duplicate: "Already in Atlas" };
 
+const ENTITY_LIST_PATH: Record<ImportEntityTypeKey, string> = {
+  PERSON: "/people",
+  ORGANIZATION: "/organisations",
+  OPPORTUNITY: "/opportunities",
+  MANDATE: "/mandates",
+};
+
 export function Step3Review({
   jobId,
   entityType,
@@ -134,6 +141,8 @@ export function Step3Review({
       kind: last.successRows > 0 ? "undo" : "error",
       title: successLabel,
       body: bodyParts.length > 0 ? bodyParts.join(", ") : undefined,
+      secondaryActionLabel: last.successRows > 0 ? "View" : undefined,
+      onSecondaryAction: last.successRows > 0 ? () => router.push(ENTITY_LIST_PATH[entityType]) : undefined,
       actionLabel: last.successRows > 0 ? "Undo" : undefined,
       onAction:
         last.successRows > 0
@@ -143,6 +152,9 @@ export function Step3Review({
             }
           : undefined,
     });
+    // Round 8 fixes #5: go back to step 1 so this job can't be re-imported, and
+    // so the Recent imports panel (and its own working Undo) is on screen right away.
+    onBack();
   }
 
   async function handleDownloadSkipped() {
@@ -216,7 +228,9 @@ export function Step3Review({
         <div className="flex items-center gap-3">
           {counts.fixing > 0 ? (
             <>
-              <span className="text-xs text-[var(--color-ink-subtle)]">{counts.fixing} rows skipped until fixed</span>
+              <span className="text-xs text-[var(--color-ink-subtle)]">
+                {counts.fixing} row{counts.fixing === 1 ? "" : "s"} skipped until fixed
+              </span>
               <button type="button" onClick={handleDownloadSkipped} className="text-xs font-medium text-[var(--color-accent)] hover:underline">
                 Skipped rows.csv
               </button>
@@ -296,7 +310,7 @@ function RowLine({
         }
         return (
           <span key={c.header} className="truncate text-[13.5px] text-[var(--color-ink)]">
-            {c.render(row) || "·"}
+            {c.render(row)}
           </span>
         );
       })}

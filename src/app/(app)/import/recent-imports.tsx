@@ -28,7 +28,7 @@ function UndoButton({ jobId }: { jobId: string }) {
   const [pending, startTransition] = useTransition();
   const [done, setDone] = useState(false);
 
-  if (done) return <span className="shrink-0 text-xs text-[var(--color-ink-subtle)]">Kept</span>;
+  if (done) return <span className="shrink-0 text-xs text-[var(--color-ink-subtle)]">Undone</span>;
 
   return (
     <button
@@ -68,7 +68,7 @@ export function RecentImports({ rows }: { rows: RecentImportRow[] }) {
                 {row.originalFilename} · {row.createdByName} · {formatShortDate(row.createdAt)}
               </p>
             </div>
-            {row.undone ? <span className="shrink-0 text-xs text-[var(--color-ink-subtle)]">Kept</span> : row.canUndo ? <UndoButton jobId={row.id} /> : <span className="shrink-0 text-xs text-[var(--color-ink-subtle)]">Kept</span>}
+            {row.undone ? <span className="shrink-0 text-xs text-[var(--color-ink-subtle)]">Undone</span> : row.canUndo ? <UndoButton jobId={row.id} /> : <span className="shrink-0 text-xs text-[var(--color-ink-subtle)]">Kept</span>}
           </div>
         ))}
       </div>
