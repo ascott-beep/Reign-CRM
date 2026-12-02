@@ -15,7 +15,6 @@ import {
   LIVE_MANDATE_STATUSES,
   MANDATE_STAGE_BAR_LABELS,
   INTELLIGENCE_TYPE_SHORT_LABEL,
-  mandateStagePosition,
   weightedOpportunityValue,
   isCandidateInPlay,
   hasNoRecentActivity,
@@ -280,12 +279,13 @@ export default async function DashboardPage() {
 
   // --- Live mandates panel -----------------------------------------------
 
-  const liveMandatePanelRows = liveMandatesAll.slice(0, 4).map((m) => ({
+  const liveMandatePanelRows = liveMandatesAll.slice(0, 5).map((m) => ({
     id: m.id,
     title: m.title,
     org: m.hiringOrganization.name,
     candidateCount: m.candidateProcesses.filter((c) => isCandidateInPlay(c.stage)).length,
-    position: mandateStagePosition(m.status as (typeof LIVE_MANDATE_STATUSES)[number]),
+    // Round 8 Part B: the six-bar stage indicator fills bars 0..stageIndex (inclusive).
+    stageIndex: LIVE_MANDATE_STATUSES.indexOf(m.status as (typeof LIVE_MANDATE_STATUSES)[number]),
     // Round 6 V1: the full stage name, from the same MANDATE_STAGE_BAR_LABELS the real mandate record's stage bar uses (mandates/stage-bar.tsx) -- not an abbreviation of its own that could drift from it.
     stageLabel: MANDATE_STAGE_BAR_LABELS[m.status as (typeof LIVE_MANDATE_STATUSES)[number]],
   }));
@@ -329,7 +329,7 @@ export default async function DashboardPage() {
   };
 
   return (
-    <div className="-mx-3 -mb-4 -mt-2.5 flex flex-1 flex-col gap-3.5">
+    <div className="flex flex-1 flex-col gap-4">
       <header className="flex flex-none flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="m-0 text-[22px] font-light leading-tight tracking-[-0.01em] text-[var(--color-ink)]">
@@ -342,12 +342,20 @@ export default async function DashboardPage() {
         </div>
       </header>
 
-      <section aria-label="Key figures" className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+      {/*
+        Round 8 Part B: a single 12-column grid for the whole Overview body, 16px
+        gaps, align-items stretch. No fixed heights or ad-hoc flex-wrap ratios --
+        every box sizes to its own content, and the grid's stretch makes the two
+        boxes in a row (Today/Live mandates, Likely fees/Market signals) match
+        the taller one automatically. Below 1280px (xl:) the four number boxes go
+        2-by-2 and every other box spans the full width, same order as wide.
+      */}
+      <div className="grid grid-cols-12 items-stretch gap-4">
         {kpis.map((kpi) => (
           <Link
             key={kpi.title}
             href={kpi.href}
-            className="flex flex-col gap-2 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-5 py-4 text-[var(--color-ink)] no-underline"
+            className="col-span-6 flex flex-col gap-2 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-5 py-4 text-[var(--color-ink)] no-underline xl:col-span-3"
           >
             <span className="text-[13px] text-[var(--color-ink2)]">{kpi.title}</span>
             <span className="text-[30px] font-light leading-none tracking-[-0.03em]">{kpi.value}</span>
@@ -361,17 +369,15 @@ export default async function DashboardPage() {
             </span>
           </Link>
         ))}
-      </section>
 
-      <section className="flex min-h-[280px] flex-1 flex-wrap gap-3.5">
-        <div className="flex min-w-0 flex-[5_1_360px] flex-col rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[22px] pb-2.5 pt-[18px]">
+        <div className="col-span-12 flex flex-col rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[22px] pb-2.5 pt-[18px] xl:col-span-5">
           <div className="flex items-baseline justify-between">
             <h2 className="m-0 text-[15px] font-medium">Today</h2>
             <Link href="/tasks" className="text-[12.5px] text-[var(--color-ink2)] no-underline">
               Open work queue
             </Link>
           </div>
-          <div className="mt-2 flex flex-1 flex-col justify-between">
+          <div className="mt-2 flex flex-col">
             {todayRows.map((row) => (
               <Link
                 key={row.label}
@@ -387,7 +393,7 @@ export default async function DashboardPage() {
                   {row.count}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[13.5px]">{row.label}</span>
+                  <span className="block truncate text-[13.5px]">{row.label}</span>
                   <span className="mt-0.5 block truncate text-xs text-[var(--color-muted)]">{row.detail}</span>
                 </span>
                 <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-muted)]" strokeWidth={1.8} />
@@ -396,14 +402,14 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        <div className="flex min-w-0 flex-[7_1_460px] flex-col rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[22px] pb-4 pt-[18px]">
+        <div className="col-span-12 flex flex-col rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[22px] pb-4 pt-[18px] xl:col-span-7">
           <div className="flex items-baseline justify-between">
             <h2 className="m-0 text-[15px] font-medium">Live mandates</h2>
             <Link href="/mandates" className="text-[12.5px] text-[var(--color-ink2)] no-underline">
               All mandates
             </Link>
           </div>
-          <div className="mt-1.5 flex flex-1 flex-col justify-around">
+          <div className="mt-2 flex flex-col">
             {liveMandatePanelRows.length === 0 ? (
               <p className="py-6 text-sm text-[var(--color-muted)]">No live mandates yet.</p>
             ) : (
@@ -411,7 +417,7 @@ export default async function DashboardPage() {
                 <Link
                   key={m.id}
                   href={`/mandates/${m.id}`}
-                  className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_64px] items-center gap-5 text-[var(--color-ink)] no-underline"
+                  className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_64px] items-center gap-5 border-t border-[var(--color-line)] py-2.5 text-[var(--color-ink)] no-underline"
                 >
                   <span className="min-w-0">
                     <span className="block truncate text-[13.5px]">{m.title}</span>
@@ -419,37 +425,22 @@ export default async function DashboardPage() {
                       {m.org} · {m.candidateCount} candidate{m.candidateCount === 1 ? "" : "s"}
                     </span>
                   </span>
-                  <span className="relative flex h-3.5 items-center">
-                    <span className="absolute inset-x-0 h-1.5 rounded-full bg-[var(--color-track)]" />
-                    <span className="absolute h-1.5 rounded-full bg-[var(--color-fill)]" style={{ width: `${m.position}%` }} />
-                    <span
-                      className="absolute h-3.5 w-3.5 rounded-full bg-[var(--color-dot)]"
-                      style={{ left: `calc(${m.position}% - 7px)` }}
-                    />
+                  <span className="flex items-center gap-1">
+                    {LIVE_MANDATE_STATUSES.map((s, i) => (
+                      <span
+                        key={s}
+                        className={cn("h-1.5 w-full rounded-full", i <= m.stageIndex ? "bg-[var(--color-dot)]" : "bg-[var(--color-track)]")}
+                      />
+                    ))}
                   </span>
                   <span className="text-right text-[12.5px] text-[var(--color-ink2)]">{m.stageLabel}</span>
                 </Link>
               ))
             )}
           </div>
-          <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_64px] gap-5 border-t border-[var(--color-line)] pt-2.5 text-[11px] text-[var(--color-muted)]">
-            <span>
-              {candidatesInPlayTotal} candidate{candidatesInPlayTotal === 1 ? "" : "s"} in play
-            </span>
-            <span className="flex justify-between gap-1">
-              {LIVE_MANDATE_STATUSES.map((s) => (
-                <span key={s} className="truncate">
-                  {MANDATE_STAGE_BAR_LABELS[s]}
-                </span>
-              ))}
-            </span>
-            <span />
-          </div>
         </div>
-      </section>
 
-      <section className="flex min-h-[260px] flex-1 flex-wrap gap-3.5">
-        <div className="flex min-w-0 flex-[7_1_460px] flex-col rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[22px] pb-4 pt-[18px]">
+        <div className="col-span-12 flex flex-col rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[22px] pb-4 pt-[18px] xl:col-span-6">
           <div className="flex items-baseline justify-between gap-4">
             <div>
               <h2 className="m-0 text-[15px] font-medium">{convertedLabel("Likely fees", pipelineApprox, displayCurrency)}</h2>
@@ -459,10 +450,10 @@ export default async function DashboardPage() {
             </div>
             <span className="text-[26px] font-light leading-none tracking-[-0.03em]">{formatConvertedMoney(weightedTotal, pipelineApprox, displayCurrency)}</span>
           </div>
-          <div className="mt-2 flex flex-1 flex-col justify-around">
+          <div className="mt-3 flex flex-col gap-3">
             {pipelineRows.map((row) => (
               <div key={row.stage} className="grid grid-cols-[210px_minmax(0,1fr)_70px] items-center gap-4 text-[13px]">
-                <span className="text-[var(--color-ink2)]">{row.label}</span>
+                <span className="truncate text-[var(--color-ink2)]">{row.label}</span>
                 <span className="block h-1.5 rounded-full bg-[var(--color-track)]">
                   <span
                     className={cn("block h-1.5 rounded-full", row.isMax ? "bg-[var(--color-dot)]" : "bg-[var(--color-bar)]")}
@@ -475,7 +466,7 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        <div className="flex min-w-0 flex-[5_1_360px] flex-col rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[22px] pb-3.5 pt-[18px]">
+        <div className="col-span-12 flex flex-col rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[22px] pb-4 pt-[18px] xl:col-span-6">
           <div className="flex items-center justify-between">
             <h2 className="m-0 text-[15px] font-medium">Market signals</h2>
             {newSignalsCount > 0 ? (
@@ -484,7 +475,7 @@ export default async function DashboardPage() {
               </span>
             ) : null}
           </div>
-          <div className="mt-2 flex flex-1 flex-col justify-between">
+          <div className="mt-2 flex flex-col">
             {signals.length === 0 ? (
               <p className="py-6 text-sm text-[var(--color-muted)]">No signals logged yet.</p>
             ) : (
@@ -507,14 +498,8 @@ export default async function DashboardPage() {
               ))
             )}
           </div>
-          <div className="flex justify-between border-t border-[var(--color-line)] pt-2.5 text-xs text-[var(--color-muted)]">
-            <span>Logged by your team</span>
-            <Link href="/intelligence" className="text-[var(--color-ink2)] no-underline">
-              Connect feeds
-            </Link>
-          </div>
         </div>
-      </section>
+      </div>
     </div>
   );
 }

@@ -411,13 +411,6 @@ export const LIVE_MANDATE_STATUSES = [
  * stages settings page now also uses (U5).
  */
 
-/** Position (0–100) of a live mandate's status along the Brief→Offer axis, for the range-dot. */
-export function mandateStagePosition(status: (typeof LIVE_MANDATE_STATUSES)[number]): number {
-  const index = LIVE_MANDATE_STATUSES.indexOf(status);
-  if (index < 0) return 0;
-  return (index / (LIVE_MANDATE_STATUSES.length - 1)) * 100;
-}
-
 /** Closed statuses leave the board for the Closed tray (section 4.3). */
 export const CLOSED_MANDATE_STATUSES: MandateStatus[] = ["FILLED", "CANCELLED", "ON_HOLD"];
 
