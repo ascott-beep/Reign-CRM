@@ -257,7 +257,6 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
             {candidatesDone ? <DoneTick /> : null} Candidates
           </TabsTrigger>
           <TabsTrigger value="activity-view">Timeline</TabsTrigger>
-          <span className="mb-3 h-[18px] w-px self-start bg-[var(--color-line)]" />
           <TabsTrigger value="brief" className="gap-1.5">
             {briefDone ? <DoneTick /> : null} Brief
           </TabsTrigger>
@@ -267,7 +266,6 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
           <TabsTrigger value="offer" className="gap-1.5">
             {offerDone ? <DoneTick /> : null} Offer
           </TabsTrigger>
-          <span className="mb-3 h-[18px] w-px self-start bg-[var(--color-line)]" />
           <TabsTrigger value="fees">Fees</TabsTrigger>
           <TabsTrigger value="documents">Documents</TabsTrigger>
           {canViewAuditLog(user.role) ? <TabsTrigger value="audit">Audit</TabsTrigger> : null}
