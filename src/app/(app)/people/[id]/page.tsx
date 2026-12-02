@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArchiveRestore } from "lucide-react";
+import { ArchiveRestore, Phone } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireUser, canViewAuditLog, canMergeRecords, canMutate } from "@/lib/permissions";
 import { findPersonDuplicates } from "@/lib/duplicates";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Timeline } from "@/components/ui/timeline";
+import { TimelineSearchBox } from "@/components/ui/timeline-search";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { label } from "@/lib/labels";
 import { countryName } from "@/lib/iso";
@@ -31,6 +32,7 @@ import { CvCard } from "./cv-card";
 import { CvDocumentsTab } from "./cv-documents-tab";
 import { RecordDropzone } from "./record-dropzone";
 import { PersonTabs } from "./person-tabs";
+import { AddCallNotesDialog } from "../../call-notes/add-call-notes-dialog";
 
 /**
  * Older records store the current role as one "Job title, Employer Ltd"
@@ -161,6 +163,10 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
     prisma.mandate.findMany({ where: { hiringManagerPersonId: person.id, archivedAt: null }, orderBy: { updatedAt: "desc" } }),
     prisma.opportunity.findMany({ where: { leadContactPersonId: person.id, archivedAt: null }, orderBy: { updatedAt: "desc" } }),
   ]);
+
+  // Round 8 Part E "Add call notes": pre-filled "With" is this record itself; "Add someone" searches the whole workspace.
+  const callNotesWithPeopleDefault = [{ id: person.id, firstName: person.firstName, lastName: person.lastName }];
+  const allPeopleOptions = await prisma.person.findMany({ where: { workspaceId: user.workspaceId, archivedAt: null }, select: { id: true, firstName: true, lastName: true }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }], take: 500 });
 
   const duplicates = canMergeRecords(user.role)
     ? await findPersonDuplicates(user.workspaceId, { firstName: person.firstName, lastName: person.lastName, primaryEmail: person.primaryEmail, linkedinUrl: person.linkedinUrl }, person.id)
@@ -296,7 +302,17 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
       <div>
         <h2 className="m-0 mb-2 text-base font-medium">Recent</h2>
         <div className="mb-3 flex flex-wrap gap-2">
-          <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Call" defaultType="CALL" />
+          <AddCallNotesDialog
+            recordContext={{ personId: person.id }}
+            withPeopleDefault={callNotesWithPeopleDefault}
+            allPeople={allPeopleOptions}
+            aiConfigured={aiConfigured}
+            trigger={
+              <Button variant="secondary">
+                <Phone className="h-4 w-4" /> Call notes
+              </Button>
+            }
+          />
           <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Email" defaultType="EMAIL" />
           <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Meeting" defaultType="MEETING" />
           <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Note" defaultType="NOTE" />
@@ -353,19 +369,24 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
   );
 
   const timelineTabContent = (
-    <>
-      {!isCandidate ? (
-        <div>
-          <div className="mb-3 flex flex-wrap gap-2">
-            <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Call" defaultType="CALL" />
-            <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Email" defaultType="EMAIL" />
-            <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Meeting" defaultType="MEETING" />
-            <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Note" defaultType="NOTE" />
-          </div>
-        </div>
-      ) : null}
-      <Timeline items={timeline} emptyLabel="Nothing logged yet, use “Log activity” above to record a call, email, or note." />
-    </>
+    <TimelineSearchBox items={timeline} emptyLabel="Nothing logged yet, use “Log activity” above to record a call, email, or note.">
+      <div className="mb-3 flex flex-wrap gap-2">
+        <AddCallNotesDialog
+          recordContext={{ personId: person.id }}
+          withPeopleDefault={callNotesWithPeopleDefault}
+          allPeople={allPeopleOptions}
+          aiConfigured={aiConfigured}
+          trigger={
+            <Button variant="secondary">
+              <Phone className="h-4 w-4" /> Call notes
+            </Button>
+          }
+        />
+        <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Email" defaultType="EMAIL" />
+        <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Meeting" defaultType="MEETING" />
+        <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Note" defaultType="NOTE" />
+      </div>
+    </TimelineSearchBox>
   );
 
   const documentsTabContent = isCandidate ? (
@@ -611,7 +632,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} />
+          <AddCallNotesDialog recordContext={{ personId: person.id }} withPeopleDefault={callNotesWithPeopleDefault} allPeople={allPeopleOptions} aiConfigured={aiConfigured} />
           {isCandidate ? <AddToMandateDialog candidatePersonId={person.id} mandates={mandateOptions} /> : null}
           <PersonOverflowMenu
             personId={person.id}

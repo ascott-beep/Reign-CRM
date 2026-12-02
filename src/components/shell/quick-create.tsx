@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Plus, SquareCheck, PencilLine, User, Building2, TrendingUp, Briefcase, Upload, FileStack } from "lucide-react";
+import { Plus, SquareCheck, Phone, User, Building2, TrendingUp, Briefcase, Upload, FileStack } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,10 +13,20 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-/** d08 "Quick create" — order and icons match the reference exactly. Round 5 Part A item 9: titles only, no visible letter shortcuts. */
+/**
+ * d08 "Quick create" — order and icons match the reference exactly. Round 5
+ * Part A item 9: titles only, no visible letter shortcuts.
+ *
+ * Round 8 Part E (R8NewMenu): "Log activity" (shortcut A) is gone from this
+ * menu, replaced by "Call notes" (shortcut C) in the same slot -- Email/
+ * Meeting/Note logging still works exactly as before via the inline
+ * composer buttons on each record's Timeline tab, this only removes the
+ * menu's own redundant "Log activity" entry (nothing else linked to
+ * /activities/new or the old "a" shortcut).
+ */
 const QUICK_CREATE_LINKS = [
   { label: "Task", href: "/tasks/new", icon: SquareCheck, key: "t" },
-  { label: "Log activity", href: "/activities/new", icon: PencilLine, key: "a" },
+  { label: "Call notes", href: "/call-notes?new=1", icon: Phone, key: "c" },
   { label: "Person", href: "/people/new", icon: User, key: "p" },
   { label: "Organisation", href: "/organisations/new", icon: Building2, key: "o" },
   { label: "Opportunity", href: "/opportunities/new", icon: TrendingUp, key: "n" },

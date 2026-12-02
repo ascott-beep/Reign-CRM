@@ -14,9 +14,13 @@ export type PreviewDoc = { id: string; filename: string; mimeType: string };
  * explicitly out of scope for this round); rather than claim a preview
  * that doesn't exist, this shows the file and an honest "download to view"
  * fallback instead.
+ *
+ * Round 8 Part E generalises this to text/plain too (a saved call's
+ * transcript, always stored that way -- see call-notes/apply.ts) since a
+ * browser renders plain text inline the same way it renders a PDF.
  */
 export function CvPreviewBody({ doc }: { doc: PreviewDoc }) {
-  if (doc.mimeType === "application/pdf") {
+  if (doc.mimeType === "application/pdf" || doc.mimeType === "text/plain") {
     return <iframe title={doc.filename} src={`/api/documents/${doc.id}/view`} className="h-full min-h-[70vh] w-full rounded-[6px] border border-[var(--color-line)] bg-white" />;
   }
   return (

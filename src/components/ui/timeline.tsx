@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import {
   Phone,
   Mail,
@@ -14,12 +17,14 @@ import {
   ArrowRightCircle,
   Paperclip,
   Lock,
+  FileText,
   type LucideIcon,
 } from "lucide-react";
 import { formatTime, formatDateTimeComma, isTodayInLondon, isYesterdayInLondon } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 import { label } from "@/lib/labels";
 import { ActivityPrivacyToggle } from "@/components/ui/activity-privacy-toggle";
+import { CvFullscreenPreviewDialog } from "@/app/(app)/people/[id]/cv-preview-dialog";
 import type { TimelineItem } from "@/lib/timeline";
 
 const ACTIVITY_ICONS: Record<string, LucideIcon> = {
@@ -55,9 +60,97 @@ function IconBubble({ icon: Icon, tone }: { icon: LucideIcon; tone: "highlight" 
   );
 }
 
+/** Round 8 Part E's `Activity.summary` JSON shape for a CALL (see call-notes/apply.ts). `raw` marks "the pasted text already read as a prepared summary" -- shown as one block rather than three. */
+type CallSummaryJson = { whatWasDiscussed?: string; theirSituationOrBrief?: string; nextSteps?: string; raw?: boolean; updatesCount?: number; tasksCount?: number };
+
+function parseCallSummary(summary: string | null): CallSummaryJson | null {
+  if (!summary) return null;
+  const trimmed = summary.trim();
+  if (!trimmed.startsWith("{")) return null;
+  try {
+    const parsed = JSON.parse(trimmed);
+    return parsed && typeof parsed === "object" && ("whatWasDiscussed" in parsed || "raw" in parsed) ? (parsed as CallSummaryJson) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Round 8 Part E Timeline rendering (R8CallTimeline): a call shows a
+ * 4-line-capped summary, then tag badges, then "Transcript" and "Full
+ * summary". `parsed` is null for the no-AI-key "Save" path, whose summary
+ * is just the user's own raw text (see call-notes/apply.ts) -- that still
+ * gets the capped summary and a "Transcript" link (the Document is always
+ * created, key or no key), just no badges/"Full summary" toggle, since
+ * there's no three-part structure or update/task count to show.
+ */
+function CallActivityRow({ item, parsed, plainSummary }: { item: Extract<TimelineItem, { kind: "activity" }>; parsed: CallSummaryJson | null; plainSummary: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [viewingTranscript, setViewingTranscript] = useState(false);
+
+  const plainText = !parsed ? plainSummary : parsed.raw ? parsed.whatWasDiscussed ?? "" : [parsed.whatWasDiscussed, parsed.theirSituationOrBrief, parsed.nextSteps].filter(Boolean).join(" ");
+
+  return (
+    <>
+      {expanded && parsed && !parsed.raw ? (
+        <div className="flex flex-col gap-2.5 text-sm text-[var(--color-ink-muted)]">
+          {parsed.whatWasDiscussed ? (
+            <div>
+              <p className="m-0 text-[12px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">What was discussed</p>
+              <p className="m-0 mt-0.5">{parsed.whatWasDiscussed}</p>
+            </div>
+          ) : null}
+          {parsed.theirSituationOrBrief ? (
+            <div>
+              <p className="m-0 text-[12px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">Their situation</p>
+              <p className="m-0 mt-0.5">{parsed.theirSituationOrBrief}</p>
+            </div>
+          ) : null}
+          {parsed.nextSteps ? (
+            <div>
+              <p className="m-0 text-[12px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">Next steps</p>
+              <p className="m-0 mt-0.5">{parsed.nextSteps}</p>
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <p className="mt-0.5 line-clamp-4 text-sm text-[var(--color-ink-muted)]">{plainText}</p>
+      )}
+
+      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+        {parsed?.updatesCount ? (
+          <span className="rounded-tag bg-[var(--color-status-neutral-bg)] px-2 py-[2px] text-[11.5px] font-medium text-[var(--color-status-neutral-ink)]">{parsed.updatesCount} details updated</span>
+        ) : null}
+        {parsed?.tasksCount ? (
+          <span className="rounded-tag bg-[var(--color-status-neutral-bg)] px-2 py-[2px] text-[11.5px] font-medium text-[var(--color-status-neutral-ink)]">{parsed.tasksCount} tasks</span>
+        ) : null}
+        {item.transcriptDocumentId ? (
+          <button type="button" onClick={() => setViewingTranscript(true)} className="flex items-center gap-1 text-[12.5px] text-[var(--color-ink2)] underline-offset-2 hover:underline">
+            <FileText className="h-3 w-3" /> Transcript
+          </button>
+        ) : null}
+        {parsed && !parsed.raw ? (
+          <button type="button" onClick={() => setExpanded((v) => !v)} className="text-[12.5px] text-[var(--color-ink2)] underline-offset-2 hover:underline">
+            {expanded ? "Hide full summary" : "Full summary"}
+          </button>
+        ) : null}
+      </div>
+
+      {item.transcriptDocumentId ? (
+        <CvFullscreenPreviewDialog
+          doc={{ id: item.transcriptDocumentId, filename: "Transcript", mimeType: "text/plain" }}
+          open={viewingTranscript}
+          onOpenChange={setViewingTranscript}
+        />
+      ) : null}
+    </>
+  );
+}
+
 function TimelineRow({ item }: { item: TimelineItem }) {
   if (item.kind === "activity") {
     const Icon = ACTIVITY_ICONS[item.activityType] ?? ActivityIcon;
+    const callSummary = item.activityType === "CALL" ? parseCallSummary(item.summary) : null;
     return (
       <div className="flex gap-3">
         <IconBubble icon={Icon} tone="highlight" />
@@ -71,7 +164,13 @@ function TimelineRow({ item }: { item: TimelineItem }) {
             </p>
             <span className="shrink-0 text-xs text-[var(--color-ink-subtle)]">{friendlyDate(item.date)}</span>
           </div>
-          {item.summary ? <p className="mt-0.5 text-sm text-[var(--color-ink-muted)]">{item.summary}</p> : null}
+          {item.activityType === "CALL" && item.summary ? (
+            <CallActivityRow item={item} parsed={callSummary} plainSummary={item.summary} />
+          ) : (
+            <>
+              {item.summary ? <p className="mt-0.5 text-sm text-[var(--color-ink-muted)]">{item.summary}</p> : null}
+            </>
+          )}
           <p className="mt-0.5 text-xs text-[var(--color-ink-subtle)]">
             {label(item.activityType)} · {item.actorName}
             {item.outcome ? ` · ${label(item.outcome)}` : ""}

@@ -10,6 +10,8 @@ import { useAskAtlas } from "@/components/shell/ask-atlas/ask-atlas-provider";
 import { changeOpportunityStageAction } from "./actions";
 import { LostReasonDialog, type LostReasonResult } from "./lost-reason-dialog";
 import { OnHoldDialog, type OnHoldResult } from "./on-hold-dialog";
+import { AddCallNotesDialog } from "../call-notes/add-call-notes-dialog";
+import type { PersonOption } from "../call-notes/with-picker";
 
 /**
  * Round 3 item 8: "Opportunity header: Won (primary), Lost, (dots)." The old
@@ -32,6 +34,9 @@ export function OpportunityHeaderActions({
   listHref,
   isAdmin,
   locked = false,
+  withPeopleDefault,
+  allPeople,
+  aiConfigured,
 }: {
   opportunityId: string;
   currentStage: string;
@@ -42,6 +47,9 @@ export function OpportunityHeaderActions({
   isAdmin: boolean;
   /** Round 4 screen 09 (R4OppWon): already converted to a mandate -- no Won/Lost, no On hold, no Delete, just Edit and Ask behind the "..." menu. */
   locked?: boolean;
+  withPeopleDefault: PersonOption[];
+  allPeople: PersonOption[];
+  aiConfigured: boolean;
 }) {
   const askAtlas = useAskAtlas();
   const [, startTransition] = useTransition();
@@ -55,6 +63,7 @@ export function OpportunityHeaderActions({
 
   return (
     <>
+      <AddCallNotesDialog recordContext={{ opportunityId }} withPeopleDefault={withPeopleDefault} allPeople={allPeople} aiConfigured={aiConfigured} />
       {isOpen ? (
         <Button variant="secondary" onClick={() => setPendingLost(true)}>
           Mark lost

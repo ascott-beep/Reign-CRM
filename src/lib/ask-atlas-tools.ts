@@ -4,6 +4,7 @@ import { subDays } from "date-fns";
 import { mandateVisibilityWhere, type SessionUser } from "@/lib/permissions";
 import { OPEN_OPPORTUNITY_STAGES, LIVE_MANDATE_STATUSES } from "@/lib/rules";
 import { label } from "@/lib/labels";
+import { searchTranscriptActivityIds } from "@/lib/call-notes-search";
 import type { Prisma } from "@prisma/client";
 
 /**
@@ -160,7 +161,17 @@ async function searchCandidateProcesses(user: SessionUser, args: { mandateQuery?
 async function searchActivitiesAndNotes(user: SessionUser, args: { query?: string; personQuery?: string; withinDays?: number }) {
   const where: Prisma.ActivityWhereInput = { workspaceId: user.workspaceId };
   if (args.withinDays) where.occurredAt = { gte: subDays(new Date(), args.withinDays) };
-  if (args.query) where.OR = [{ subject: { contains: args.query, mode: "insensitive" } }, { summary: { contains: args.query, mode: "insensitive" } }];
+  if (args.query) {
+    // Round 8 Part E: also surface a call whose transcript (not just its
+    // subject/summary) matches, via the tsvector column -- a parameter-bound
+    // raw query, not string interpolation (see searchTranscriptActivityIds).
+    const transcriptMatchIds = await searchTranscriptActivityIds(user.workspaceId, args.query);
+    where.OR = [
+      { subject: { contains: args.query, mode: "insensitive" } },
+      { summary: { contains: args.query, mode: "insensitive" } },
+      ...(transcriptMatchIds.length > 0 ? [{ id: { in: transcriptMatchIds } }] : []),
+    ];
+  }
   if (args.personQuery) {
     where.people = { some: { person: { OR: [{ firstName: { contains: args.personQuery, mode: "insensitive" } }, { lastName: { contains: args.personQuery, mode: "insensitive" } }] } } };
   }

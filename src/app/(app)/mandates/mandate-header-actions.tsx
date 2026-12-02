@@ -3,8 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Phone, Pencil, Sparkles, CalendarClock, CheckCircle2, Trash2, MoreHorizontal } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Pencil, Sparkles, CalendarClock, CheckCircle2, Trash2, MoreHorizontal } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DeleteDialog } from "@/components/shell/delete-dialog";
 import { useAskAtlas } from "@/components/shell/ask-atlas/ask-atlas-provider";
@@ -12,6 +11,8 @@ import { changeMandateStatusAction } from "./actions";
 import { MandateStatusDialog } from "./mandate-status-dialog";
 import { MarkSearchFilledDialog } from "./mark-search-filled-dialog";
 import { AddCandidateDialog, type CandidateOption } from "./add-candidate-dialog";
+import { AddCallNotesDialog } from "../call-notes/add-call-notes-dialog";
+import type { PersonOption } from "../call-notes/with-picker";
 
 /**
  * R8 Part A: "Add call notes", "Add candidate" (main button) and ⋯ — Mark
@@ -30,6 +31,9 @@ export function MandateHeaderActions({
   editHref,
   listHref,
   isAdmin,
+  withPeopleDefault,
+  allPeople,
+  aiConfigured,
 }: {
   mandateId: string;
   mandateTitle: string;
@@ -40,6 +44,9 @@ export function MandateHeaderActions({
   editHref: string;
   listHref: string;
   isAdmin: boolean;
+  withPeopleDefault: PersonOption[];
+  allPeople: PersonOption[];
+  aiConfigured: boolean;
 }) {
   const router = useRouter();
   const askAtlas = useAskAtlas();
@@ -52,15 +59,7 @@ export function MandateHeaderActions({
 
   return (
     <>
-      {/*
-        R8 Part E (a later Round 8 commit) wires up the actual "Add call
-        notes" pop-up; this button is a deliberate placeholder for now, in
-        its correct position to the left of "Add candidate", inert until
-        that pop-up exists.
-      */}
-      <Button variant="secondary">
-        <Phone className="h-3.5 w-3.5" /> Add call notes
-      </Button>
+      <AddCallNotesDialog recordContext={{ mandateId }} withPeopleDefault={withPeopleDefault} allPeople={allPeople} aiConfigured={aiConfigured} />
       {!isClosed ? <AddCandidateDialog mandateId={mandateId} mandateTitle={mandateTitle} orgName={orgName} candidates={candidates} /> : null}
 
       <DropdownMenu>

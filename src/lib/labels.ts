@@ -145,6 +145,8 @@ const OVERRIDES: Record<string, string> = {
 
   CV: "CV",
   JOB_DESCRIPTION: "Job Description",
+  // DocumentCategory (Round 8 Part E)
+  CALL_TRANSCRIPT: "Call transcript",
 
   // IntelligenceDismissReason (screen 23, DlgR4Dismiss)
   NOT_RELEVANT: "Not relevant to our work",
