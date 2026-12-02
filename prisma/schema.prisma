@@ -683,6 +683,8 @@ enum SavedViewEntityType {
 enum ImportEntityType {
   ORGANIZATION
   PERSON
+  OPPORTUNITY
+  MANDATE
 }
 
 enum ImportStatus {
@@ -746,6 +748,7 @@ model Workspace {
   practiceAreas             PracticeArea[]
   functionalSpecialisms     FunctionalSpecialism[]
   importJobs                ImportJob[]
+  importMappings            ImportMapping[]
   askAtlasQueries           AskAtlasQuery[]
 }
 
@@ -2635,10 +2638,34 @@ model ImportJob {
   successRows      Int              @default(0)
   errorRows        Int              @default(0)
   rowReport        Json?
+  /// Round 8 Part C: ids this run actually created, grouped by model name
+  /// (e.g. {"Person":[...],"Organization":[...]}) -- never includes a
+  /// record this run only merged into. Undo deletes exactly these.
+  createdIds       Json?
+  /// Round 8 Part C: set once Undo has run. 7-day Undo window is measured
+  /// from createdAt; after that (or once this is set) the UI shows "Kept".
+  undoneAt         DateTime?
   createdById      String
   createdBy        User             @relation("ImportCreatedBy", fields: [createdById], references: [id])
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
+  @@index([workspaceId])
+}
+
+/// Round 8 Part C: remembers the column -> field mapping chosen for a given
+/// file layout (keyed by a stable hash of its header row) so re-uploading a
+/// spreadsheet with the same columns skips the Match columns step next time.
+model ImportMapping {
+  id              String           @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace        @relation(fields: [workspaceId], references: [id])
+  entityType      ImportEntityType
+  headerSignature String
+  mapping         Json
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@unique([workspaceId, entityType, headerSignature])
   @@index([workspaceId])
 }

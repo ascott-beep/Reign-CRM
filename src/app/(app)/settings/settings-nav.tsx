@@ -21,7 +21,7 @@ const WORKSPACE_ITEMS = [
   { href: "/settings/pipeline-stages", label: "Pipeline stages" },
   { href: "/settings/lists-and-tags", label: "Lists and tags" },
   { href: "/settings/custom-fields", label: "Custom fields" },
-  { href: "/settings/imports", label: "Imports" },
+  { href: "/import", label: "Import" },
   { href: "/settings/audit-log", label: "Audit log" },
 ];
 

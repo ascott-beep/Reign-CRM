@@ -154,7 +154,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
             ) : null}
             {canMutate(user.role) ? (
               <Button variant="secondary" asChild>
-                <Link href="/import/people">
+                <Link href="/import">
                   <Upload className="h-[14px] w-[14px]" /> Import
                 </Link>
               </Button>

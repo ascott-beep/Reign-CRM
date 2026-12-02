@@ -67,9 +67,9 @@ export function QuickCreate({ collapsed = false }: { collapsed?: boolean }) {
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild className="h-[38px] px-2.5">
-          <Link href="/settings/imports" className="flex items-center gap-2.5">
+          <Link href="/import" className="flex items-center gap-2.5">
             <Upload className="h-[15px] w-[15px] text-[var(--color-ink2)]" />
-            <span className="flex-1">Import from a spreadsheet</span>
+            <span className="flex-1">Import</span>
           </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>

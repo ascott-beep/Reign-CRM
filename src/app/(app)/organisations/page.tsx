@@ -187,7 +187,7 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
             ) : null}
             {canMutate(user.role) ? (
               <Button variant="secondary" asChild>
-                <Link href="/import/organisations">
+                <Link href="/import">
                   <Upload className="h-[14px] w-[14px]" /> Import
                 </Link>
               </Button>
