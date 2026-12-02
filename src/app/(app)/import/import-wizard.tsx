@@ -37,8 +37,8 @@ export function ImportWizard({ recentImports }: { recentImports: RecentImportRow
       } else {
         setState({ step: 2, jobId: result.jobId, headers: result.headers, totalRows: result.totalRows, matches: result.matches, filename: file.name });
       }
-    } catch (e) {
-      setUploadError(e instanceof Error ? e.message : "Couldn't read that file.");
+    } catch {
+      setUploadError("Couldn't read that file. Try again.");
     } finally {
       setUploading(false);
     }

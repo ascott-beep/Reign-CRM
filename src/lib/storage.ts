@@ -3,14 +3,20 @@ import { randomUUID } from "crypto";
 import { mkdir, writeFile, readFile, unlink } from "fs/promises";
 import path from "path";
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { put as blobPut, get as blobGet, del as blobDel } from "@vercel/blob";
 
 /**
  * File storage provider abstraction (spec 2 / 6.21). `local` writes to disk
- * under STORAGE_LOCAL_DIR for development; `s3` is a documented interface
- * for an S3-compatible bucket in production. Storage credentials never
- * reach the browser — uploads go through server actions/route handlers,
- * and downloads are streamed back through a server route rather than
- * exposing signed URLs to the client (kept simple for this build).
+ * under STORAGE_LOCAL_DIR for development only — Vercel's serverless
+ * functions have a read-only filesystem apart from `/tmp`, which doesn't
+ * survive between invocations, so this never works once deployed. In
+ * production/preview, BLOB_READ_WRITE_TOKEN (set automatically once a
+ * Vercel Blob store is connected to the project) switches to Vercel Blob;
+ * `s3` is a documented fallback interface for an S3-compatible bucket if
+ * Blob isn't used. Storage credentials never reach the browser — uploads
+ * go through server actions/route handlers, and downloads are streamed
+ * back through a server route rather than exposing signed URLs to the
+ * client (kept simple for this build).
  */
 
 export const ALLOWED_MIME_TYPES = new Set([
@@ -107,7 +113,39 @@ class S3StorageProvider implements StorageProvider {
   }
 }
 
+/**
+ * Round 8 fixes #1: local disk isn't available on Vercel's serverless
+ * functions (read-only, and `/tmp` doesn't survive between invocations),
+ * which is why every upload -- CVs, documents, transcripts, imports -- was
+ * failing with a 500 in the preview. Connecting a Vercel Blob store to the
+ * project sets BLOB_READ_WRITE_TOKEN (and BLOB_STORE_ID) for every
+ * environment automatically, so that alone is enough to switch this over.
+ *
+ * The store (`atlas-files`) is private: blobs are never reachable by URL
+ * alone, only through this provider's own read-write token. That keeps the
+ * existing design intact -- every download still goes through this app's
+ * own route handlers (`/api/documents/[id]/download`, `/view`), which check
+ * the user is signed in before calling `get()`, rather than ever handing
+ * the client a blob URL directly.
+ */
+class VercelBlobStorageProvider implements StorageProvider {
+  async put(key: string, data: Buffer, contentType: string) {
+    await blobPut(key, data, { access: "private", contentType, addRandomSuffix: false, allowOverwrite: true });
+  }
+
+  async get(key: string) {
+    const result = await blobGet(key, { access: "private" });
+    if (!result) throw new Error(`Blob "${key}" was not found.`);
+    return Buffer.from(await new Response(result.stream).arrayBuffer());
+  }
+
+  async delete(key: string) {
+    await blobDel(key).catch(() => {});
+  }
+}
+
 function getProvider(): StorageProvider {
+  if (process.env.BLOB_READ_WRITE_TOKEN) return new VercelBlobStorageProvider();
   return process.env.STORAGE_PROVIDER === "s3" ? new S3StorageProvider() : new LocalStorageProvider();
 }
 

@@ -23,8 +23,8 @@ export function RecordDropzone({ personId, children }: { personId: string; child
       await uploadCvAnywhereAction(personId, file);
       showToast({ kind: "success", title: "CV uploaded", body: file.name });
       router.refresh();
-    } catch (e) {
-      showToast({ kind: "error", title: "Could not upload the CV", body: e instanceof Error ? e.message : "Try again." });
+    } catch {
+      showToast({ kind: "error", title: "Couldn't upload the CV. Try again.", actionLabel: "Retry", onAction: () => upload(file) });
     }
   }
 

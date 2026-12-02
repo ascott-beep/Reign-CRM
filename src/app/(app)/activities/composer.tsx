@@ -357,8 +357,8 @@ function FileTab({
       if (!displayName && file instanceof File) formData.set("displayName", file.name);
       await uploadDocumentAction(formData);
       onDone();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed.");
+    } catch {
+      setError("Couldn't upload the file. Try again.");
     } finally {
       setPending(false);
     }

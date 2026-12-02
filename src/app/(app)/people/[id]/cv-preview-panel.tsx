@@ -39,8 +39,8 @@ export function CvPreviewPanel({ personId, versions }: { personId: string; versi
       await uploadCvAnywhereAction(personId, file);
       showToast({ kind: "success", title: "CV replaced", body: file.name });
       router.refresh();
-    } catch (e) {
-      showToast({ kind: "error", title: "Could not replace the CV", body: e instanceof Error ? e.message : "Try again." });
+    } catch {
+      showToast({ kind: "error", title: "Couldn't upload the CV. Try again.", actionLabel: "Retry", onAction: () => handleReplace(file) });
     } finally {
       setReplacing(false);
     }

@@ -90,8 +90,9 @@ export function AddCallNotesDialog({
       setOpen(false);
       reset();
       router.push(`/call-notes/${draftId}`);
-    } catch (e) {
-      showToast({ kind: "error", title: "Could not read the call", body: e instanceof Error ? e.message : undefined });
+    } catch {
+      // Round 8 fixes #1: never surface a raw server error in the toast.
+      showToast({ kind: "error", title: "Couldn't read the call. Try again.", actionLabel: "Retry", onAction: handleReadCall });
     } finally {
       setReading(false);
     }
@@ -105,8 +106,8 @@ export function AddCallNotesDialog({
       reset();
       showToast({ kind: "undo", title: "Call saved", actionLabel: "Undo", onAction: () => undoCallSaveAction(result.undo) });
       router.refresh();
-    } catch (e) {
-      showToast({ kind: "error", title: "Could not save the call", body: e instanceof Error ? e.message : undefined });
+    } catch {
+      showToast({ kind: "error", title: "Couldn't save the call. Try again.", actionLabel: "Retry", onAction: handleSave });
     } finally {
       setSaving(false);
     }

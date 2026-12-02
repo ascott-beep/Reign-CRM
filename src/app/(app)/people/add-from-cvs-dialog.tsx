@@ -98,8 +98,8 @@ export function AddFromCvsDialog({ open, onOpenChange, initialFiles, aiConfigure
       onOpenChange(false);
       reset();
       router.refresh();
-    } catch (e) {
-      showToast({ kind: "error", title: "Could not save", body: e instanceof Error ? e.message : "Try again." });
+    } catch {
+      showToast({ kind: "error", title: "Couldn't save. Try again.", actionLabel: "Retry", onAction: handleSave });
     } finally {
       setSaving(false);
     }

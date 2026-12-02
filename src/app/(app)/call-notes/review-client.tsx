@@ -74,6 +74,11 @@ export function CallReviewClient({
         onAction: () => undoCallSaveAction(result.undo),
       });
       router.push(recordHref());
+    } catch {
+      // Round 8 fixes #1: this used to propagate an uncaught exception (a
+      // storage failure, before Vercel Blob) straight into React's generic
+      // error overlay instead of a plain-English toast.
+      showToast({ kind: "error", title: "Couldn't save the call. Try again.", actionLabel: "Retry", onAction: handleSave });
     } finally {
       setPending(false);
     }

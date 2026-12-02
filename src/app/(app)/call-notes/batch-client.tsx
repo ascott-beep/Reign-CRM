@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { initials } from "@/lib/utils";
+import { useToast } from "@/components/shell/toast-provider";
 import { createDraftsFromFilesAction, processDraftAction, setDraftPersonAction, saveDraftWithoutAiAction, type BatchRow } from "./batch-actions";
 import { AddCallNotesDialog } from "./add-call-notes-dialog";
 import type { PersonOption } from "./with-picker";
@@ -25,6 +26,7 @@ function splitName(name: string): [string, string] {
 export function CallNotesBatchClient({ initialRows, allPeople, aiConfigured }: { initialRows: BatchRow[]; allPeople: PersonOption[]; aiConfigured: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { showToast } = useToast();
   const [rows, setRows] = useState(initialRows);
   const [uploading, setUploading] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -55,6 +57,9 @@ export function CallNotesBatchClient({ initialRows, allPeople, aiConfigured }: {
       for (const f of Array.from(files)) fd.append("files", f);
       const result = await createDraftsFromFilesAction(fd);
       setRows((prev) => [...result.rows, ...prev]);
+    } catch {
+      // Round 8 fixes #1: never surface a raw server error in the toast.
+      showToast({ kind: "error", title: "Couldn't add those files. Try again.", actionLabel: "Retry", onAction: () => handleFiles(files) });
     } finally {
       setUploading(false);
     }
@@ -70,6 +75,8 @@ export function CallNotesBatchClient({ initialRows, allPeople, aiConfigured }: {
     try {
       const updated = await saveDraftWithoutAiAction(rowId);
       setRows((prev) => prev.map((r) => (r.id === rowId ? updated : r)));
+    } catch {
+      showToast({ kind: "error", title: "Couldn't save the call. Try again.", actionLabel: "Retry", onAction: () => handleSaveWithoutAi(rowId) });
     } finally {
       setSavingId(null);
     }

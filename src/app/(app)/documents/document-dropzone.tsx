@@ -31,8 +31,8 @@ export function DocumentDropzone({
       await uploadDocumentAction(fd);
       showToast({ kind: "success", title: "Document uploaded", body: file.name });
       router.refresh();
-    } catch (e) {
-      showToast({ kind: "error", title: "Could not upload", body: e instanceof Error ? e.message : "Try again.", actionLabel: "Retry", onAction: () => upload(file) });
+    } catch {
+      showToast({ kind: "error", title: "Couldn't upload the file. Try again.", actionLabel: "Retry", onAction: () => upload(file) });
     } finally {
       setPending(false);
     }

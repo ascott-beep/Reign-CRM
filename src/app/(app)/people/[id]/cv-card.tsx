@@ -60,8 +60,10 @@ export function CvCard({ personId, personName, firstName, cv, aiConfigured }: { 
       setUploading((u) => (u ? { ...u, progress: 100 } : u));
       showToast({ kind: "success", title: "CV uploaded", body: file.name });
       router.refresh();
-    } catch (e) {
-      showToast({ kind: "error", title: "Could not upload the CV", body: e instanceof Error ? e.message : "Try again.", actionLabel: "Retry", onAction: () => upload(file) });
+    } catch {
+      // Round 8 fixes #1: never surface a raw server error (e.g. a storage
+      // failure) in the toast -- always one plain sentence, with Retry.
+      showToast({ kind: "error", title: "Couldn't upload the CV. Try again.", actionLabel: "Retry", onAction: () => upload(file) });
     } finally {
       clearInterval(timer);
       setUploading(null);
