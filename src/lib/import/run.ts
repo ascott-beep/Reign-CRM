@@ -243,6 +243,7 @@ async function processPerson(workspaceId: string, userId: string, fields: Record
 async function processOrganization(workspaceId: string, userId: string, fields: Record<string, string>, tagValues: string[], noteEntries: { column: string; value: string }[], duplicateChoice: DuplicateChoice | undefined, createdIds: CreatedIdsBucket): Promise<ProcessedRowOutcome> {
   const existingMatches = duplicateChoice === "create" ? [] : await findOrganizationDuplicates(workspaceId, { name: fields.name ?? "", website: fields.website || null });
   const existing = existingMatches[0];
+  const relationshipOwnerId = fields.relationshipOwnerId ? await matchOwner(workspaceId, fields.relationshipOwnerId) : null;
 
   if (existing && duplicateChoice !== "create") {
     if (duplicateChoice === "skip") return { result: "skipped" };
@@ -253,11 +254,26 @@ async function processOrganization(workspaceId: string, userId: string, fields: 
       hqCity: fields.hqCity || undefined,
       hqRegion: fields.hqRegion || undefined,
       hqCountryCode: fields.hqCountryCode?.toUpperCase() || undefined,
+      employeeCountMin: fields.employeeCountMin ? Number(fields.employeeCountMin) : undefined,
+      employeeCountMax: fields.employeeCountMax ? Number(fields.employeeCountMax) : undefined,
       description: fields.description || undefined,
       internalSummary: fields.internalSummary || undefined,
+      relationshipOwnerId: relationshipOwnerId || undefined,
       source: fields.source || undefined,
       sourceUrl: fields.sourceUrl || undefined,
+      aumAmount: fields.aumAmount ? Number(fields.aumAmount) : undefined,
+      aumCurrency: fields.aumCurrency || undefined,
       currentFundName: fields.currentFundName || undefined,
+      fundSizeAmount: fields.fundSizeAmount ? Number(fields.fundSizeAmount) : undefined,
+      fundSizeCurrency: fields.fundSizeCurrency || undefined,
+      fundVintageYear: fields.fundVintageYear ? Number(fields.fundVintageYear) : undefined,
+      portfolioClassification: (fields.portfolioClassification as any) || undefined,
+      businessModelSummary: fields.businessModelSummary || undefined,
+      investmentThesisSummary: fields.investmentThesisSummary || undefined,
+      revenueAmount: fields.revenueAmount ? Number(fields.revenueAmount) : undefined,
+      revenueCurrency: fields.revenueCurrency || undefined,
+      ebitdaAmount: fields.ebitdaAmount ? Number(fields.ebitdaAmount) : undefined,
+      ebitdaCurrency: fields.ebitdaCurrency || undefined,
       likelyExitWindow: fields.likelyExitWindow || undefined,
     });
     await prisma.organization.update({ where: { id: existing.id }, data: patch as any });
@@ -279,12 +295,27 @@ async function processOrganization(workspaceId: string, userId: string, fields: 
       hqCity: fields.hqCity || null,
       hqRegion: fields.hqRegion || null,
       hqCountryCode: fields.hqCountryCode?.toUpperCase() || null,
+      employeeCountMin: fields.employeeCountMin ? Number(fields.employeeCountMin) : null,
+      employeeCountMax: fields.employeeCountMax ? Number(fields.employeeCountMax) : null,
       description: fields.description || null,
       internalSummary: fields.internalSummary || null,
       accountPriority: (fields.accountPriority as any) || "UNSCORED",
+      relationshipOwnerId,
       source: fields.source || "Import",
       sourceUrl: fields.sourceUrl || null,
+      aumAmount: fields.aumAmount ? Number(fields.aumAmount) : null,
+      aumCurrency: fields.aumCurrency || null,
       currentFundName: fields.currentFundName || null,
+      fundSizeAmount: fields.fundSizeAmount ? Number(fields.fundSizeAmount) : null,
+      fundSizeCurrency: fields.fundSizeCurrency || null,
+      fundVintageYear: fields.fundVintageYear ? Number(fields.fundVintageYear) : null,
+      portfolioClassification: (fields.portfolioClassification as any) || null,
+      businessModelSummary: fields.businessModelSummary || null,
+      investmentThesisSummary: fields.investmentThesisSummary || null,
+      revenueAmount: fields.revenueAmount ? Number(fields.revenueAmount) : null,
+      revenueCurrency: fields.revenueCurrency || null,
+      ebitdaAmount: fields.ebitdaAmount ? Number(fields.ebitdaAmount) : null,
+      ebitdaCurrency: fields.ebitdaCurrency || null,
       likelyExitWindow: fields.likelyExitWindow || null,
       createdById: userId,
     },
@@ -385,16 +416,27 @@ async function processMandate(workspaceId: string, userId: string, fields: Recor
     const current = await prisma.mandate.findUniqueOrThrow({ where: { id: existing.id } });
     const patch = mergeOnlyEmpty(current as unknown as Record<string, unknown>, {
       portfolioCompanyId: portfolioCompanyId || undefined,
+      source: (fields.source as any) || undefined,
+      priority: (fields.priority as any) || undefined,
+      confidentiality: (fields.confidentiality as any) || undefined,
       hiringManagerPersonId: hiringManagerPersonId || undefined,
       internalTalentPersonId: internalTalentPersonId || undefined,
+      seniority: (fields.seniority as any) || undefined,
+      employmentType: (fields.employmentType as any) || undefined,
       city: fields.city || undefined,
       countryCode: fields.countryCode?.toUpperCase() || undefined,
+      workArrangement: (fields.workArrangement as any) || undefined,
       roleSummary: fields.roleSummary || undefined,
       businessContext: fields.businessContext || undefined,
       requiredExperience: fields.requiredExperience || undefined,
       minBaseAmount: fields.minBaseAmount ? Number(fields.minBaseAmount) : undefined,
       maxBaseAmount: fields.maxBaseAmount ? Number(fields.maxBaseAmount) : undefined,
       baseCurrency: fields.baseCurrency || undefined,
+      engagementModel: (fields.engagementModel as any) || undefined,
+      feeType: (fields.feeType as any) || undefined,
+      feePercentage: fields.feePercentage ? Number(fields.feePercentage) : undefined,
+      targetShortlistDate: fields.targetShortlistDate ? new Date(fields.targetShortlistDate) : undefined,
+      targetCompletionDate: fields.targetCompletionDate ? new Date(fields.targetCompletionDate) : undefined,
     });
     await prisma.mandate.update({ where: { id: existing.id }, data: patch as any });
     await applyTags(workspaceId, "mandate", existing.id, tagValues);
@@ -431,6 +473,8 @@ async function processMandate(workspaceId: string, userId: string, fields: Recor
       engagementModel: (fields.engagementModel as any) || "RETAINED",
       feeType: (fields.feeType as any) || "PERCENTAGE_OF_BASE",
       feePercentage: fields.feePercentage ? Number(fields.feePercentage) : null,
+      targetShortlistDate: fields.targetShortlistDate ? new Date(fields.targetShortlistDate) : null,
+      targetCompletionDate: fields.targetCompletionDate ? new Date(fields.targetCompletionDate) : null,
       createdById: userId,
     },
   });
