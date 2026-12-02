@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Pencil, Sparkles, CalendarClock, Trash2, MoreHorizontal } from "lucide-react";
+import { Phone, Pencil, Sparkles, CalendarClock, CheckCircle2, Trash2, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DeleteDialog } from "@/components/shell/delete-dialog";
@@ -14,9 +14,11 @@ import { MarkSearchFilledDialog } from "./mark-search-filled-dialog";
 import { AddCandidateDialog, type CandidateOption } from "./add-candidate-dialog";
 
 /**
- * Round 3 item 8: "Mandate: Add candidate (primary), Mark filled, ...
- * (On hold, Edit, Ask, Delete)." The old status dropdown is gone (stage
- * changes happen on the progress bar now — see InteractiveStageBar).
+ * R8 Part A: "Add call notes", "Add candidate" (main button) and ⋯ — Mark
+ * filled moved out of its own secondary button and into the ⋯ menu (same
+ * MarkSearchFilledDialog, just opened from a menu item now instead of a
+ * dedicated button). The old status dropdown is gone (stage changes happen
+ * on the progress bar now — see InteractiveStageBar).
  */
 export function MandateHeaderActions({
   mandateId,
@@ -50,12 +52,16 @@ export function MandateHeaderActions({
 
   return (
     <>
+      {/*
+        R8 Part E (a later Round 8 commit) wires up the actual "Add call
+        notes" pop-up; this button is a deliberate placeholder for now, in
+        its correct position to the left of "Add candidate", inert until
+        that pop-up exists.
+      */}
+      <Button variant="secondary">
+        <Phone className="h-3.5 w-3.5" /> Add call notes
+      </Button>
       {!isClosed ? <AddCandidateDialog mandateId={mandateId} mandateTitle={mandateTitle} orgName={orgName} candidates={candidates} /> : null}
-      {!isClosed ? (
-        <Button variant="secondary" className="text-[var(--color-pos)]" onClick={() => setFillOpen(true)}>
-          Mark filled
-        </Button>
-      ) : null}
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -69,6 +75,11 @@ export function MandateHeaderActions({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {!isClosed ? (
+            <DropdownMenuItem onSelect={() => setFillOpen(true)}>
+              <CheckCircle2 className="h-3.5 w-3.5" /> Mark filled
+            </DropdownMenuItem>
+          ) : null}
           {!isClosed ? (
             <DropdownMenuItem onSelect={() => setPendingHold(true)}>
               <CalendarClock className="h-3.5 w-3.5" /> On hold

@@ -3,8 +3,19 @@
 import { useMemo, useState } from "react";
 import { MoreHorizontal, ChevronDown, ChevronRight } from "lucide-react";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from "@/components/ui/dropdown-menu";
 import { NextActionDot } from "@/components/ui/next-action-dot";
+import { BoardColumn } from "@/components/ui/board-column";
+import { BoardCard } from "@/components/ui/board-card";
 import { CANDIDATE_BOARD_COLUMNS, candidateBoardColumn, candidatePlainStatus, type CandidateBoardColumn } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import type { NextActionStatus } from "@/lib/next-action-status";
@@ -40,9 +51,13 @@ const CANONICAL_STAGE_FOR_COLUMN: Record<CandidateBoardColumn, CandidateProcessS
  * ellipsis instead of cutting at 1 (long names like "Katarzyna Wysocki" were
  * being cut), then role · company, a thin divider, then the footer row
  * pinned to the bottom with the next step on the left and the dot on the
- * right. Fixed 128px height whatever the content, like the other boards.
- * Clicking the card body opens the detail dialog; the ⋯ button has its own
- * stopPropagation so it still opens its menu instead.
+ * right. Clicking the card body opens the detail dialog; the ⋯ button has
+ * its own stopPropagation so it still opens its menu instead.
+ *
+ * R8 Part A: the fixed-128px shell, border/background/radius and the
+ * footer-pinned-to-the-bottom mechanics now live in the shared `BoardCard`
+ * (used by the Opportunities and Mandates boards too) instead of being
+ * hand-rolled here a third time.
  */
 function Card({ c, onOpenDetail }: { c: BoardCandidate; onOpenDetail: (id: string) => void }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: c.id });
@@ -54,31 +69,32 @@ function Card({ c, onOpenDetail }: { c: BoardCandidate; onOpenDetail: (id: strin
   }
 
   return (
-    <div
+    <BoardCard
       ref={setNodeRef}
       style={style}
       {...listeners}
       {...attributes}
       onClick={handleClick}
-      className={cn(
-        "box-border flex h-[128px] w-full cursor-default select-none flex-col gap-1 overflow-hidden rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] p-2.5 text-[var(--color-ink)]",
-        isDragging && "opacity-40",
-      )}
+      isDragging={isDragging}
+      draggingClassName="opacity-40"
+      footer={
+        <>
+          <span className="truncate">{c.nextStepText ?? "No next step"}</span>
+          <NextActionDot status={c.nextActionStatus} />
+        </>
+      }
+      footerClassName="text-xs text-[var(--color-ink2)]"
     >
       <div className="flex items-start justify-between gap-2">
         <span className="line-clamp-2 text-[13.5px] font-medium leading-tight">{c.candidateName}</span>
-        <CardMenu candidate={c} />
+        <CardMenu candidate={c} onOpenDetail={onOpenDetail} />
       </div>
       <span className="truncate text-xs text-[var(--color-muted)]">{[c.candidateTitle, c.candidateCompany].filter(Boolean).join(" · ")}</span>
-      <span className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--color-line)] pt-2 text-xs text-[var(--color-ink2)]">
-        <span className="truncate">{c.nextStepText ?? "No next step"}</span>
-        <NextActionDot status={c.nextActionStatus} />
-      </span>
-    </div>
+    </BoardCard>
   );
 }
 
-function CardMenu({ candidate }: { candidate: BoardCandidate }) {
+function CardMenu({ candidate, onOpenDetail }: { candidate: BoardCandidate; onOpenDetail: (id: string) => void }) {
   const [exitOpen, setExitOpen] = useState(false);
   const currentColumn = candidateBoardColumn(candidate.stage);
 
@@ -96,15 +112,21 @@ function CardMenu({ candidate }: { candidate: BoardCandidate }) {
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {CANDIDATE_BOARD_COLUMNS.filter((col) => col !== currentColumn && col !== "Placed").map((col) => (
-            <DropdownMenuItem key={col} onSelect={() => changeProcessStageAction({ candidateProcessId: candidate.id, toStage: CANONICAL_STAGE_FOR_COLUMN[col] })}>
-              Move to {col}
-            </DropdownMenuItem>
-          ))}
-          <DropdownMenuSeparator />
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>Move to</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              {CANDIDATE_BOARD_COLUMNS.filter((col) => col !== currentColumn && col !== "Placed").map((col) => (
+                <DropdownMenuItem key={col} onSelect={() => changeProcessStageAction({ candidateProcessId: candidate.id, toStage: CANONICAL_STAGE_FOR_COLUMN[col] })}>
+                  {col}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
           <DropdownMenuItem onSelect={() => setExitOpen(true)} className="text-[var(--color-warn)]">
             Not progressed
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => onOpenDetail(candidate.id)}>Open profile</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <ProcessStageDialog
@@ -122,31 +144,31 @@ function CardMenu({ candidate }: { candidate: BoardCandidate }) {
 }
 
 /**
- * R7 03: no panel/background/border around the column any more (unlike the
- * Opportunities and Mandates boards, which keep theirs) — the header and
- * cards sit directly on the page. A column still gets a dashed drop
- * outline while something is dragged over it, so drag and drop stays
- * legible without a permanent box. min-h keeps every column running down
- * to the bottom of the screen instead of stopping short of it.
+ * R8 Part A: brought back the sunk panel the Opportunities and Mandates
+ * boards already had (Round 7 had deliberately dropped it here, for a
+ * different reason — this round's brief asks for it back, with 10px
+ * corners rather than the other boards' 6px). min-h keeps every column
+ * running down to the bottom of the screen instead of stopping short of it.
  */
 function Column({ column, items, onOpenDetail }: { column: CandidateBoardColumn; items: BoardCandidate[]; onOpenDetail: (id: string) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: column });
   return (
-    <div
-      ref={setNodeRef}
-      className={cn(
-        "flex min-h-[calc(100vh-320px)] min-w-0 flex-1 flex-col gap-2 rounded-[6px] border border-transparent p-1",
-        isOver && "border-dashed border-[var(--color-navy)]",
-      )}
+    <BoardColumn
+      radius="lg"
+      isOver={isOver}
+      columnRef={setNodeRef}
+      className="min-h-[calc(100vh-300px)]"
+      header={
+        <>
+          <span className="text-[13.5px] font-medium">{column}</span>
+          {items.length > 0 ? <span className="text-xs text-[var(--color-muted)]">{items.length} candidate{items.length === 1 ? "" : "s"}</span> : null}
+        </>
+      }
     >
-      <div className="flex flex-col px-1.5 pb-1.5 pt-0.5">
-        <span className="text-[13.5px] font-medium">{column}</span>
-        {items.length > 0 ? <span className="text-xs text-[var(--color-muted)]">{items.length}</span> : null}
-      </div>
       {items.map((c) => (
         <Card key={c.id} c={c} onOpenDetail={onOpenDetail} />
       ))}
-    </div>
+    </BoardColumn>
   );
 }
 
@@ -197,8 +219,19 @@ export function CandidateBoard({ candidates }: { candidates: BoardCandidate[] })
   return (
     <div className="flex flex-col gap-3">
       <DndContext id="candidate-board" sensors={sensors} onDragEnd={handleDragEnd}>
-        {/* R7 03: full page width, all seven columns sharing it equally, no sideways scroll. */}
-        <div className="flex w-full gap-3 pb-1">
+        {/*
+          R8 Part A: same breakpoint pattern as the Opportunities board
+          (opportunity-board.tsx) — Tailwind's `xl` breakpoint is 1280px, so
+          at that width and up the seven columns are plain equal fractions
+          (grid-cols-7), which always divides the available row without
+          overflowing however narrow that makes each one; this is what
+          makes all seven fit at 1440px with no sideways scroll. Below
+          1280px, each column has a 170px floor (minmax(170px, 1fr))
+          instead, so the row's own minimum width can exceed the viewport
+          and overflow-x-auto takes over rather than squashing columns
+          thinner than that.
+        */}
+        <div className="grid w-full grid-cols-[repeat(7,minmax(170px,1fr))] items-stretch gap-2 overflow-x-auto pb-1 xl:grid-cols-7">
           {CANDIDATE_BOARD_COLUMNS.map((c) => (
             <Column key={c} column={c} items={columns.grouped[c]} onOpenDetail={setDetailId} />
           ))}

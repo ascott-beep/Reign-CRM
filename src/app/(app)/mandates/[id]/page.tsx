@@ -230,9 +230,6 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
                   <span>{p}</span>
                 </span>
               ))}
-              {mandate.priority !== "NORMAL" ? (
-                <Badge tone={mandate.priority === "CRITICAL" || mandate.priority === "HIGH" ? "warning" : "neutral"}>{label(mandate.priority)}</Badge>
-              ) : null}
             </div>
           </div>
           <div className="flex flex-wrap gap-2.5">
@@ -255,13 +252,14 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
 
       <Tabs defaultValue={flowTab}>
         <TabsList>
+          {/* R8 Part A: Candidates now leads the tab bar (it's already the default tab, flowTab above). */}
+          <TabsTrigger value="candidates" className="gap-1.5">
+            {candidatesDone ? <DoneTick /> : null} Candidates
+          </TabsTrigger>
           <TabsTrigger value="activity-view">Timeline</TabsTrigger>
           <span className="mb-3 h-[18px] w-px self-start bg-[var(--color-line)]" />
           <TabsTrigger value="brief" className="gap-1.5">
             {briefDone ? <DoneTick /> : null} Brief
-          </TabsTrigger>
-          <TabsTrigger value="candidates" className="gap-1.5">
-            {candidatesDone ? <DoneTick /> : null} Candidates
           </TabsTrigger>
           <TabsTrigger value="interviews" className="gap-1.5">
             {interviewsDone ? <DoneTick /> : null} Interviews
