@@ -186,21 +186,18 @@ export default async function DashboardPage() {
   const waitingNames = waitingOnYou.slice(0, 2).map((c) => `${c.candidatePerson.firstName} ${c.candidatePerson.lastName}`);
   const waitingDetail =
     waitingOnYou.length === 0
-      ? "Nobody waiting right now"
+      ? ""
       : waitingOnYou.length > 2
-        ? `${waitingNames.join(", ")} and ${waitingOnYou.length - 2} more waiting on you`
-        : `${waitingNames.join(" and ")} waiting on you`;
+        ? `${waitingNames.join(", ")} and ${waitingOnYou.length - 2} more`
+        : waitingNames.join(" and ");
 
   const oppNames = oppsNoNextStep.slice(0, 3).map((o) => o.hiringOrganization.name);
-  const oppDetail =
-    oppsNoNextStep.length === 0
-      ? "Every open opportunity has a next step"
-      : `${oppNames.join(", ")}${oppsNoNextStep.length > 3 ? ` and ${oppsNoNextStep.length - 3} more` : ""}`;
+  const oppDetail = oppsNoNextStep.length === 0 ? "" : `${oppNames.join(", ")}${oppsNoNextStep.length > 3 ? ` and ${oppsNoNextStep.length - 3} more` : ""}`;
 
   const offerToChase = offersToChase[0];
   const offerDetail = offerToChase
     ? `${orgShortName(offerToChase.candidateProcess.mandate.hiringOrganization.name)} · ${offerToChase.candidateProcess.mandate.title}`
-    : "Nothing to chase";
+    : "";
 
   const interviewDetail = (() => {
     const first = upcomingInterviews[0];
@@ -209,14 +206,12 @@ export default async function DashboardPage() {
       return `${name} · ${formatWeekday(first.scheduledStart)}`;
     }
     if (stalledInterview) {
-      return `${orgShortName(stalledInterview.mandate.hiringOrganization.name)} ${stalledInterview.mandate.title} · ${roundWord(stalledInterview.stage)} round still to schedule`;
+      return `${orgShortName(stalledInterview.mandate.hiringOrganization.name)} ${stalledInterview.mandate.title}`;
     }
-    return "Nothing scheduled this week";
+    return "";
   })();
 
-  const oldestOverdueDetail = oldestOverdueTask
-    ? `Oldest: ${oldestOverdueTask.title}, due ${formatShortDate(oldestOverdueTask.dueDate)}`
-    : "You're clear";
+  const oldestOverdueDetail = oldestOverdueTask ? `${oldestOverdueTask.title}, due ${formatShortDate(oldestOverdueTask.dueDate)}` : "";
 
   const todayRows = [
     { count: overdueTasksCount, label: "Overdue tasks", detail: oldestOverdueDetail, href: "/tasks?filter=overdue", tone: "warn" as const },
@@ -335,7 +330,7 @@ export default async function DashboardPage() {
           <h1 className="m-0 text-[22px] font-light leading-tight tracking-[-0.01em] text-[var(--color-ink)]">
             {greeting}, {user.firstName}
           </h1>
-          <div className="mt-[3px] text-[13px] text-[var(--color-muted)]">Overview · {formatWeekdayDate(now)}</div>
+          <div className="mt-[3px] text-[13px] text-[var(--color-muted)]">{formatWeekdayDate(now)}</div>
         </div>
         <div data-toolbar className="flex flex-wrap items-center gap-3">
           <DeskPicker options={deskOptions} initialValue={cookieStore.get(DESK_COOKIE)?.value ?? ""} />
@@ -373,8 +368,9 @@ export default async function DashboardPage() {
         <div className="col-span-12 flex flex-col rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[22px] pb-2.5 pt-[18px] xl:col-span-5">
           <div className="flex items-baseline justify-between">
             <h2 className="m-0 text-[15px] font-medium">Today</h2>
-            <Link href="/tasks" className="text-[12.5px] text-[var(--color-ink2)] no-underline">
-              Open work queue
+            <Link href="/tasks" className="flex items-center gap-0.5 text-[12.5px] text-[var(--color-ink2)] no-underline">
+              Tasks
+              <ChevronRight className="h-3 w-3" strokeWidth={1.8} />
             </Link>
           </div>
           <div className="mt-2 flex flex-col">
@@ -405,8 +401,9 @@ export default async function DashboardPage() {
         <div className="col-span-12 flex flex-col rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[22px] pb-4 pt-[18px] xl:col-span-7">
           <div className="flex items-baseline justify-between">
             <h2 className="m-0 text-[15px] font-medium">Live mandates</h2>
-            <Link href="/mandates" className="text-[12.5px] text-[var(--color-ink2)] no-underline">
+            <Link href="/mandates" className="flex items-center gap-0.5 text-[12.5px] text-[var(--color-ink2)] no-underline">
               All mandates
+              <ChevronRight className="h-3 w-3" strokeWidth={1.8} />
             </Link>
           </div>
           <div className="mt-2 flex flex-col">
@@ -442,12 +439,7 @@ export default async function DashboardPage() {
 
         <div className="col-span-12 flex flex-col rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-[22px] pb-4 pt-[18px] xl:col-span-6">
           <div className="flex items-baseline justify-between gap-4">
-            <div>
-              <h2 className="m-0 text-[15px] font-medium">{convertedLabel("Likely fees", pipelineApprox, displayCurrency)}</h2>
-              <div className="mt-0.5 text-[12.5px] text-[var(--color-muted)]">
-                {openOpportunities.length} open opportunit{openOpportunities.length === 1 ? "y" : "ies"}
-              </div>
-            </div>
+            <h2 className="m-0 text-[15px] font-medium">{convertedLabel("Likely fees", pipelineApprox, displayCurrency)}</h2>
             <span className="text-[26px] font-light leading-none tracking-[-0.03em]">{formatConvertedMoney(weightedTotal, pipelineApprox, displayCurrency)}</span>
           </div>
           <div className="mt-3 flex flex-col gap-3">
@@ -491,7 +483,7 @@ export default async function DashboardPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-[13.5px]">{s.title}</span>
                     <span className="mt-0.5 block text-xs text-[var(--color-muted)]">
-                      {confidenceLabel[s.confidence]} · {label(s.commercialRelevance)} · {formatShortDate(s.dateReceived)}
+                      {confidenceLabel[s.confidence]} · {formatShortDate(s.dateReceived)}
                     </span>
                   </span>
                 </Link>
