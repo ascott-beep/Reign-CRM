@@ -21,6 +21,8 @@ export function CvPreviewPanel({ personId, versions }: { personId: string; versi
   const [selectedId, setSelectedId] = useState<string | null>(current?.id ?? null);
   const [fullscreen, setFullscreen] = useState(false);
   const [replacing, setReplacing] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const versionCountRef = useRef(versions.length);
 
   useEffect(() => {
@@ -46,10 +48,54 @@ export function CvPreviewPanel({ personId, versions }: { personId: string; versi
     }
   }
 
+  async function handleFirstUpload(file: File) {
+    setUploading(true);
+    try {
+      await uploadCvAnywhereAction(personId, file);
+      showToast({ kind: "success", title: "CV uploaded", body: file.name });
+      router.refresh();
+    } catch {
+      showToast({ kind: "error", title: "Couldn't upload the CV. Try again.", actionLabel: "Retry", onAction: () => handleFirstUpload(file) });
+    } finally {
+      setUploading(false);
+    }
+  }
+
   if (!selected) {
+    // Round 8 fixes #3 (R8CandidateCVEmpty): one big drop zone filling the
+    // full width of this column, not a narrow static "No CV uploaded yet."
+    // box with no drop target of its own.
     return (
-      <div className="flex min-h-[300px] items-center justify-center rounded-[6px] border border-dashed border-[var(--color-line)] bg-[var(--color-sunk)] text-sm text-[var(--color-ink-subtle)]">
-        No CV uploaded yet.
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          const file = e.dataTransfer.files?.[0];
+          if (file) handleFirstUpload(file);
+        }}
+        className={`flex min-h-[560px] flex-1 flex-col items-center justify-center gap-3 rounded-[6px] border border-dashed ${dragging ? "border-[var(--color-accent)] bg-[var(--color-active)]" : "border-[var(--color-line)] bg-[var(--color-sunk)]"}`}
+      >
+        <UploadIcon className="h-5 w-5 text-[var(--color-muted)]" />
+        <p className="m-0 text-[13.5px] text-[var(--color-ink)]">Drop CV here</p>
+        <Button type="button" size="sm" variant="secondary" disabled={uploading} onClick={() => inputRef.current?.click()}>
+          {uploading ? "Uploading…" : "Upload"}
+        </Button>
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".pdf,.doc,.docx"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) handleFirstUpload(file);
+            e.target.value = "";
+          }}
+        />
       </div>
     );
   }

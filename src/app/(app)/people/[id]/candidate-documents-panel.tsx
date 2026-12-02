@@ -1,5 +1,5 @@
 import { formatShortDate } from "@/lib/datetime";
-import { DocumentDropzone } from "../../documents/document-dropzone";
+import { CandidateDocumentsDropzone } from "./candidate-documents-dropzone";
 import { CandidateDocumentRowMenu } from "./candidate-document-row-menu";
 
 export type CandidateDocumentRow = {
@@ -31,7 +31,7 @@ export function CandidateDocumentsPanel({ personId, documents }: { personId: str
           </div>
         ))}
       </div>
-      <DocumentDropzone linkField="personId" linkId={personId} />
+      <CandidateDocumentsDropzone personId={personId} />
     </aside>
   );
 }
