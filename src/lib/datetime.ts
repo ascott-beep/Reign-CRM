@@ -105,6 +105,17 @@ export function endOfTodayInLondon(): Date {
   return new Date(startOfTodayInLondon().getTime() + 24 * 60 * 60 * 1000);
 }
 
+/**
+ * Round 8 fixes #2: builds the correct UTC instant for a London wall-clock
+ * date + time, e.g. ("2026-12-02", "10:30") -- `new Date(\`${d}T${t}\`)`
+ * parses as the *executing machine's* local time, not London's, which is
+ * how the Add call notes dialog ended up saving a different hour than the
+ * one typed whenever the browser or server wasn't itself on UK time.
+ */
+export function londonDateTimeToUtc(dateStr: string, timeStr: string): Date {
+  return fromZonedTime(`${dateStr} ${timeStr || "00:00"}:00`, LONDON);
+}
+
 /** Midnight on 1 Jan of the given date's London year, as a UTC instant -- safe for a Prisma date filter. */
 export function startOfYearInLondon(date: Date | string | number = new Date()): Date {
   const year = formatInLondon(date, "yyyy");

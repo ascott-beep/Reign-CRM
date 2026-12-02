@@ -7,21 +7,20 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { DateMenu } from "@/components/ui/date-menu";
+import { formatInLondon, londonDateTimeToUtc } from "@/lib/datetime";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/components/shell/toast-provider";
 import { WithPicker, type PersonOption } from "./with-picker";
 import { extractTranscriptTextAction, readCallNotesAction, saveCallWithoutAiAction, undoCallSaveAction, type RecordContextInput } from "./actions";
 
-function pad2(n: number) {
-  return String(n).padStart(2, "0");
-}
 function nowDateStr() {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  // Round 8 fixes #2: London time, not the browser's -- this is what was
+  // showing the wrong hour (e.g. 05:08 at 17:08) whenever the machine
+  // running this wasn't itself on UK time.
+  return formatInLondon(new Date(), "yyyy-MM-dd");
 }
 function nowTimeStr() {
-  const d = new Date();
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  return formatInLondon(new Date(), "HH:mm");
 }
 
 export function AddCallNotesDialog({
@@ -80,7 +79,7 @@ export function AddCallNotesDialog({
   }
 
   function occurredAtIso(): string {
-    return new Date(`${dateStr}T${timeStr || "00:00"}`).toISOString();
+    return londonDateTimeToUtc(dateStr, timeStr).toISOString();
   }
 
   async function handleReadCall() {
@@ -144,22 +143,13 @@ export function AddCallNotesDialog({
               </div>
               <div>
                 <Label>Date</Label>
-                <div className="flex gap-1.5">
-                  <DateMenu value={dateStr} onChange={setDateStr} className="h-10" />
-                  <input
-                    type="time"
-                    value={timeStr}
-                    onChange={(e) => setTimeStr(e.target.value)}
-                    aria-label="Time"
-                    className="h-10 w-[84px] rounded-md border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2 text-sm text-[var(--color-ink)]"
-                  />
-                </div>
+                <DateMenu value={dateStr} onChange={setDateStr} time={timeStr} onTimeChange={setTimeStr} className="h-10" />
               </div>
             </div>
 
             <div>
               <Label>Transcript or notes</Label>
-              <Textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the transcript or write your notes here…" />
+              <Textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} />
               <p className="mt-1 text-right text-xs text-[var(--color-ink-subtle)]">{wordCount.toLocaleString()} words</p>
             </div>
 

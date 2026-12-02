@@ -6,6 +6,15 @@ import type { ClientExtractedFields, ExtractedTask } from "@/lib/call-notes-sugg
 
 const MODEL = "claude-sonnet-5-5";
 const TIMEOUT_MS = 45_000;
+/** Round 8 fixes #2: read the first 30,000 words, not characters -- the
+ * full transcript is always saved regardless, this only bounds what gets
+ * sent to the model. No limit or message is ever shown to the user. */
+const MAX_TRANSCRIPT_WORDS = 30_000;
+
+function firstWords(text: string, limit: number): string {
+  const words = text.split(/\s+/);
+  return words.length <= limit ? text : words.slice(0, limit).join(" ");
+}
 
 export type CallReadSummary = { whatWasDiscussed: string; theirSituationOrBrief: string; nextSteps: string };
 
@@ -177,7 +186,7 @@ export async function readCallTranscript(input: {
         model: MODEL,
         max_tokens: 2000,
         system: systemPrompt(input.kind, input.recordLabel),
-        messages: [{ role: "user", content: userText.slice(0, 60_000) }],
+        messages: [{ role: "user", content: firstWords(userText, MAX_TRANSCRIPT_WORDS) }],
       },
       { signal: controller.signal },
     );

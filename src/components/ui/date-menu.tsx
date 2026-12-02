@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from "lucide-react";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { formatDateMenu, formatMonthYear } from "@/lib/datetime";
+import { formatDateMenu, formatMonthYear, formatAuditWhen, londonDateTimeToUtc } from "@/lib/datetime";
 
 /**
  * R6 screen 08's own calendar, replacing native <input type="date">/type="month">
@@ -113,6 +113,15 @@ type DateMenuProps = {
   required?: boolean;
   "aria-label"?: string;
   hasError?: boolean;
+  /**
+   * Round 8 fixes #2 (R8CallAdd): Add call notes' Date field is one control
+   * showing "Today, 10:30", not a separate date picker and time box --
+   * passing these two turns the trigger's label into that combined,
+   * London-pinned text and adds a time input inside the same popover.
+   * Every other DateMenu call site omits these and is unaffected.
+   */
+  time?: string;
+  onTimeChange?: (time: string) => void;
 };
 
 export function DateMenu({
@@ -128,6 +137,8 @@ export function DateMenu({
   required,
   "aria-label": ariaLabel,
   hasError,
+  time,
+  onTimeChange,
 }: DateMenuProps) {
   const isControlled = value !== undefined;
   const [uncontrolled, setUncontrolled] = useState<string>(defaultValue ?? "");
@@ -152,7 +163,9 @@ export function DateMenu({
   const display = parsed
     ? variant === "month"
       ? formatMonthYear(toUtcMidnight(parsed.year, parsed.month, 1))
-      : formatDateMenu(toUtcMidnight(parsed.year, parsed.month, parsed.day))
+      : onTimeChange
+        ? formatAuditWhen(londonDateTimeToUtc(formatDateValue(parsed), time ?? "00:00"))
+        : formatDateMenu(toUtcMidnight(parsed.year, parsed.month, parsed.day))
     : "";
 
   return (
@@ -193,6 +206,18 @@ export function DateMenu({
         ) : (
           <DayGrid cursor={cursor} selected={parsed} onNavigate={setCursor} onSelect={commit} />
         )}
+        {onTimeChange ? (
+          <div className="mt-3 flex items-center gap-2 border-t border-[var(--color-line)] pt-3">
+            <span className="text-[13px] text-[var(--color-ink2)]">Time</span>
+            <input
+              type="time"
+              value={time ?? ""}
+              onChange={(e) => onTimeChange(e.target.value)}
+              aria-label="Time"
+              className="h-9 flex-1 rounded-md border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2 text-sm text-[var(--color-ink)]"
+            />
+          </div>
+        ) : null}
       </PopoverContent>
     </Popover>
   );
