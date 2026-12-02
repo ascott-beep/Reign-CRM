@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Plus, SquareCheck, PencilLine, User, Building2, TrendingUp, Briefcase, Upload } from "lucide-react";
+import { Plus, SquareCheck, PencilLine, User, Building2, TrendingUp, Briefcase, Upload, FileStack } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -66,6 +66,13 @@ export function QuickCreate({ collapsed = false }: { collapsed?: boolean }) {
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
+        {/* Round 8 Part D: "Candidates from CVs" -- opens the Add-from-CVs dialog on the People list page. */}
+        <DropdownMenuItem asChild className="h-[38px] px-2.5">
+          <Link href="/people?addFromCvs=1" className="flex items-center gap-2.5">
+            <FileStack className="h-[15px] w-[15px] text-[var(--color-ink2)]" />
+            <span className="flex-1">Candidates from CVs</span>
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem asChild className="h-[38px] px-2.5">
           <Link href="/import" className="flex items-center gap-2.5">
             <Upload className="h-[15px] w-[15px] text-[var(--color-ink2)]" />

@@ -42,11 +42,16 @@ export function DocumentDropzone({
     <div
       onDragOver={(e) => {
         e.preventDefault();
+        e.stopPropagation();
         setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={(e) => {
         e.preventDefault();
+        // Round 8 Part D: a page-level drop-anywhere listener (record-dropzone.tsx)
+        // also handles drop events for candidate records -- this zone's own
+        // handling must win when the drop lands here specifically.
+        e.stopPropagation();
         setDragging(false);
         const file = e.dataTransfer.files?.[0];
         if (file) upload(file);
