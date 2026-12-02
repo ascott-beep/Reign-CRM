@@ -89,12 +89,14 @@ export function CallNotesBatchClient({ initialRows, allPeople, aiConfigured }: {
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="m-0 text-[28px] font-light leading-tight tracking-[-0.01em]">Call notes</h1>
-          <p className="mt-1 text-[14px] text-[var(--color-ink2)]">
-            {rows.length} call{rows.length === 1 ? "" : "s"} · {savedCount} saved
-          </p>
+          {rows.length > 0 ? (
+            <p className="mt-1 text-[14px] text-[var(--color-ink2)]">
+              {rows.length} call{rows.length === 1 ? "" : "s"} · {savedCount} saved
+            </p>
+          ) : null}
         </div>
         <Button variant="secondary" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
-          <UploadCloud className="h-3.5 w-3.5" /> {uploading ? "Adding…" : "Add more"}
+          <UploadCloud className="h-3.5 w-3.5" /> {uploading ? "Adding…" : rows.length === 0 ? "Add files" : "Add more"}
         </Button>
         <input ref={fileInputRef} type="file" multiple accept=".docx,.txt,.vtt,.srt,.pdf" className="hidden" onChange={(e) => handleFiles(e.target.files)} />
       </div>
@@ -109,7 +111,10 @@ export function CallNotesBatchClient({ initialRows, allPeople, aiConfigured }: {
           className="flex flex-col items-center justify-center gap-2 rounded-[6px] border border-dashed border-[var(--color-line)] px-6 py-14 text-center text-sm text-[var(--color-ink-subtle)]"
         >
           <UploadCloud className="h-6 w-6" />
-          Drop call recordings or transcripts here
+          <p className="m-0">Drop transcripts here</p>
+          <Button type="button" size="sm" variant="secondary" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
+            {uploading ? "Adding…" : "Choose files"}
+          </Button>
         </div>
       ) : (
         <div className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)]">
