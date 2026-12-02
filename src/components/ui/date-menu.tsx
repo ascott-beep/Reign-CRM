@@ -24,6 +24,19 @@ function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
+/** As the user types digits into the 24-hour time field, insert the ":" after the hour. */
+function sanitizeTimeInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 4);
+  return digits.length <= 2 ? digits : `${digits.slice(0, 2)}:${digits.slice(2)}`;
+}
+
+/** On blur, clamp a typed "H:MM"/"HH:MM" to a valid 24-hour time, or fall back if it's not parseable. */
+function clampTime(raw: string, fallback: string): string {
+  const match = /^(\d{1,2}):(\d{1,2})$/.exec(raw);
+  if (!match) return fallback;
+  return `${pad2(Math.min(23, Number(match[1])))}:${pad2(Math.min(59, Number(match[2])))}`;
+}
+
 function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
@@ -210,9 +223,17 @@ export function DateMenu({
           <div className="mt-3 flex items-center gap-2 border-t border-[var(--color-line)] pt-3">
             <span className="text-[13px] text-[var(--color-ink2)]">Time</span>
             <input
-              type="time"
+              // Round 8 fixes #2: a native <input type="time"> renders in
+              // whatever 12/24-hour format the browser's own locale picks
+              // (en-US shows "05:46 PM"); the lang attribute doesn't
+              // override that, so this is a plain masked HH:mm field
+              // instead -- always 24-hour, on every machine.
+              type="text"
+              inputMode="numeric"
+              placeholder="17:46"
               value={time ?? ""}
-              onChange={(e) => onTimeChange(e.target.value)}
+              onChange={(e) => onTimeChange(sanitizeTimeInput(e.target.value))}
+              onBlur={(e) => onTimeChange(clampTime(e.target.value, time || "00:00"))}
               aria-label="Time"
               className="h-9 flex-1 rounded-md border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2 text-sm text-[var(--color-ink)]"
             />
