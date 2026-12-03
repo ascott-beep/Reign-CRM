@@ -148,7 +148,19 @@ export function Step3Review({
         last.successRows > 0
           ? () => {
               // Undo is also available from the Recent imports panel; this keeps the toast's own action working right after a run.
-              void undoImportAction(jobId).then(() => router.refresh());
+              // Round 8 fixes #5 follow-up: this had no .catch() -- a rejected
+              // undo (e.g. the 7-day window already closing) was an unhandled
+              // promise rejection, so the button looked like it did nothing.
+              undoImportAction(jobId)
+                .then(() => router.refresh())
+                .catch(() => {
+                  showToast({
+                    kind: "error",
+                    title: "Couldn't undo the import. Try again.",
+                    actionLabel: "Retry",
+                    onAction: () => void undoImportAction(jobId).then(() => router.refresh()),
+                  });
+                });
             }
           : undefined,
     });
