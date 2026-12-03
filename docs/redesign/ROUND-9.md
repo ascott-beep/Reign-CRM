@@ -70,7 +70,8 @@ Migrate the stored values to these names, or map them in one place, so that boar
 11. **After Convert to mandate:** no toast, and the agreed fee doesn't show in the new mandate's header.
 12. **Sidebar count:** Opportunities shows 5 while the page says 4 open. Counts must match open records.
 13. **Search:** results take about 2 seconds. Aim for under 0.5 seconds (prefix index, debounce of 150ms).
-14. **Mandate Fees tab** isn't built to the R4 Mandate fees picture. Build it: total fee, invoiced, paid and outstanding boxes, and the instalments table with Record payment and Mark invoiced. Leave out the "invoices are raised in your accounts system" line.
+14. **Dragging cards on boards** (Opportunities, Mandates, candidates inside a mandate): a card can be dragged through the columns and off the edge of the screen. Keep the dragged card inside the board area; scroll the board automatically when the card nears its edge; a card dropped outside a column goes back where it came from; the page itself must never scroll sideways or grow wider while dragging.
+15. **Mandate Fees tab** isn't built to the R4 Mandate fees picture. Build it: total fee, invoiced, paid and outstanding boxes, and the instalments table with Record payment and Mark invoiced. Leave out the "invoices are raised in your accounts system" line.
 
 ## 4 · Design changes (new pictures)
 
