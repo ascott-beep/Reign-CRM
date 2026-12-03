@@ -1,6 +1,4 @@
 import "server-only";
-import mammoth from "mammoth";
-import { PDFParse } from "pdf-parse";
 
 /**
  * Round 8 Part E "Add call notes" drop zone: ".docx, .txt, .vtt (Teams and
@@ -8,6 +6,16 @@ import { PDFParse } from "pdf-parse";
  * exports are plain .txt or .docx with speaker labels (brief: "so your
  * .txt/.docx handling already covers them") -- there's no separate vendor
  * branch here on purpose.
+ *
+ * Round 8 fixes #1: mammoth and the PDF reader are both imported dynamically,
+ * inside the function that needs them, not at module top level. A PDF parser
+ * that pulls in pdfjs-dist's *browser* build (as the original pdf-parse v2
+ * dependency did here) references DOMMatrix at module-evaluation time, which
+ * doesn't exist on Vercel's Node runtime -- and because this module used to
+ * import it eagerly, that crashed every server action bundled with this one
+ * on the page, including saving a call note and uploading a CV, not just
+ * PDF transcript reads. `unpdf` is used instead of pdf-parse: it defaults to
+ * a "serverless" PDF.js build made for exactly this (no canvas, no DOMMatrix).
  */
 const TEXT_EXTENSIONS = new Set(["txt", "vtt", "srt"]);
 
@@ -66,10 +74,11 @@ export async function extractTextFromFile(input: { buffer: Buffer; mimeType: str
   const ext = extOf(input.filename);
 
   if (input.mimeType === "application/pdf" || ext === "pdf") {
-    const parser = new PDFParse({ data: input.buffer });
     try {
-      const result = await parser.getText();
-      return result.text.trim();
+      const { extractText, getDocumentProxy } = await import("unpdf");
+      const doc = await getDocumentProxy(new Uint8Array(input.buffer));
+      const { text } = await extractText(doc, { mergePages: true });
+      return text.trim();
     } catch {
       throw new TranscriptExtractionError("Could not read that PDF.");
     }
@@ -77,6 +86,7 @@ export async function extractTextFromFile(input: { buffer: Buffer; mimeType: str
 
   if (input.mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || ext === "docx") {
     try {
+      const mammoth = (await import("mammoth")).default;
       const result = await mammoth.extractRawText({ buffer: input.buffer });
       return result.value.trim();
     } catch {
