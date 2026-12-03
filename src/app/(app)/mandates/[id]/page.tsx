@@ -171,9 +171,6 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
     mandate.candidateProcesses.map((p) => ({ id: p.id, stage: p.stage, candidateFirstName: p.candidatePerson.firstName, candidateLastName: p.candidatePerson.lastName })),
   );
 
-
-  const reignTeam = [`${mandate.owner.firstName} ${mandate.owner.lastName} (lead)`, ...mandate.assignedUsers.map((a) => `${a.user.firstName} ${a.user.lastName}`)];
-
   // Round 5 screen 09/13: the Candidates board is now the main view a mandate opens on.
   const flowTab = "candidates";
   const interviewsDone = ["OFFER", "FILLED"].includes(mandate.status);
