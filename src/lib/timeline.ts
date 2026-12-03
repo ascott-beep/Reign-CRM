@@ -1,6 +1,8 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
+import { label } from "@/lib/labels";
+import { candidateStageLabel, mandateStatusLabel } from "@/lib/rules";
 
 export type TimelineItem =
   | {
@@ -31,9 +33,12 @@ export type TimelineItem =
       kind: "stage_change";
       id: string;
       date: Date;
+      /** Already a display label (e.g. "Longlist"), not a raw enum code -- each producer below resolves it with the right domain's own label helper, since no single helper here can tell a CandidateProcessStage from a MandateStatus. */
       fromLabel: string | null;
       toLabel: string;
       actorName: string;
+      /** Round 9 bug 10: which mandate this candidate stage change was on, shown on the person's Timeline since a person can be in several mandates at once. */
+      context?: string | null;
     }
   | {
       kind: "file";
@@ -107,8 +112,8 @@ export async function getOpportunityTimeline(opportunityId: string, viewerId: st
       kind: "stage_change",
       id: h.id,
       date: h.changedAt,
-      fromLabel: h.fromStage,
-      toLabel: h.toStage,
+      fromLabel: h.fromStage ? label(h.fromStage) : null,
+      toLabel: label(h.toStage),
       actorName: `${h.changedBy.firstName} ${h.changedBy.lastName}`,
     })),
     ...documentLinks.map((l): TimelineItem => ({
@@ -125,7 +130,7 @@ export async function getOpportunityTimeline(opportunityId: string, viewerId: st
 }
 
 export async function getPersonTimeline(personId: string, viewerId: string): Promise<TimelineItem[]> {
-  const [activityLinks, taskLinks] = await Promise.all([
+  const [activityLinks, taskLinks, candidateStageHistory] = await Promise.all([
     prisma.activityPerson.findMany({
       where: { personId },
       include: { activity: { include: ACTIVITY_INCLUDE } },
@@ -135,6 +140,15 @@ export async function getPersonTimeline(personId: string, viewerId: string): Pro
     prisma.taskPerson.findMany({
       where: { personId, task: { status: { in: ["COMPLETED", "CANCELLED"] } } },
       include: { task: { include: { assignedUser: true } } },
+    }),
+    // Round 9 bug 10: "Add to mandate" (and every later stage move) wrote a
+    // CandidateProcessStageHistory row, but this timeline never read it back
+    // -- the row existed, nothing showed it. Included here since a candidate
+    // can be on several mandates, so each change says which one.
+    prisma.candidateProcessStageHistory.findMany({
+      where: { candidateProcess: { candidatePersonId: personId } },
+      include: { changedBy: true, candidateProcess: { include: { mandate: { select: { title: true } } } } },
+      take: 50,
     }),
   ]);
 
@@ -148,6 +162,15 @@ export async function getPersonTimeline(personId: string, viewerId: string): Pro
       status: l.task.status,
       completed: l.task.status === "COMPLETED",
       assigneeName: `${l.task.assignedUser.firstName} ${l.task.assignedUser.lastName}`,
+    })),
+    ...candidateStageHistory.map((h): TimelineItem => ({
+      kind: "stage_change",
+      id: h.id,
+      date: h.changedAt,
+      fromLabel: h.fromStage ? candidateStageLabel(h.fromStage) : null,
+      toLabel: candidateStageLabel(h.toStage),
+      actorName: `${h.changedBy.firstName} ${h.changedBy.lastName}`,
+      context: h.candidateProcess.mandate.title,
     })),
   ];
 
@@ -220,8 +243,12 @@ export async function getMandateTimeline(mandateId: string, viewerId: string): P
       kind: "stage_change",
       id: h.id,
       date: h.changedAt,
-      fromLabel: h.fromStatus,
-      toLabel: h.toStatus,
+      // Round 9 bug 10 cleanup: MandateStatus has no label() override (Section 1
+      // left it to mandateStatusLabel() on purpose), so this used to fall through
+      // to humanizeEnum and show e.g. "Brief Received" instead of the board's own
+      // "Brief" -- the same split-vocabulary bug Section 1 fixed everywhere else.
+      fromLabel: h.fromStatus ? mandateStatusLabel(h.fromStatus) : null,
+      toLabel: mandateStatusLabel(h.toStatus),
       actorName: `${h.changedBy.firstName} ${h.changedBy.lastName}`,
     })),
     ...documentLinks.map((l): TimelineItem => ({

@@ -19,8 +19,12 @@ async function getNavCounts(workspaceId: string, userId: string): Promise<NavCou
     prisma.task.count({
       where: { workspaceId, assignedUserId: userId, status: { in: ["TODO", "IN_PROGRESS"] }, dueDate: { lte: endOfToday } },
     }),
-    prisma.mandate.count({ where: { workspaceId, status: { notIn: ["FILLED", "CANCELLED", "ON_HOLD"] } } }),
-    prisma.opportunity.count({ where: { workspaceId, stage: { notIn: ["WON", "LOST", "ON_HOLD"] } } }),
+    prisma.mandate.count({ where: { workspaceId, archivedAt: null, status: { notIn: ["FILLED", "CANCELLED", "ON_HOLD"] } } }),
+    // Round 9 bug 12: this never excluded archived opportunities, so an
+    // archived one sitting in an open stage was counted here but correctly
+    // left out of the Opportunities page's own "N open" (which filters
+    // archivedAt: null) -- the sidebar read one higher than the page.
+    prisma.opportunity.count({ where: { workspaceId, archivedAt: null, stage: { notIn: ["WON", "LOST", "ON_HOLD"] } } }),
     // Round 2 section 5 added reviewState, this now counts signals actually waiting for review, not just "recent".
     // Must match the Intelligence page's own "To review" count exactly (same filter, including archivedAt).
     prisma.intelligenceItem.count({ where: { workspaceId, archivedAt: null, reviewState: "PENDING_REVIEW" } }),

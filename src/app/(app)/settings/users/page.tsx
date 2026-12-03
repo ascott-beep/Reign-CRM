@@ -27,12 +27,6 @@ const STATUS_TEXT: Record<UserStatus, string> = {
   DEACTIVATED: "text-[var(--color-muted)]",
 };
 
-const ROLE_FOOTNOTES = [
-  "Admin: everything, including settings, deleting records and managing users.",
-  "Consultant: can create and edit records, can't change workspace settings.",
-  "Read only: can view everything, can't make changes.",
-];
-
 function statusText(u: { passwordHash: string | null; lastLoginAt: Date | null; createdAt: Date }, status: UserStatus): string {
   if (status === "INVITED") return `Invited ${formatRelativeToNowStrict(u.createdAt, { addSuffix: true })}`;
   if (status === "DEACTIVATED") return "Deactivated";
@@ -117,8 +111,6 @@ export default async function SettingsUsersPage() {
           );
         })}
       </section>
-
-      <p className="text-[13px] text-[var(--color-muted)]">{ROLE_FOOTNOTES.join(" ")}</p>
     </div>
   );
 }

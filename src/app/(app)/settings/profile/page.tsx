@@ -18,8 +18,7 @@ export default async function ProfilePage() {
 
   return (
     <div className="max-w-xl">
-      <h2 className="m-0 text-lg font-medium text-[var(--color-ink)]">My profile</h2>
-      <p className="mt-1 mb-6 text-sm text-[var(--color-ink-subtle)]">How you appear to the team and how you sign in.</p>
+      <h2 className="m-0 mb-6 text-lg font-medium text-[var(--color-ink)]">My profile</h2>
 
       <Card className="mb-5">
         <CardContent className="pt-4">
@@ -29,7 +28,6 @@ export default async function ProfilePage() {
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--color-navy)] text-[13px] font-semibold text-[var(--color-navy-ink)]">
                 {initials(record.firstName, record.lastName)}
               </span>
-              <p className="text-xs text-[var(--color-ink-subtle)]">Photo upload isn&apos;t set up yet. Your initials show instead.</p>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
@@ -60,7 +58,6 @@ export default async function ProfilePage() {
                 </SelectContent>
               </Select>
               <input type="hidden" name="timezone" value="Europe/London" />
-              <p className="text-xs text-[var(--color-ink-subtle)]">Atlas runs on UK time everywhere, so every date and time in the app lines up.</p>
             </div>
 
             <div>

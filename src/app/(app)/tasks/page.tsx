@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/permissions";
 import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
-import { isBeforeTodayInLondon, isTodayInLondon } from "@/lib/datetime";
+import { isBeforeTodayInLondon, isTodayInLondon, isThisWeekInLondon } from "@/lib/datetime";
 import { TaskListSection } from "./task-list-section";
 import { QuickAddTask } from "./quick-add";
 import { LinkSegmentedToggle } from "@/components/ui/segmented-toggle";
@@ -55,16 +55,21 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
 
   const overdue = openTasks.filter((t) => isBeforeTodayInLondon(t.dueDate));
   const dueToday = openTasks.filter((t) => isTodayInLondon(t.dueDate));
-  const upcoming = openTasks.filter((t) => !isBeforeTodayInLondon(t.dueDate) && !isTodayInLondon(t.dueDate));
+  const thisWeek = openTasks.filter((t) => isThisWeekInLondon(t.dueDate));
+  const upcoming = openTasks.filter((t) => !isBeforeTodayInLondon(t.dueDate) && !isTodayInLondon(t.dueDate) && !isThisWeekInLondon(t.dueDate));
 
   const todayText = dueToday.length === 0 ? "nothing due today" : `${dueToday.length} due today`;
+  // Round 9 bug 7: say whose count this is -- "mine" and "team" show
+  // different totals for the same workspace, which read as a bug (mismatching
+  // the Overview's own overdue count) until the subtitle says which one it is.
+  const overdueText = view === "mine" ? `${overdue.length} overdue for you` : `${overdue.length} overdue`;
   const query: Record<string, string> = { view, ...(personId ? { person: personId } : {}) };
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Tasks"
-        description={`${overdue.length} overdue · ${todayText}`}
+        description={`${overdueText} · ${todayText}`}
         actions={
           <>
             <LinkSegmentedToggle
@@ -97,6 +102,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             groups={[
               { key: "overdue", label: "Overdue", tasks: overdue, warn: true },
               { key: "today", label: "Today", tasks: dueToday },
+              { key: "thisWeek", label: "This week", tasks: thisWeek },
             ]}
             emptyText="No tasks here."
           />

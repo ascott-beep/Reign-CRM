@@ -18,7 +18,7 @@ import { formatMoney } from "@/lib/utils";
 import { noticePeriodDisplayLabel } from "@/lib/notice-period";
 import { getPersonTimeline } from "@/lib/timeline";
 import { formatDateTime } from "@/lib/datetime";
-import { candidateNextStepFallback, candidateNextStepFallbackUrgent, LIVE_MANDATE_STATUSES } from "@/lib/rules";
+import { candidateNextStepFallback, candidateNextStepFallbackUrgent, LIVE_MANDATE_STATUSES, mandateStatusLabel } from "@/lib/rules";
 import { nextActionStatus } from "@/lib/next-action-status";
 import { MergeButton } from "../merge-button";
 import { AddToMandateDialog, type MandateOption } from "../add-to-mandate-dialog";
@@ -135,6 +135,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
       createdBy: true,
       candidateProfile: { include: { sectorExperience: { include: { sector: true } } } },
       clientContactProfile: { include: { coveredPortfolioCompanies: { include: { organization: true } } } },
+      organizationAssociations: { where: { isCurrent: true }, select: { stakeholderRoles: true }, take: 1 },
       currentOrganizationOverride: true,
       employmentHistories: { include: { organization: true }, orderBy: { startDate: "desc" } },
       practiceAreas: { include: { practiceArea: true } },
@@ -265,7 +266,14 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
 
   const contactEmpty = !person.primaryEmail && !person.primaryPhone && !person.linkedinUrl;
 
-  const roleAtFirmEmpty = !person.clientContactProfile || (!person.clientContactProfile.roleAtFirm && !person.clientContactProfile.decisionRole && !person.clientContactProfile.relationship);
+  // Round 9 bug 6: the People list's role column falls back to the
+  // organisation's own stakeholder role (set from the organisation record,
+  // not this one) when there's no ClientContactProfile yet -- this card used
+  // to ignore that fallback entirely and say "Add" even when the list was
+  // already showing a role for the same person.
+  const stakeholderRole = person.organizationAssociations[0]?.stakeholderRoles[0] ?? null;
+  const roleAtFirmEmpty =
+    !person.clientContactProfile || (!person.clientContactProfile.roleAtFirm && !person.clientContactProfile.decisionRole && !person.clientContactProfile.relationship && !stakeholderRole);
   const coveredCompanies = person.clientContactProfile?.coveredPortfolioCompanies ?? [];
 
   const searchesTabContent = (
@@ -317,7 +325,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
           <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Meeting" defaultType="MEETING" />
           <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Note" defaultType="NOTE" />
         </div>
-        <Timeline items={timeline} emptyLabel="Nothing logged yet, use “Log activity” above to record a call, email, or note." />
+        <Timeline items={timeline} emptyLabel="Nothing logged yet." />
       </div>
     </>
   );
@@ -346,7 +354,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
                     {m.title}
                   </Link>
                 </TableCell>
-                <TableCell>{label(m.status)}</TableCell>
+                <TableCell>{mandateStatusLabel(m.status)}</TableCell>
               </TableRow>
             ))}
             {contactOpportunities.map((o) => (
@@ -369,7 +377,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
   );
 
   const timelineTabContent = (
-    <TimelineSearchBox items={timeline} emptyLabel="Nothing logged yet, use “Log activity” above to record a call, email, or note.">
+    <TimelineSearchBox items={timeline} emptyLabel="Nothing logged yet.">
       <div className="mb-3 flex flex-wrap gap-2">
         <AddCallNotesDialog
           recordContext={{ personId: person.id }}
@@ -524,7 +532,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
       {isClientContact ? (
         <>
           <FactCard title="Role at the firm" editHref={`/people/${person.id}/edit`} isEmpty={roleAtFirmEmpty}>
-            <FactRow label="Role" value={person.clientContactProfile?.roleAtFirm ? label(person.clientContactProfile.roleAtFirm) : ""} />
+            <FactRow label="Role" value={person.clientContactProfile?.roleAtFirm ? label(person.clientContactProfile.roleAtFirm) : stakeholderRole ? label(stakeholderRole) : ""} />
             <FactRow label="Decision role" value={person.clientContactProfile?.decisionRole ? label(person.clientContactProfile.decisionRole) : ""} />
             <FactRow label="Relationship" value={person.clientContactProfile?.relationship ? label(person.clientContactProfile.relationship) : ""} />
           </FactCard>
@@ -601,12 +609,12 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
             {person.archivedAt ? <Badge tone="neutral">Archived</Badge> : null}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-[var(--color-ink2)]">
-            {currentTitle(person) ? (
+            {currentTitle(person) || company ? (
               <span>
                 {currentTitle(person)}
                 {company ? (
                   <>
-                    {" at "}
+                    {currentTitle(person) ? " at " : "At "}
                     {company.id ? (
                       <Link href={`/organisations/${company.id}`} className="text-[var(--color-ink2)] underline">
                         {company.name}

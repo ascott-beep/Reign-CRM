@@ -35,6 +35,7 @@ export default async function EditPersonPage({ params }: { params: Promise<{ id:
         users={users}
         sectors={sectors}
         presetOrganizationName={person.currentOrganizationOverride?.name}
+        personId={person.id}
         cancelHref={`/people/${person.id}`}
         submitLabel="Save changes"
         defaultValues={{

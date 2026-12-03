@@ -81,7 +81,7 @@ function CandidateOfferCard({ row }: { row: CandidateRow }) {
 
 export function OfferTab({ candidates }: { candidates: CandidateRow[] }) {
   if (candidates.length === 0) {
-    return <EmptyState title="No candidates at offer stage yet" description="Offer details show here once a candidate reaches Offer." />;
+    return <EmptyState title="No offer yet" />;
   }
 
   const current = candidates[0]!;

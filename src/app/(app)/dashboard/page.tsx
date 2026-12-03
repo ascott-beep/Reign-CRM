@@ -214,7 +214,11 @@ export default async function DashboardPage() {
   const oldestOverdueDetail = oldestOverdueTask ? `${oldestOverdueTask.title}, due ${formatShortDate(oldestOverdueTask.dueDate)}` : "";
 
   const todayRows = [
-    { count: overdueTasksCount, label: "Overdue tasks", detail: oldestOverdueDetail, href: "/tasks?filter=overdue", tone: "warn" as const },
+    // Round 9 bug 7: this counts overdue tasks for everyone, so it has to land
+    // on the Tasks page's team view too -- it used to open "mine" instead,
+    // which almost never shows the same number and made the two pages look
+    // like they disagreed.
+    { count: overdueTasksCount, label: "Overdue tasks", detail: oldestOverdueDetail, href: "/tasks?view=team", tone: "warn" as const },
     { count: waitingOnYou.length, label: "Candidates waiting on you", detail: waitingDetail, href: "/mandates", tone: "ink" as const },
     { count: offersToChase.length, label: "Offers to chase", detail: offerDetail, href: "/mandates", tone: "ink" as const },
     { count: oppsNoNextStep.length, label: "Opportunities with no next step", detail: oppDetail, href: "/opportunities", tone: "ink" as const },

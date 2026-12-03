@@ -28,11 +28,12 @@ import {
   daysPerStage,
   opportunityProbability,
   chanceOfWinningLabel,
+  mandateStatusLabel,
 } from "@/lib/rules";
 import { formatDate, formatAuditWhen } from "@/lib/datetime";
 import { describeAuditLog } from "@/lib/audit";
 import { UploadDocumentDialog } from "../../documents/upload-document-dialog";
-import { Composer } from "../../activities/composer";
+import { RecordTimelineCard } from "@/components/ui/record-timeline-card";
 import { OpportunityHeaderActions } from "../opportunity-header-actions";
 import { OpportunityStageBar } from "../opportunity-stage-bar";
 import { isAiConfigured } from "@/lib/ai-config";
@@ -58,14 +59,13 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
   });
   if (!opportunity) notFound();
 
-  const [timeline, documents, auditLogs, stageHistory, mailboxConnection, openTasks] = await Promise.all([
+  const [timeline, documents, auditLogs, stageHistory, openTasks] = await Promise.all([
     getOpportunityTimeline(opportunity.id, user.id),
     prisma.documentOpportunity.findMany({ where: { opportunityId: opportunity.id }, include: { document: true } }),
     canViewAuditLog(user.role)
       ? prisma.auditLog.findMany({ where: { entityType: "Opportunity", entityId: opportunity.id }, include: { actor: true }, orderBy: { timestamp: "desc" } })
       : Promise.resolve([]),
     prisma.opportunityStageHistory.findMany({ where: { opportunityId: opportunity.id }, orderBy: { changedAt: "asc" } }),
-    prisma.mailboxConnection.findFirst({ where: { userId: user.id, emailSyncEnabled: true, status: "ACTIVE" } }),
     prisma.task.findMany({
       where: { opportunities: { some: { opportunityId: opportunity.id } }, status: { in: ["TODO", "IN_PROGRESS"] }, archivedAt: null },
       include: { assignedUser: true },
@@ -247,7 +247,46 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
         </TabsList>
 
         <TabsContent value="activity">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+            {/* Round 9 R9OppRecord: one Timeline card (log buttons, filter chips,
+                history) in the main column; Next up sits above it. Key facts and
+                Client side move to the right-hand column below. */}
+            <div className="flex flex-col gap-4 lg:order-1">
+              {!opportunity.wonMandateId ? (
+                <NextUpCard
+                  tasks={openTasks.map((t) => ({
+                    id: t.id,
+                    title: t.title,
+                    dueDate: t.dueDate,
+                    status: t.status,
+                    assigneeName: `${t.assignedUser.firstName} ${t.assignedUser.lastName}`,
+                  }))}
+                  newTaskHref={`/tasks/new?opportunityId=${opportunity.id}`}
+                />
+              ) : null}
+
+              {!opportunity.wonMandateId ? (
+                <RecordTimelineCard
+                  linkContext={{ opportunityId: opportunity.id, organizationId: opportunity.hiringOrganizationId }}
+                  currentUserId={user.id}
+                  people={composerPeople}
+                  callNotesContext={{ opportunityId: opportunity.id }}
+                  callNotesWithPeopleDefault={callNotesWithPeopleDefault}
+                  callNotesAllPeople={allPeopleOptions}
+                  callNotesAiConfigured={aiConfigured}
+                  items={timeline}
+                  emptyLabel="Nothing logged yet."
+                />
+              ) : (
+                <Card>
+                  <CardContent className="pt-4">
+                    <h3 className="mb-3.5 text-sm font-semibold">History</h3>
+                    <HistoryWithFilters items={timeline} emptyLabel="Nothing logged yet." />
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+
             {/* Round 6 Q5 (R6 screen 04): "Key facts show everything; no More details
                 expander." For the common open, unconverted case this is exactly the
                 field list and order from the screenshot (Client, Portfolio company if
@@ -257,9 +296,15 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                 list, so they're no longer shown here (still visible/editable via Edit);
                 Lost/On hold/already-converted, which no R6 screen covers, keep plain
                 equivalents of what they showed before, just without the expander. */}
+            <div className="flex flex-col gap-4 lg:order-2">
             <Card>
               <CardContent className="flex flex-col gap-3 pt-4">
-                <h3 className="text-sm font-semibold">Key facts</h3>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold">Key facts</h3>
+                  <Link href={`/opportunities/${opportunity.id}/edit`} className="text-[13px] text-[var(--color-accent)]">
+                    Edit
+                  </Link>
+                </div>
                 <dl className="grid grid-cols-1 gap-2 text-sm">
                   <div className="flex justify-between gap-2">
                     <dt className="text-[var(--color-ink-subtle)]">Client</dt>
@@ -302,7 +347,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                         <dt className="text-[var(--color-ink-subtle)]">Live search</dt>
                         <dd className="truncate text-right">
                           <Link href={`/mandates/${opportunity.wonMandate.id}`} className="text-[var(--color-accent)]">
-                            {opportunity.wonMandate.reference} · {label(opportunity.wonMandate.status)}
+                            {opportunity.wonMandate.reference} · {mandateStatusLabel(opportunity.wonMandate.status)}
                           </Link>
                         </dd>
                       </div>
@@ -367,41 +412,36 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
               </CardContent>
             </Card>
 
-            {/* Main column — composer, then Next up, then History (section 4). Round 4 screen 09: a won-and-converted opportunity shows History only -- no composer, no Next up, no stage changes. */}
-            <div className="flex flex-col gap-4">
-              {!opportunity.wonMandateId ? (
-                <>
-                  <Composer
-                    linkContext={{ opportunityId: opportunity.id, organizationId: opportunity.hiringOrganizationId }}
-                    currentUserId={user.id}
-                    people={composerPeople}
-                    documentLinkField="opportunityId"
-                    hasMailboxConnection={Boolean(mailboxConnection)}
-                    callNotesContext={{ opportunityId: opportunity.id }}
-                    callNotesWithPeopleDefault={callNotesWithPeopleDefault}
-                    callNotesAllPeople={allPeopleOptions}
-                    callNotesAiConfigured={aiConfigured}
-                  />
-
-                  <NextUpCard
-                    tasks={openTasks.map((t) => ({
-                      id: t.id,
-                      title: t.title,
-                      dueDate: t.dueDate,
-                      status: t.status,
-                      assigneeName: `${t.assignedUser.firstName} ${t.assignedUser.lastName}`,
-                    }))}
-                    newTaskHref={`/tasks/new?opportunityId=${opportunity.id}`}
-                  />
-                </>
-              ) : null}
-
+            {opportunity.leadContactPerson ? (
               <Card>
-                <CardContent className="pt-4">
-                  <h3 className="mb-3.5 text-sm font-semibold">History</h3>
-                  <HistoryWithFilters items={timeline} emptyLabel="Nothing logged yet, use the composer above to log a call, note, email or file." />
+                <CardContent className="flex flex-col gap-3 pt-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold">Client side</h3>
+                    <Link href={`/opportunities/${opportunity.id}/edit`} className="text-[13px] text-[var(--color-accent)]">
+                      Edit
+                    </Link>
+                  </div>
+                  <dl className="grid grid-cols-1 gap-2 text-sm">
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-[var(--color-ink-subtle)]">Contact</dt>
+                      <dd className="truncate text-right">
+                        <PersonHoverCard personId={opportunity.leadContactPerson.id} firstName={opportunity.leadContactPerson.firstName} lastName={opportunity.leadContactPerson.lastName}>
+                          <Link href={`/people/${opportunity.leadContactPerson.id}`} className="text-[var(--color-accent)]">
+                            {opportunity.leadContactPerson.firstName} {opportunity.leadContactPerson.lastName}
+                          </Link>
+                        </PersonHoverCard>
+                      </dd>
+                    </div>
+                    {opportunity.leadContactPerson.clientContactProfile?.roleAtFirm ? (
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-[var(--color-ink-subtle)]">Role</dt>
+                        <dd>{label(opportunity.leadContactPerson.clientContactProfile.roleAtFirm)}</dd>
+                      </div>
+                    ) : null}
+                  </dl>
                 </CardContent>
               </Card>
+            ) : null}
             </div>
           </div>
         </TabsContent>
@@ -440,8 +480,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
           <TabsContent value="audit">
             <Card>
               <CardContent className="pt-4">
-                <h3 className="text-base font-semibold">Changes to this opportunity</h3>
-                <p className="mb-3.5 mt-0.5 text-sm text-[var(--color-ink-subtle)]">Every edit and stage move, newest first.</p>
+                <h3 className="mb-3.5 text-base font-semibold">Changes to this opportunity</h3>
                 {auditLogs.length === 0 ? (
                   <EmptyState title="No audit history" />
                 ) : (

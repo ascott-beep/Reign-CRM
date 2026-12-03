@@ -13,7 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { label } from "@/lib/labels";
 import { initials } from "@/lib/utils";
-import { candidatePlainStatus, isCandidateHidden, orgShortName, fitLabel } from "@/lib/rules";
+import { candidatePlainStatus, isCandidateHidden, orgShortName, fitLabel, LIVE_MANDATE_STATUSES } from "@/lib/rules";
+import { formatRelativeShort } from "@/lib/datetime";
 import { PersonDuplicateTag } from "./duplicate-tag";
 import { isAiConfigured } from "@/lib/ai-config";
 import { PeopleCvDropzone } from "./people-cv-dropzone";
@@ -47,6 +48,14 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
 
   const fix = typeof sp.fix === "string" ? sp.fix : undefined;
 
+  // Round 9 R9ClientContacts: the client-contacts tab sorts by its own
+  // columns (default Last contact) rather than the fixed updatedAt-desc
+  // order the other tabs use, so it fetches every matching row and sorts
+  // in JS instead of leaning on the database LIMIT below.
+  const isClientContactsTab = tabKey === "client-contacts";
+  const sortKey = isClientContactsTab && typeof sp.sort === "string" ? sp.sort : "lastContact";
+  const sortDir = sp.dir === "asc" ? "asc" : "desc";
+
   const where: Prisma.PersonWhereInput = { workspaceId: user.workspaceId, archivedAt: null };
   if (tab.personType) where.personTypes = { has: tab.personType };
   if (typeFilter.length > 0) where.personTypes = { hasSome: typeFilter as PersonType[] };
@@ -75,7 +84,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
     prisma.person.findMany({
       where,
       orderBy: { updatedAt: "desc" },
-      take: take + 1,
+      take: isClientContactsTab ? undefined : take + 1,
       select: {
         id: true,
         firstName: true,
@@ -92,6 +101,9 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
           select: { stage: true, mandate: { select: { hiringOrganization: { select: { name: true } } } } },
           orderBy: { updatedAt: "desc" },
         },
+        mandateStakeholder: { where: { mandate: { status: { in: [...LIVE_MANDATE_STATUSES] } } }, select: { mandateId: true } },
+        mandatesAsHiringManager: { where: { status: { in: [...LIVE_MANDATE_STATUSES] } }, select: { id: true } },
+        activities: { select: { activity: { select: { occurredAt: true } } }, orderBy: { activity: { occurredAt: "desc" } }, take: 1 },
       },
     }),
   ]);
@@ -110,9 +122,51 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
     }
   }
 
-  const hasMore = people.length > take;
-  const rows = people.slice(0, take);
+  type ClientContactSortable = { roleInHiring: string | null; searchesCount: number; lastContactAt: Date | null };
+  function clientContactSortValue(p: (typeof people)[number] & ClientContactSortable, key: string): string | number {
+    switch (key) {
+      case "name":
+        return `${p.firstName} ${p.lastName}`.toLowerCase();
+      case "organisation":
+        return (p.currentOrganizationOverride?.name ?? p.organizationAssociations[0]?.organization.name ?? "").toLowerCase();
+      case "role":
+        return p.roleInHiring?.toLowerCase() ?? "";
+      case "searches":
+        return p.searchesCount;
+      case "owner":
+        return p.relationshipOwner ? `${p.relationshipOwner.firstName} ${p.relationshipOwner.lastName}`.toLowerCase() : "";
+      case "lastContact":
+      default:
+        return p.lastContactAt ? p.lastContactAt.getTime() : -Infinity;
+    }
+  }
+
+  const peopleWithClientContactFields = people.map((p) => ({
+    ...p,
+    roleInHiring: p.organizationAssociations[0]?.stakeholderRoles?.[0] ? label(p.organizationAssociations[0].stakeholderRoles[0]) : null,
+    searchesCount: new Set([...p.mandateStakeholder.map((s) => s.mandateId), ...p.mandatesAsHiringManager.map((m) => m.id)]).size,
+    lastContactAt: p.activities[0]?.activity.occurredAt ?? null,
+  }));
+
+  if (isClientContactsTab) {
+    peopleWithClientContactFields.sort((a, b) => {
+      const av = clientContactSortValue(a, sortKey);
+      const bv = clientContactSortValue(b, sortKey);
+      const cmp = typeof av === "string" ? av.localeCompare(bv as string) : (av as number) - (bv as number);
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }
+
+  const hasMore = peopleWithClientContactFields.length > take;
+  const rows = peopleWithClientContactFields.slice(0, take);
   const aiConfigured = isAiConfigured();
+
+  function sortHref(key: string) {
+    const nextDir = sortKey === key && sortDir === "desc" ? "asc" : "desc";
+    const params = new URLSearchParams({ tab: tabKey, sort: key, dir: nextDir });
+    if (q) params.set("q", q);
+    return `/people?${params}`;
+  }
 
   const filterGroups = [
     {
@@ -146,7 +200,6 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
     <div className="flex flex-col gap-6">
       <PageHeader
         title="People"
-        description="Candidates and client contacts"
         actions={
           <>
             {canExport(user.role) ? (
@@ -190,7 +243,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
           <form action="/people" method="GET">
             {tabKey !== "all" ? <input type="hidden" name="tab" value={tabKey} /> : null}
             <label className="flex h-9 items-center gap-2 rounded-[4px] border border-[var(--color-line)] bg-[var(--color-card)] px-3.5 text-[13px] text-[var(--color-muted)]">
-              <Input name="q" defaultValue={q} placeholder="Filter by name, title or company" className="h-auto w-60 border-0 bg-transparent p-0 text-[var(--color-ink)] shadow-none focus-visible:ring-0" />
+              <Input name="q" defaultValue={q} placeholder="Search" className="h-auto w-60 border-0 bg-transparent p-0 text-[var(--color-ink)] shadow-none focus-visible:ring-0" />
             </label>
           </form>
           <FilterPopover groups={filterGroups} selected={{ type: typeFilter, status: statusFilter, fit: fitFilter }} resultCount={rows.length} resultNoun="people" />
@@ -210,6 +263,50 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
             </Button>
           }
         />
+      ) : isClientContactsTab ? (
+        <div className="overflow-hidden rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)]">
+          <div className="grid grid-cols-[minmax(0,1.7fr)_minmax(0,1.1fr)_140px_100px_130px_130px] gap-4 border-b border-[var(--color-line)] px-5 py-2.5 text-xs text-[var(--color-muted)]">
+            {(
+              [
+                ["name", "Name"],
+                ["organisation", "Organisation"],
+                ["role", "Role in hiring"],
+                ["searches", "Searches"],
+                ["lastContact", "Last contact"],
+                ["owner", "Owner"],
+              ] as const
+            ).map(([key, colLabel]) => (
+              <Link key={key} href={sortHref(key)} className="flex items-center gap-1 text-[var(--color-muted)] no-underline hover:text-[var(--color-ink2)]">
+                {colLabel}
+                {sortKey === key ? <span className="text-[10px]">{sortDir === "asc" ? "▲" : "▼"}</span> : null}
+              </Link>
+            ))}
+          </div>
+          {rows.map((p) => {
+            const orgName = p.currentOrganizationOverride?.name ?? p.organizationAssociations[0]?.organization.name ?? null;
+            const dup = duplicates.get(p.id);
+            return (
+              <div key={p.id} className="grid grid-cols-[minmax(0,1.7fr)_minmax(0,1.1fr)_140px_100px_130px_130px] items-center gap-4 border-b border-[var(--color-line)] px-5 py-3 text-[13.5px] last:border-b-0">
+                <Link href={`/people/${p.id}`} className="flex min-w-0 items-center gap-3 text-[var(--color-ink)] no-underline">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-chip)] text-[11px] font-semibold text-[var(--color-ink2)]">
+                    {initials(p.firstName, p.lastName)}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate">
+                      {p.firstName} {p.lastName}
+                    </span>
+                    <span className="block truncate text-xs text-[var(--color-muted)]">{p.headlineOverride?.split(",")[0] ?? p.employmentHistories[0]?.jobTitle ?? ""}</span>
+                  </span>
+                </Link>
+                <span className="truncate text-[var(--color-ink2)]">{orgName ?? ""}</span>
+                <span>{dup ? <PersonDuplicateTag personId={p.id} survivorId={dup.survivorId} survivorName={dup.survivorName} /> : p.roleInHiring ? <Badge tone="neutral">{p.roleInHiring}</Badge> : null}</span>
+                <span className="text-[var(--color-ink2)]">{p.searchesCount > 0 ? `${p.searchesCount} live` : ""}</span>
+                <span className="truncate text-[var(--color-ink2)]">{p.lastContactAt ? formatRelativeShort(p.lastContactAt) : ""}</span>
+                <span className="truncate text-[var(--color-ink2)]">{p.relationshipOwner ? `${p.relationshipOwner.firstName} ${p.relationshipOwner.lastName}` : "Unowned"}</span>
+              </div>
+            );
+          })}
+        </div>
       ) : (
         <div className="overflow-hidden rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)]">
           <div className="grid grid-cols-[minmax(0,1.7fr)_minmax(0,1.1fr)_110px_120px_90px_minmax(0,1.2fr)_110px] gap-4 border-b border-[var(--color-line)] px-5 py-2.5 text-xs text-[var(--color-muted)]">

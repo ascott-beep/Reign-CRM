@@ -35,9 +35,10 @@ export function formatMoney(
 }
 
 /**
- * Round 5 Part A item 2 — no "≈" or "~" before a converted amount; the fact
- * that it is converted is said in the nearby label ("in EUR") instead, via
- * convertedLabel() below.
+ * Round 5 Part A item 2 — no "≈" or "~" before a converted amount; Round 9
+ * bug 1 removed the "in {currency}" label that used to sit next to it too
+ * (see convertedLabel below) — a converted total now reads exactly like a
+ * native one, in the one workspace currency, with no extra text.
  */
 export function formatConvertedMoney(amount: number, _approx: boolean, currency: string) {
   return formatMoney(amount, currency);
@@ -63,9 +64,16 @@ export function formatMoneyCompact(
   }
 }
 
-/** Appends "in {currency}" to a label when the figure next to it is a converted total. */
-export function convertedLabel(label: string, approx: boolean, currency: string) {
-  return approx ? `${label} in ${currency}` : label;
+/**
+ * Round 9 bug 1: totals used to read "Fees placed in EUR" whenever any of
+ * the underlying records were in a different currency from the workspace's
+ * one display currency. The brief asks for the converted figure shown with
+ * its symbol only, no "in EUR" text, so this is now a no-op kept only so
+ * call sites (which still compute `approx`, e.g. for a tooltip) don't need
+ * to change.
+ */
+export function convertedLabel(label: string, _approx: boolean, _currency: string) {
+  return label;
 }
 
 export function humanizeEnum(value: string | null | undefined) {

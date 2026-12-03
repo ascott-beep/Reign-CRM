@@ -10,10 +10,11 @@ import { label } from "@/lib/labels";
 import { formatMoney } from "@/lib/utils";
 import { normalizeExchangeRates, convertAmount } from "@/lib/currency";
 import { DESK_COOKIE } from "@/lib/desk-cookie";
-import { orgShortName, OPEN_OPPORTUNITY_STAGES, weightedOpportunityValue } from "@/lib/rules";
+import { orgShortName, OPEN_OPPORTUNITY_STAGES, weightedOpportunityValue, mandateStatusLabel } from "@/lib/rules";
 import { Download } from "lucide-react";
 import { PeriodPicker } from "./period-picker";
 import type { Metadata } from "next";
+import type { MandateStatus } from "@prisma/client";
 
 export const metadata: Metadata = { title: "Reports" };
 
@@ -214,7 +215,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </div>
 
       <div className="flex flex-wrap items-stretch gap-4">
-        <Panel title="Candidate funnel" description={`Share of the ${totalEntered} candidates entered who reached each stage`}>
+        <Panel title="Candidate funnel">
           {totalEntered === 0 ? (
             <p className="text-sm text-[var(--color-muted)]">No candidates entered this period.</p>
           ) : (
@@ -223,19 +224,19 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             ))
           )}
         </Panel>
-        <Panel title="Opportunity pipeline" description="Open opportunities by owner and source">
+        <Panel title="Opportunity pipeline">
           {openOpportunities.length === 0 ? (
             <p className="text-sm text-[var(--color-muted)]">No open opportunities this period.</p>
           ) : (
             <div className="flex flex-col gap-4">
               <div>
-                <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-[var(--color-muted)]">By owner</p>
+                <p className="mb-1 text-[11px] font-medium tracking-wide text-[var(--color-muted)]">By owner</p>
                 {[...byOwner.entries()].map(([k, v]) => (
                   <CountBar key={k} rowLabel={k} count={v} max={maxByOwner} />
                 ))}
               </div>
               <div>
-                <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-[var(--color-muted)]">By source</p>
+                <p className="mb-1 text-[11px] font-medium tracking-wide text-[var(--color-muted)]">By source</p>
                 {[...bySource.entries()].map(([k, v]) => (
                   <CountBar key={k} rowLabel={k} count={v} max={maxBySource} />
                 ))}
@@ -246,7 +247,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </div>
 
       <div className="flex flex-wrap items-stretch gap-4">
-        <Panel title="Data quality" description="Workspace-wide">
+        <Panel title="Data quality">
           <div className="flex flex-col">
             {dataQuality.map((d, i) => (
               <div key={d.label} className={`flex items-center justify-between gap-3 py-2.5 ${i > 0 ? "border-t border-[var(--color-line)]" : ""}`}>
@@ -272,7 +273,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             <div className="flex flex-col">
               {[...mandatesByStatus.entries()].map(([status, count], i) => (
                 <div key={status} className={`flex items-center justify-between py-2 text-[13.5px] ${i > 0 ? "border-t border-[var(--color-line)]" : ""}`}>
-                  <span>{label(status)}</span>
+                  <span>{mandateStatusLabel(status as MandateStatus)}</span>
                   <span className="text-[var(--color-muted)]">{count}</span>
                 </div>
               ))}
@@ -294,11 +295,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           )}
         </Panel>
       </div>
-
-      <p className="text-xs text-[var(--color-muted)]">
-        Monetary totals are converted using manually maintained exchange rates (Settings &gt; Workspace), there is no live FX feed. Portfolio coverage, time-to-fill and
-        source-to-placement will become separate report pages linked from here.
-      </p>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { MoreHorizontal, Pencil } from "lucide-react";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { restrictToFirstScrollableAncestor } from "@dnd-kit/modifiers";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -67,7 +68,13 @@ function CardMenu({
           <MoreHorizontal className="h-4 w-4" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      {/*
+        React replays a portaled element's events along the React tree, not the
+        DOM tree -- so without this, selecting any item here (Convert to mandate
+        above all, since it opens a dialog the stray click then lands behind)
+        also bubbles up to the card's own onClick and navigates to the record.
+      */}
+      <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>Move to</DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
@@ -170,7 +177,18 @@ export function OpportunityBoard({
   }, [items]);
 
   function applyMove(id: string, toStage: string, extra?: Record<string, unknown>) {
-    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, stage: toStage } : i)));
+    // Round 9 bug 2: weightedValue is pre-computed server-side from the fee and
+    // the stage's probability, so moving a card client-side has to recompute it
+    // for the new stage too -- otherwise it keeps contributing its old stage's
+    // weighting to the destination column's total (and its own, once moved on
+    // again), which is what let "Contact identified" show a stale total.
+    setItems((prev) =>
+      prev.map((i) =>
+        i.id === id
+          ? { ...i, stage: toStage, weightedValue: (Number(i.estimatedFeeAmount ?? 0) * (OPPORTUNITY_STAGE_PROBABILITY[toStage] ?? 0)) / 100 }
+          : i,
+      ),
+    );
     changeOpportunityStageAction({ opportunityId: id, toStage, ...extra }).catch((e) => {
       setError(e instanceof Error ? e.message : "Failed to move opportunity.");
       setItems(initialOpportunities);
@@ -196,7 +214,14 @@ export function OpportunityBoard({
   return (
     <div className="flex flex-1 flex-col">
       {error ? <p className="mb-3 text-sm text-[var(--color-warn)]">{error}</p> : null}
-      <DndContext id="opportunity-board" sensors={sensors} onDragEnd={handleDragEnd}>
+      {/*
+        Round 9 bug 14: restrictToFirstScrollableAncestor clamps the dragged
+        card's translate to the board's own overflow-x-auto grid (its
+        nearest scrollable ancestor) -- it can no longer be dragged past the
+        board's own edges or off-screen; dnd-kit's own autoScroll (default
+        on) then scrolls that same container as the pointer nears its edge.
+      */}
+      <DndContext id="opportunity-board" sensors={sensors} onDragEnd={handleDragEnd} modifiers={[restrictToFirstScrollableAncestor]}>
         {/*
           R7 01: Tailwind's `xl` breakpoint is 1280px — at that width and up,
           the six columns are plain equal fractions (grid-cols-6) so they

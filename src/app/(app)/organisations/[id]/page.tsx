@@ -20,7 +20,7 @@ import { normalizeExchangeRates, convertedTotal } from "@/lib/currency";
 import { getOrganizationTimeline } from "@/lib/timeline";
 import { formatMonthYear, formatDate, formatDateTime, formatRelativeShort } from "@/lib/datetime";
 import { curatedStrategyLabel } from "@/lib/investor-strategy";
-import { LIVE_MANDATE_STATUSES, OPEN_OPPORTUNITY_STAGES } from "@/lib/rules";
+import { LIVE_MANDATE_STATUSES, OPEN_OPPORTUNITY_STAGES, mandateStatusLabel } from "@/lib/rules";
 import { UploadDocumentDialog } from "../../documents/upload-document-dialog";
 import { LogActivityDialog } from "../../activities/log-activity-dialog";
 import { OrganisationOverflowMenu } from "./organisation-overflow-menu";
@@ -91,8 +91,19 @@ function employeeRange(min: number | null, max: number | null) {
 
 type LeadershipRow = { personId: string; name: string; jobTitle: string; since: Date | null };
 
-function LeadershipTable({ rows }: { rows: LeadershipRow[] }) {
-  if (rows.length === 0) return <EmptyState title="No people linked" />;
+function LeadershipTable({ rows, organizationId }: { rows: LeadershipRow[]; organizationId: string }) {
+  if (rows.length === 0) {
+    return (
+      <EmptyState
+        title="No people linked"
+        action={
+          <Button asChild size="sm">
+            <Link href={`/people/new?organizationId=${organizationId}`}>Add person</Link>
+          </Button>
+        }
+      />
+    );
+  }
   return (
     <Table>
       <TableHeader>
@@ -257,7 +268,7 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <LogActivityDialog users={users} currentUserId={user.id} linkContext={{ organizationId: org.id, label: org.name }} />
+          <LogActivityDialog users={users} currentUserId={user.id} linkContext={{ organizationId: org.id, label: org.name }} trigger="Add call notes" defaultType="CALL" />
           <Button asChild>
             <Link href={`/opportunities/new?organizationId=${org.id}`}>New opportunity</Link>
           </Button>
@@ -322,14 +333,14 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
                 </div>
                 <div>
                   <h2 className="m-0 mb-2 text-base font-medium">People</h2>
-                  <LeadershipTable rows={leadershipRows} />
+                  <LeadershipTable rows={leadershipRows} organizationId={org.id} />
                 </div>
               </TabsContent>
             ) : null}
 
             {org.type === "PORTFOLIO_COMPANY" ? (
               <TabsContent value="leadership" className="flex flex-col gap-6">
-                <LeadershipTable rows={leadershipRows} />
+                <LeadershipTable rows={leadershipRows} organizationId={org.id} />
                 <div>
                   <h3 className="m-0 mb-2 text-sm font-medium">Recent</h3>
                   <Timeline items={timeline.slice(0, 2)} emptyLabel="Nothing logged yet." />
@@ -339,12 +350,12 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
 
             {org.type === "PE_FUND" ? (
               <TabsContent value="people">
-                <LeadershipTable rows={leadershipRows} />
+                <LeadershipTable rows={leadershipRows} organizationId={org.id} />
               </TabsContent>
             ) : null}
 
             <TabsContent value="timeline">
-              <Timeline items={timeline} emptyLabel="Nothing logged yet, use “Log activity” above to record a call, email, or note." />
+              <Timeline items={timeline} emptyLabel="Nothing logged yet." />
             </TabsContent>
 
             <TabsContent value="opportunities">
@@ -370,7 +381,7 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
                             {m.title}
                           </Link>
                         </TableCell>
-                        <TableCell>{label(m.status)}</TableCell>
+                        <TableCell>{mandateStatusLabel(m.status)}</TableCell>
                       </TableRow>
                     ))}
                     {openOpportunitiesForOrg.map((o) => (

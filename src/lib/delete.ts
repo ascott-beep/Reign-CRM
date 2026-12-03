@@ -15,10 +15,10 @@ export type DeleteImpact = {
 };
 
 const TYPE_LABEL: Record<DeletableType, string> = {
-  ORGANIZATION: "organisation",
-  PERSON: "person",
-  MANDATE: "mandate",
-  OPPORTUNITY: "opportunity",
+  ORGANIZATION: "Organisation",
+  PERSON: "Person",
+  MANDATE: "Mandate",
+  OPPORTUNITY: "Opportunity",
 };
 
 export function deletableTypeLabel(type: DeletableType) {
@@ -202,7 +202,7 @@ export async function listRecentlyDeleted(workspaceId: string): Promise<Recently
     ...opportunities.map((o) => ({
       type: "OPPORTUNITY" as const,
       id: o.id,
-      label: o.name,
+      label: o.potentialRoleTitle ?? o.name,
       subtitle: `${deletableTypeLabel("OPPORTUNITY")} · ${o.hiringOrganization.name}`,
       orgName: o.hiringOrganization.name,
       archivedAt: o.archivedAt!,

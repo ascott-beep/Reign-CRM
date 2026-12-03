@@ -6,13 +6,22 @@ import { Upload } from "lucide-react";
 import { useToast } from "@/components/shell/toast-provider";
 import { uploadDocumentAction } from "./actions";
 
-/** Round 4 screen 16 (R4MandateDocuments): "Drop files here or choose files" -- uploads straight away with a sensible display name, no dialog. */
+/**
+ * Round 4 screen 16 (R4MandateDocuments): "Drop files here or choose files"
+ * -- uploads straight away with a sensible display name, no dialog.
+ * Round 9 R9Documents: an empty Documents tab is this one drop zone and
+ * nothing else, shown bigger and centred (an upward arrow, "Drop files
+ * here", an "Upload" button) rather than the compact bar that still sits
+ * above the table once there are documents to list.
+ */
 export function DocumentDropzone({
   linkField,
   linkId,
+  empty = false,
 }: {
   linkField: "organizationId" | "personId" | "opportunityId" | "mandateId" | "candidateProcessId" | "intelligenceItemId";
   linkId: string;
+  empty?: boolean;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -56,24 +65,44 @@ export function DocumentDropzone({
         const file = e.dataTransfer.files?.[0];
         if (file) upload(file);
       }}
-      className={`flex items-center gap-3 rounded-[6px] border border-dashed px-5 py-4 ${dragging ? "border-[var(--color-accent)] bg-[var(--color-active)]" : "border-[var(--color-line)]"}`}
+      className={
+        empty
+          ? `flex flex-col items-center justify-center gap-2 rounded-[6px] border border-dashed px-5 py-10 text-center ${dragging ? "border-[var(--color-accent)] bg-[var(--color-active)]" : "border-[var(--color-line)]"}`
+          : `flex items-center gap-3 rounded-[6px] border border-dashed px-5 py-4 ${dragging ? "border-[var(--color-accent)] bg-[var(--color-active)]" : "border-[var(--color-line)]"}`
+      }
     >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-[var(--color-sunk)] text-[var(--color-muted)]">
-        <Upload className="h-4 w-4" />
-      </span>
-      <div className="text-sm">
-        {pending ? (
-          <span className="text-[var(--color-ink-subtle)]">Uploading…</span>
-        ) : (
-          <>
-            Drop files here or{" "}
-            <button type="button" onClick={() => inputRef.current?.click()} className="font-medium text-[var(--color-accent)] hover:underline">
-              choose files
-            </button>
-            <p className="mt-0.5 text-xs text-[var(--color-ink-subtle)]">PDF, Word or images, up to 25 MB each</p>
-          </>
-        )}
-      </div>
+      {empty ? (
+        <>
+          <Upload className="h-5 w-5 text-[var(--color-muted)]" />
+          <p className="text-sm text-[var(--color-ink)]">{pending ? "Uploading…" : "Drop files here"}</p>
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            disabled={pending}
+            className="mt-1 h-9 rounded-md border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3.5 text-sm text-[var(--color-ink)] hover:bg-[var(--color-canvas)]"
+          >
+            Upload
+          </button>
+        </>
+      ) : (
+        <>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-[var(--color-sunk)] text-[var(--color-muted)]">
+            <Upload className="h-4 w-4" />
+          </span>
+          <div className="text-sm">
+            {pending ? (
+              <span className="text-[var(--color-ink-subtle)]">Uploading…</span>
+            ) : (
+              <>
+                Drop files here or{" "}
+                <button type="button" onClick={() => inputRef.current?.click()} className="font-medium text-[var(--color-accent)] hover:underline">
+                  choose files
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
       <input
         ref={inputRef}
         type="file"

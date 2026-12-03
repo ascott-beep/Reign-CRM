@@ -96,6 +96,21 @@ export function isBeforeTodayInLondon(date: Date | string | number): boolean {
   return londonDayKey(date) < londonDayKey(new Date());
 }
 
+/**
+ * True for a date strictly after today but within the next 6 days (so
+ * "today" plus "this week" covers a rolling 7-day window) -- Round 9 bug 8:
+ * the Tasks "To do" tab's Overdue/Today groups used to leave a task due
+ * tomorrow with nowhere to show up until the separate Upcoming tab.
+ */
+export function isThisWeekInLondon(date: Date | string | number): boolean {
+  const key = londonDayKey(date);
+  const todayKey = londonDayKey(new Date());
+  if (key <= todayKey) return false;
+  const todayUtcMidnight = new Date(`${todayKey}T00:00:00Z`);
+  const weekEndKey = londonDayKey(new Date(todayUtcMidnight.getTime() + 6 * 24 * 60 * 60 * 1000));
+  return key <= weekEndKey;
+}
+
 /** Midnight today, as a UTC instant -- safe to use directly in a Prisma date filter. */
 export function startOfTodayInLondon(): Date {
   return fromZonedTime(`${londonDayKey(new Date())} 00:00:00`, LONDON);

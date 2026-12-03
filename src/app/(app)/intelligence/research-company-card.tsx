@@ -22,7 +22,6 @@ export function ResearchCompanyCard() {
   return (
     <div className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] p-4">
       <h3 className="text-[15px] font-medium text-[var(--color-ink)]">Research a company</h3>
-      <p className="mt-1 text-[13px] text-[var(--color-ink-subtle)]">Atlas reads news, filings, LinkedIn and company sites, then suggests what to do.</p>
       <form onSubmit={submit} className="mt-3 flex flex-col gap-2">
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Company name" />
         <Button type="submit" disabled={!name.trim()}>

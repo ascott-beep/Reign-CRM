@@ -3,6 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/shell/states";
 import { label } from "@/lib/labels";
 import { formatInLondon, isBeforeTodayInLondon } from "@/lib/datetime";
+import { InterviewDialog } from "./interview-dialog";
 
 type InterviewRow = {
   id: string;
@@ -80,15 +81,18 @@ function ordinalRound(n: number): string {
   return `Round ${n}`;
 }
 
-export function InterviewsTab({ interviews }: { interviews: InterviewRow[] }) {
+export function InterviewsTab({ interviews, candidates }: { interviews: InterviewRow[]; candidates: { id: string; name: string }[] }) {
   const now = new Date();
   const upcoming = interviews.filter((i) => UPCOMING_OUTCOMES.has(i.outcome) && i.scheduledStart >= now).sort((a, b) => a.scheduledStart.getTime() - b.scheduledStart.getTime());
   const past = interviews
     .filter((i) => !(UPCOMING_OUTCOMES.has(i.outcome) && i.scheduledStart >= now))
     .sort((a, b) => b.scheduledStart.getTime() - a.scheduledStart.getTime());
 
+  // Round 9 R9Documents: "No interviews" with a "Schedule interview" button
+  // -- there's a candidate to pick from the moment the mandate has one, so
+  // the button only waits on that, not on anything else being built first.
   if (interviews.length === 0) {
-    return <EmptyState title="No interviews scheduled" description="Schedule one from a candidate's row to see it here." />;
+    return <EmptyState title="No interviews" action={candidates.length > 0 ? <InterviewDialog candidates={candidates} /> : undefined} />;
   }
 
   return (

@@ -13,14 +13,12 @@ const LOGO: Record<MailProvider, string> = { MICROSOFT: "/brand/microsoft.png", 
 
 export function MailboxConnectionCard({
   title,
-  description,
   provider,
   kind,
   configured,
   connection,
 }: {
   title: string;
-  description: string;
   provider: MailProvider;
   kind: "email" | "calendar";
   configured: boolean;
@@ -44,7 +42,6 @@ export function MailboxConnectionCard({
     <ConnectionRow
       logoSrc={LOGO[provider]}
       title={title}
-      description={description}
       status={status}
       detail={detail}
       control={

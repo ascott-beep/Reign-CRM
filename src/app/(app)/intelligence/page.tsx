@@ -70,7 +70,6 @@ export default async function IntelligencePage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Intelligence"
-        description="News about your clients and their portfolios, with a suggested next step for each."
         actions={
           <>
             <Button asChild variant="secondary">

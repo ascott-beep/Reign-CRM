@@ -140,6 +140,7 @@ export async function addCandidateToMandateAction(formData: FormData, offLimitsO
       });
       await syncMandateStatusFromCandidates(data.mandateId);
       revalidatePath(`/mandates/${data.mandateId}`);
+      revalidatePath(`/people/${candidatePersonId}`);
       return { warning: warning?.reason };
     }
     throw new Error("This candidate is already in the pipeline for this mandate.");
@@ -162,6 +163,7 @@ export async function addCandidateToMandateAction(formData: FormData, offLimitsO
 
   await syncMandateStatusFromCandidates(data.mandateId);
   revalidatePath(`/mandates/${data.mandateId}`);
+  revalidatePath(`/people/${candidatePersonId}`);
   return { warning: warning?.reason };
 }
 

@@ -476,5 +476,8 @@ export async function convertOpportunityToMandateAction(opportunityId: string, f
   revalidatePath(`/opportunities/${opportunityId}`);
   revalidatePath("/opportunities");
   revalidatePath("/mandates");
-  redirect(`/mandates/${mandate.id}`);
+  // Round 9 bug 11: this redirect carried no toast at all -- CreatedToast on
+  // the mandate record page (the same mechanism every other create flow
+  // uses) just needed the ?created= param to pick it up.
+  redirect(`/mandates/${mandate.id}?created=${encodeURIComponent("Converted to mandate")}`);
 }

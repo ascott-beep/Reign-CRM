@@ -3,7 +3,7 @@
  * reports all read from here so they agree on wording and numbers.
  */
 import type { CandidateProcessStage, CandidateRating, IntelligenceType, MandateStatus, OpportunityStage } from "@prisma/client";
-import { OPPORTUNITY_STAGE_PROBABILITY } from "@/lib/labels";
+import { label, OPPORTUNITY_STAGE_PROBABILITY } from "@/lib/labels";
 
 export const STALE_THRESHOLDS = {
   opportunityDays: 30,
@@ -126,6 +126,43 @@ export function candidateBoardColumn(stage: CandidateProcessStage): CandidateBoa
   }
 }
 
+/** Not progressed group label, for a candidate whose stage has no board column (on hold, rejected, withdrawn). */
+export const CANDIDATE_NOT_PROGRESSED = "Not progressed";
+
+/**
+ * Round 9 section 1: the one name for a candidate's current stage used
+ * everywhere outside the board itself (Ask AI, Audit, notifications) --
+ * the board column it sits in, or "Not progressed". Never label()/
+ * humanizeEnum, which doesn't know the board's grouping and drifts from it.
+ */
+export function candidateStageLabel(stage: CandidateProcessStage): string {
+  return candidateBoardColumn(stage) ?? CANDIDATE_NOT_PROGRESSED;
+}
+
+const CANDIDATE_STAGES_BY_BOARD_COLUMN: Record<CandidateBoardColumn, CandidateProcessStage[]> = (() => {
+  const result = Object.fromEntries(CANDIDATE_BOARD_COLUMNS.map((c) => [c, [] as CandidateProcessStage[]])) as Record<CandidateBoardColumn, CandidateProcessStage[]>;
+  for (const stage of Object.keys(CANDIDATE_STEP) as CandidateProcessStage[]) {
+    const column = candidateBoardColumn(stage);
+    if (column) result[column].push(stage);
+  }
+  return result;
+})();
+
+const CANDIDATE_NOT_PROGRESSED_STAGES: CandidateProcessStage[] = ["ON_HOLD", "REJECTED", "WITHDRAWN"];
+
+/**
+ * Round 9 section 1: given a stage name as a user (or the Ask AI model)
+ * would type it -- a board column name or "Not progressed" -- return the
+ * underlying stored stages it covers, for filtering. Case-insensitive;
+ * null when it matches no known stage name.
+ */
+export function candidateStagesForName(name: string): CandidateProcessStage[] | null {
+  const normalized = name.trim().toLowerCase();
+  if (normalized === CANDIDATE_NOT_PROGRESSED.toLowerCase()) return CANDIDATE_NOT_PROGRESSED_STAGES;
+  const column = CANDIDATE_BOARD_COLUMNS.find((c) => c.toLowerCase() === normalized);
+  return column ? CANDIDATE_STAGES_BY_BOARD_COLUMN[column] : null;
+}
+
 export const MANDATE_LIVE_BOARD_COLUMNS = ["Brief", "Searching", "Longlist", "Shortlist", "Interviews", "Offer"] as const;
 export type MandateLiveBoardColumn = (typeof MANDATE_LIVE_BOARD_COLUMNS)[number];
 
@@ -221,11 +258,17 @@ export function fitLabel(rating: CandidateRating): string | null {
  * longlist", Michael Tan at Final interview → "Chase client for feedback"),
  * so the remaining stages follow that same pattern — CLAUDE.md has the
  * reference HTML take precedence over the written table where they differ.
+ *
+ * Round 9 bug 10: SOURCED and LONGLISTED both sit on the board's own
+ * Longlist column (candidateBoardColumn above) -- "Decide whether to
+ * longlist" on SOURCED read as a bug once a candidate added via "Add to
+ * mandate · Start them at Longlist" (stage SOURCED) landed there and the
+ * next step still told the user to decide something that had already
+ * happened. Both stages now share LONGLISTED's text.
  */
 export function candidateNextStepFallback(stage: CandidateProcessStage, candidateFirstName: string): string | null {
   switch (stage) {
     case "SOURCED":
-      return "Decide whether to longlist";
     case "LONGLISTED":
       return "Decide whether to approach";
     case "CONTACT_REQUIRED":
@@ -376,6 +419,35 @@ export function weightedOpportunityValue(opportunity: {
   return (amount * opportunityProbability(opportunity)) / 100;
 }
 
+type Moneyish = number | string | { toString(): string } | null | undefined;
+function toNumber(v: Moneyish): number | null {
+  if (v === null || v === undefined) return null;
+  const n = Number(v.toString());
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Round 9 QA round 2 item 3: a percentage-fee mandate (the default fee
+ * type) has no fixedFeeAmount at all -- the header and Fees tab used to show
+ * nothing for it beyond the bare percentage. This is the same number both
+ * places need: the percentage applied to the midpoint of the salary range
+ * (25% of £140,000 midpoint = £35,000), falling back to whichever of
+ * min/max is set if only one is.
+ */
+export function estimatedMandateFeeAmount(mandate: {
+  feePercentage: Moneyish;
+  minBaseAmount: Moneyish;
+  maxBaseAmount: Moneyish;
+}): number | null {
+  const pct = toNumber(mandate.feePercentage);
+  if (!pct) return null;
+  const min = toNumber(mandate.minBaseAmount);
+  const max = toNumber(mandate.maxBaseAmount);
+  const midpoint = min != null && max != null ? (min + max) / 2 : (min ?? max);
+  if (midpoint == null) return null;
+  return (pct / 100) * midpoint;
+}
+
 /** Compact stage names for narrow widgets (overview, board headers); full names elsewhere use label(). */
 export const OPPORTUNITY_STAGE_SHORT_LABEL: Partial<Record<OpportunityStage, string>> = {
   SIGNAL_IDENTIFIED: "Signal identified",
@@ -439,6 +511,17 @@ export const MANDATE_STAGE_BAR_LABELS: Record<(typeof MANDATE_STAGE_BAR_STEPS)[n
 export function mandateStageBarStep(status: MandateStatus): number {
   const index = (MANDATE_STAGE_BAR_STEPS as readonly MandateStatus[]).indexOf(status);
   return index >= 0 ? index + 1 : 1;
+}
+
+/**
+ * Round 9 section 1: the one name for a mandate's status used everywhere
+ * outside the stage bar itself (lists, search, Ask AI) -- same wording as
+ * MANDATE_STAGE_BAR_LABELS, not label()/humanizeEnum's own "Search active"/
+ * "Longlisting"/"Shortlisting"/"Interviewing", which disagree with it.
+ * Falls back to label() for Cancelled/On hold, outside the 7-step bar.
+ */
+export function mandateStatusLabel(status: MandateStatus): string {
+  return (MANDATE_STAGE_BAR_LABELS as Partial<Record<MandateStatus, string>>)[status] ?? label(status);
 }
 
 export type MandateFlowTab = "brief" | "candidates" | "interviews" | "offer";

@@ -41,6 +41,7 @@ export function OrganisationCombobox({
   }, []);
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<OrgResult[]>([]);
+  const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -52,19 +53,35 @@ export function OrganisationCombobox({
     return () => document.removeEventListener("mousedown", onClickOutside);
   }, []);
 
-  useEffect(() => {
-    const handle = setTimeout(() => {
-      if (!open || !query.trim()) {
-        setResults([]);
-        return;
-      }
-      fetch(`/api/organizations/search?q=${encodeURIComponent(query.trim())}`)
+  // Round 9 bug 4: the search is debounced from the input's own onChange/
+  // onFocus (same pattern as ask-atlas-provider.tsx's handleQueryChange)
+  // rather than a useEffect keyed on query/open -- an effect's first act
+  // being a synchronous setLoading(true) on every run risks a cascading
+  // render for no benefit here, since the fetch it kicks off is the actual
+  // side effect, not the loading flag itself.
+  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current); }, []);
+
+  function triggerSearch(nextQuery: string) {
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    const trimmed = nextQuery.trim();
+    if (!trimmed) {
+      setResults([]);
+      setLoading(false);
+      return;
+    }
+    // Loading starts now (covering the debounce too), not once the fetch
+    // itself begins -- otherwise "Add as a new organisation" shows for that
+    // whole window before any real result has had a chance to.
+    setLoading(true);
+    searchDebounceRef.current = setTimeout(() => {
+      fetch(`/api/organizations/search?q=${encodeURIComponent(trimmed)}`)
         .then((r) => r.json())
         .then((d: { results: OrgResult[] }) => setResults(d.results ?? []))
-        .catch(() => setResults([]));
+        .catch(() => setResults([]))
+        .finally(() => setLoading(false));
     }, 200);
-    return () => clearTimeout(handle);
-  }, [query, open]);
+  }
 
   function select(org: OrgResult) {
     setSelectedId(org.id);
@@ -105,11 +122,16 @@ export function OrganisationCombobox({
         <input
           value={query}
           placeholder={placeholder}
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            setOpen(true);
+            triggerSearch(query);
+          }}
           onChange={(e) => {
-            setQuery(e.target.value);
+            const next = e.target.value;
+            setQuery(next);
             setSelectedId("");
             setOpen(true);
+            triggerSearch(next);
           }}
           onKeyDown={onKeyDown}
           className="w-full bg-transparent outline-none placeholder:text-[var(--color-ink-subtle)]"
@@ -118,32 +140,41 @@ export function OrganisationCombobox({
 
       {open && query.trim() ? (
         <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] shadow-[var(--shadow-overlay)]">
-          {results.map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              onClick={() => select(o)}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--color-active)]"
-            >
-              <Building2 className="h-[14px] w-[14px] shrink-0 text-[var(--color-ink-subtle)]" />
-              <span className="min-w-0 flex-1 truncate">{o.name}</span>
-              <span className="shrink-0 text-xs text-[var(--color-ink-subtle)]">{o.typeLabel}</span>
-            </button>
-          ))}
-          {!exactMatch ? (
-            <button
-              type="button"
-              onClick={addNew}
-              disabled={creating}
-              className={cn(
-                "flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--color-ai-icon)] hover:bg-[var(--color-ai-bg)]",
-                results.length > 0 && "border-t border-[var(--color-line)]",
-              )}
-            >
-              {creating ? <Loader2 className="h-[14px] w-[14px] shrink-0 animate-spin" /> : <Plus className="h-[14px] w-[14px] shrink-0" />}
-              Add &ldquo;{query.trim()}&rdquo; as a new organisation
-            </button>
-          ) : null}
+          {loading ? (
+            <div className="flex items-center gap-2 px-3 py-2 text-sm text-[var(--color-ink-subtle)]">
+              <Loader2 className="h-[14px] w-[14px] shrink-0 animate-spin" />
+              Searching
+            </div>
+          ) : (
+            <>
+              {results.map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => select(o)}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--color-active)]"
+                >
+                  <Building2 className="h-[14px] w-[14px] shrink-0 text-[var(--color-ink-subtle)]" />
+                  <span className="min-w-0 flex-1 truncate">{o.name}</span>
+                  <span className="shrink-0 text-xs text-[var(--color-ink-subtle)]">{o.typeLabel}</span>
+                </button>
+              ))}
+              {!exactMatch ? (
+                <button
+                  type="button"
+                  onClick={addNew}
+                  disabled={creating}
+                  className={cn(
+                    "flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--color-ai-icon)] hover:bg-[var(--color-ai-bg)]",
+                    results.length > 0 && "border-t border-[var(--color-line)]",
+                  )}
+                >
+                  {creating ? <Loader2 className="h-[14px] w-[14px] shrink-0 animate-spin" /> : <Plus className="h-[14px] w-[14px] shrink-0" />}
+                  Add &ldquo;{query.trim()}&rdquo; as a new organisation
+                </button>
+              ) : null}
+            </>
+          )}
         </div>
       ) : null}
     </div>

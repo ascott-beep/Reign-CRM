@@ -53,7 +53,12 @@ export function QuickCreate({ collapsed = false }: { collapsed?: boolean }) {
   }, [open, router]);
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    // modal={false}: this sits in the persistent sidebar next to the
+    // notification bell. Radix's default modal dropdown sets
+    // `body { pointer-events: none }` while open and lifts it only on its
+    // own dismiss -- leaving this one open (or mid-dismiss) made every other
+    // sidebar control, including the bell, briefly unclickable.
+    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger asChild>
         {collapsed ? (
           <Button size="icon" aria-label="New" title="New">

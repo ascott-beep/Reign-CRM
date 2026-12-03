@@ -48,8 +48,7 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
 
   return (
     <div className="max-w-3xl">
-      <h2 className="m-0 text-lg font-medium text-[var(--color-ink)]">Connections</h2>
-      <p className="mt-1 mb-6 text-sm text-[var(--color-ink-subtle)]">The apps Atlas uses on your behalf.</p>
+      <h2 className="m-0 mb-6 text-lg font-medium text-[var(--color-ink)]">Connections</h2>
 
       {connected ? (
         <div className="mb-4 rounded-[6px] border border-transparent bg-[var(--color-status-success-bg)] px-3.5 py-2.5 text-[13px] text-[var(--color-status-success-ink)]">
@@ -65,7 +64,6 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
       <div className="flex flex-col gap-6">
         <section>
           <h3 className="mb-2 text-base font-medium text-[var(--color-ink)]">AI</h3>
-          <p className="mb-3 text-[13px] text-[var(--color-ink-subtle)]">Atlas uses these to answer questions and research companies.</p>
           <div className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] divide-y divide-[var(--color-line)]">
             <AiResearchCard
               configured={claudeConfigured}
@@ -75,26 +73,14 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
               signalTypes={workspace.intelligenceSignalTypes}
               lastRunDetail={lastRunDetail}
             />
-            <ConnectionRow
-              title="Grok"
-              description="A second model for live news. We'll add it when it's ready."
-              status="coming-soon"
-              control={
-                <button type="button" disabled className="h-8 rounded-md border border-[var(--color-line)] px-3 text-sm text-[var(--color-ink-subtle)] opacity-60">
-                  Connect
-                </button>
-              }
-            />
           </div>
         </section>
 
         <section>
           <h3 className="mb-2 text-base font-medium text-[var(--color-ink)]">Email and calendar</h3>
-          <p className="mb-3 text-[13px] text-[var(--color-ink-subtle)]">Emails to and from people in Atlas are logged on their records automatically.</p>
           <div className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] divide-y divide-[var(--color-line)]">
             <MailboxConnectionCard
               title="Outlook"
-              description="Only emails to or from someone matching a Person in Atlas are synced into their history. Connect your own mailbox, nothing is shared with other users' connections."
               provider="MICROSOFT"
               kind="email"
               configured={microsoftConfigured}
@@ -102,7 +88,6 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
             />
             <MailboxConnectionCard
               title="Gmail"
-              description="Only emails to or from someone matching a Person in Atlas are synced into their history. Connect your own mailbox, nothing is shared with other users' connections."
               provider="GOOGLE"
               kind="email"
               configured={googleConfigured}
@@ -112,7 +97,6 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
               <ConnectionRow
                 icon={<Calendar className="h-4 w-4 text-[var(--color-ink2)]" />}
                 title="Calendar"
-                description="Meetings with known contacts are logged on their records. Private events are skipped."
                 status="connected"
                 detail="From Outlook"
                 control={
@@ -125,7 +109,6 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
               <ConnectionRow
                 icon={<Calendar className="h-4 w-4 text-[var(--color-ink2)]" />}
                 title="Calendar"
-                description="Meetings with known contacts are logged on their records. Private events are skipped."
                 status="connected"
                 detail="From Google"
                 control={
@@ -138,7 +121,6 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
               <ConnectionRow
                 icon={<Calendar className="h-4 w-4 text-[var(--color-muted)]" />}
                 title="Calendar"
-                description="Connect Outlook or Gmail above to bring in meetings too."
                 status="not-connected"
               />
             )}
@@ -156,14 +138,12 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
             <ConnectionRow
               icon={<Mail className="h-4 w-4 text-[var(--color-ink2)]" />}
               title="Google sign-in"
-              description="Lets people with a matching email address sign in with their Google account instead of a password."
               status={googleConfigured ? "connected" : "not-connected"}
               detail={googleConfigured ? undefined : "Not set up yet."}
             />
             <ConnectionRow
               icon={<Mail className="h-4 w-4 text-[var(--color-ink2)]" />}
               title="Microsoft sign-in"
-              description="Lets people with a matching email address sign in with their Microsoft 365 account instead of a password."
               status={microsoftConfigured ? "connected" : "not-connected"}
               detail={microsoftConfigured ? undefined : "Not set up yet."}
             />

@@ -1,4 +1,3 @@
-import { GripVertical, Pencil } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/permissions";
 import { PermissionDeniedState } from "@/components/shell/states";
@@ -24,20 +23,17 @@ export default async function SettingsPipelineStagesPage() {
     <div className="flex flex-col gap-4">
       <div>
         <h2 className="text-lg font-medium text-[var(--color-ink)]">Pipeline stages</h2>
-        <p className="text-sm text-[var(--color-ink-subtle)]">The steps for each of the two pipelines.</p>
       </div>
 
       <Card>
         <CardContent className="pt-4">
-          <h3 className="text-sm font-semibold">Opportunities</h3>
-          <p className="mb-2 text-xs text-[var(--color-ink-subtle)]">Ends with Won or Lost. Those two can&apos;t be renamed.</p>
+          <h3 className="mb-2 text-sm font-semibold">Opportunities</h3>
           <div className="flex flex-col">
             {EDITABLE_STAGES.map((stage, i) => {
               const probability = stageProbabilities[stage] ?? OPPORTUNITY_STAGE_PROBABILITY[stage] ?? 0;
               const stageLabel = label(stage);
               return (
                 <div key={stage} className={i > 0 ? "flex items-center gap-3 border-t border-[var(--color-line)] py-2.5" : "flex items-center gap-3 py-2.5"}>
-                  <GripVertical className="h-4 w-4 shrink-0 cursor-not-allowed text-[var(--color-muted)] opacity-50" />
                   <span className="w-5 shrink-0 text-sm text-[var(--color-ink-subtle)]">{i + 1}</span>
                   <span className="flex-1 text-sm text-[var(--color-ink)]">{stageLabel}</span>
                   <span className="w-16 shrink-0 text-right text-sm text-[var(--color-ink-subtle)]">{probability}% win</span>
@@ -57,24 +53,15 @@ export default async function SettingsPipelineStagesPage() {
           <div className="flex flex-col">
             {LIVE_MANDATE_STATUSES.map((status, i) => (
               <div key={status} className={i > 0 ? "flex items-center gap-3 border-t border-[var(--color-line)] py-2.5" : "flex items-center gap-3 py-2.5"}>
-                <GripVertical className="h-4 w-4 shrink-0 cursor-not-allowed text-[var(--color-muted)] opacity-50" />
                 <span className="w-5 shrink-0 text-sm text-[var(--color-ink-subtle)]">{i + 1}</span>
                 {/* Round 6 U5: the same labels the real mandate board/stage bar uses (mandates/stage-bar.tsx), not label(status)'s Title Case fallback -- one source of truth so the two can't drift apart again. */}
                 <span className="flex-1 text-sm text-[var(--color-ink)]">{MANDATE_STAGE_BAR_LABELS[status]}</span>
                 <span className="w-16 shrink-0 text-right text-sm text-[var(--color-ink-subtle)]">{liveCountByStatus[status] ?? 0} live</span>
-                <button type="button" disabled title="Renaming stages needs a small database change, not available yet" className="cursor-not-allowed text-[var(--color-muted)] opacity-50">
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
               </div>
             ))}
           </div>
         </CardContent>
       </Card>
-
-      <p className="text-xs text-[var(--color-ink-subtle)]">
-        These names come from the real stage values used everywhere else in Atlas. Reordering, renaming and deleting stages isn&apos;t available yet, it would need a small
-        database change to make stage names editable rather than fixed.
-      </p>
     </div>
   );
 }
