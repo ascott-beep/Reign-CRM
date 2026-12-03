@@ -260,7 +260,7 @@ export function Composer({
               <Input type="time" value={whenTime} onChange={(e) => applyWhen(when, e.target.value)} className="h-8 w-28 text-xs" aria-label="Time" />
 
               {(tab === "activity" && kind === "MEETING") ? (
-                <Input type="number" min={0} placeholder="Duration (min)" value={duration} onChange={(e) => setDuration(e.target.value)} className="h-8 w-32 text-xs" />
+                <Input type="number" min={0} value={duration} onChange={(e) => setDuration(e.target.value)} className="h-8 w-32 text-xs" aria-label="Duration in minutes" />
               ) : null}
             </div>
 

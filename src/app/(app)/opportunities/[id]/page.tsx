@@ -441,8 +441,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
           <TabsContent value="audit">
             <Card>
               <CardContent className="pt-4">
-                <h3 className="text-base font-semibold">Changes to this opportunity</h3>
-                <p className="mb-3.5 mt-0.5 text-sm text-[var(--color-ink-subtle)]">Every edit and stage move, newest first.</p>
+                <h3 className="mb-3.5 text-base font-semibold">Changes to this opportunity</h3>
                 {auditLogs.length === 0 ? (
                   <EmptyState title="No audit history" />
                 ) : (

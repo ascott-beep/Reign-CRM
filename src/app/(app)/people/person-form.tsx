@@ -440,7 +440,7 @@ export function PersonForm({
                 <h2 className="pt-2 text-[15px] font-medium">Package and move</h2>
                 <div className="grid grid-cols-3 gap-4">
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="currentBaseAmount">Base salary</Label>
+                    <Label htmlFor="currentBaseAmount">Base Salary</Label>
                     <div className="flex gap-2">
                       <Select value={baseCurrency} onValueChange={setBaseCurrency}>
                         <SelectTrigger className="w-24 shrink-0">

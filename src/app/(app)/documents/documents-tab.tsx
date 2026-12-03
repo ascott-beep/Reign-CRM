@@ -36,7 +36,7 @@ export function DocumentsTab({
     <div className="flex flex-col gap-4">
       <DocumentDropzone linkField={linkField} linkId={linkId} />
       {documents.length === 0 ? (
-        <EmptyState title="No documents" description="Drop a file above to add the first one." />
+        <EmptyState title="No documents" />
       ) : (
         <div className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)]">
           <div className="border-b border-[var(--color-line)] px-5 py-3.5 text-sm font-medium">

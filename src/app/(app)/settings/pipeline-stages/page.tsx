@@ -24,7 +24,6 @@ export default async function SettingsPipelineStagesPage() {
     <div className="flex flex-col gap-4">
       <div>
         <h2 className="text-lg font-medium text-[var(--color-ink)]">Pipeline stages</h2>
-        <p className="text-sm text-[var(--color-ink-subtle)]">The steps for each of the two pipelines.</p>
       </div>
 
       <Card>

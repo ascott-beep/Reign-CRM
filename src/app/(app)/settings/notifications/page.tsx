@@ -13,8 +13,7 @@ export default async function SettingsNotificationsPage() {
 
   return (
     <div className="max-w-xl">
-      <h2 className="m-0 text-lg font-medium text-[var(--color-ink)]">Notifications</h2>
-      <p className="mt-1 mb-6 text-sm text-[var(--color-ink-subtle)]">Choose what reaches you and where.</p>
+      <h2 className="m-0 mb-6 text-lg font-medium text-[var(--color-ink)]">Notifications</h2>
       <NotificationSettingsForm initial={initial} />
     </div>
   );

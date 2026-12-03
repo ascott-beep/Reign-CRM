@@ -12,8 +12,7 @@ export default async function SettingsCustomFieldsPage() {
 
   return (
     <div>
-      <div className="mb-3 flex items-center justify-between">
-        <p className="text-sm text-[var(--color-ink-subtle)]">Extra fields that show under More details.</p>
+      <div className="mb-3 flex items-center justify-end">
         <CreateCustomFieldDialog />
       </div>
       {customFields.length === 0 ? (

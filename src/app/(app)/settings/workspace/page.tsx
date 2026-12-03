@@ -21,7 +21,6 @@ export default async function SettingsWorkspacePage() {
     <div className="flex flex-col gap-4">
       <div>
         <h2 className="text-lg font-medium text-[var(--color-ink)]">General</h2>
-        <p className="text-sm text-[var(--color-ink-subtle)]">Settings for everyone at {workspace.name}.</p>
       </div>
 
       <Card className="max-w-2xl">

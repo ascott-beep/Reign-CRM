@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { SegmentedToggle } from "@/components/ui/segmented-toggle";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { addCandidateToMandateAction } from "../mandates/candidate-process-actions";
 
 export type MandateOption = {
@@ -99,7 +99,6 @@ export function AddToMandateDialog({ candidatePersonId, mandates }: { candidateP
       <DialogContent className="max-w-[620px]">
         <DialogHeader>
           <DialogTitle>Add to a mandate</DialogTitle>
-          <DialogDescription>Pick a live search to put this candidate on.</DialogDescription>
         </DialogHeader>
 
         <form action={handleSubmit} className="flex flex-col gap-[18px] py-1">
@@ -153,7 +152,6 @@ export function AddToMandateDialog({ candidatePersonId, mandates }: { candidateP
           <div>
             <span className="mb-1.5 block text-[13px] text-[var(--color-ink2)]">Start them at</span>
             <SegmentedToggle options={START_AT} value={startAt} onChange={setStartAt} />
-            <p className="mt-1.5 text-xs text-[var(--color-muted)]">Approached = you have already been in touch.</p>
           </div>
 
           <div>
@@ -163,7 +161,7 @@ export function AddToMandateDialog({ candidatePersonId, mandates }: { candidateP
 
           <div>
             <Label>Note</Label>
-            <Textarea rows={3} placeholder="Why they fit this role" value={note} onChange={(e) => setNote(e.target.value)} />
+            <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
 
           {error ? <p className="text-sm text-[var(--color-warn)]">{error}</p> : null}

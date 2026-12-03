@@ -48,8 +48,7 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
 
   return (
     <div className="max-w-3xl">
-      <h2 className="m-0 text-lg font-medium text-[var(--color-ink)]">Connections</h2>
-      <p className="mt-1 mb-6 text-sm text-[var(--color-ink-subtle)]">The apps Atlas uses on your behalf.</p>
+      <h2 className="m-0 mb-6 text-lg font-medium text-[var(--color-ink)]">Connections</h2>
 
       {connected ? (
         <div className="mb-4 rounded-[6px] border border-transparent bg-[var(--color-status-success-bg)] px-3.5 py-2.5 text-[13px] text-[var(--color-status-success-ink)]">

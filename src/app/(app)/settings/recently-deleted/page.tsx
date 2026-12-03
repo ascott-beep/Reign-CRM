@@ -15,8 +15,6 @@ export default async function SettingsRecentlyDeletedPage() {
 
   return (
     <div>
-      <p className="mb-3.5 text-sm text-[var(--color-ink-subtle)]">Kept for 30 days, then removed for good. Admins only.</p>
-
       {rows.length === 0 ? (
         <EmptyState title="Nothing here" description="Deleted records show up here for 30 days before they're removed for good." />
       ) : (

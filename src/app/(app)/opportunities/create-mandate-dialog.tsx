@@ -7,7 +7,6 @@ import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { formatMoney } from "@/lib/utils";
 import { formatMoneyAsTyped } from "@/components/ui/money-input";
 import { CURRENCIES } from "@/lib/iso";
 import { convertOpportunityToMandateAction } from "./actions";
@@ -164,10 +163,6 @@ export function CreateMandateDialog({
               />
             </div>
           </div>
-          {current?.estimatedFeeAmount ? (
-            <p className="-mt-3 text-xs text-[var(--color-muted)]">Estimate {formatMoney(current.estimatedFeeAmount, current.estimatedFeeCurrency)}</p>
-          ) : null}
-
           <div>
             <Label htmlFor="startDate">Start date</Label>
             <DateMenu id="startDate" value={startDate} onChange={setStartDate} />
@@ -188,21 +183,6 @@ export function CreateMandateDialog({
               </SelectContent>
             </Select>
           </div>
-
-          {/* Round 6 Q6/Q7: this used to be a highlighted info box with an explanatory
-              sentence ("The opportunity only converts when you confirm.") gating the whole
-              dialog on the same fetch as everything else. It's now a plain line that fills
-              in once the background fetch resolves, and the dialog works perfectly well
-              without it in the meantime -- so it's left out entirely until then, never a
-              placeholder "Loading…" state. */}
-          {current ? (
-            <p className="text-xs text-[var(--color-ink-subtle)]">
-              Moves to the new mandate:{" "}
-              {current.clientContactName ? `${current.clientContactName} as client contact, ` : current.clientContactCount > 0 ? `${current.clientContactCount} client contacts, ` : ""}
-              {current.activityCount} activit{current.activityCount === 1 ? "y" : "ies"}, {current.noteCount} note{current.noteCount === 1 ? "" : "s"} and {current.documentCount} file
-              {current.documentCount === 1 ? "" : "s"}.
-            </p>
-          ) : null}
 
           {error ? <p className="text-sm text-[var(--color-warn)]">{error}</p> : null}
         </div>

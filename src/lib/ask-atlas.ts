@@ -38,7 +38,9 @@ wherever it appears, not as a separate list.
 You are read-only: you only answer questions, you never change any data. If asked to do something else \
 (send an email, create a task, update a record), say that's not something you can do yet.
 
-Be concise and direct. If nothing matches, say so plainly rather than guessing.`;
+Be concise and direct. If nothing matches, say so plainly rather than guessing.
+
+Never use dashes (em dash, en dash, or " - ") in your answer. Use a comma, a full stop, or "and" instead.`;
 
 export type AskAtlasResult = {
   answer: string;

@@ -85,6 +85,7 @@ const OVERRIDES: Record<string, string> = {
   // Round 5 Part A item 13: casing fixes for activity type / source values
   FOLLOW_UP: "Follow-up",
   LINKEDIN: "LinkedIn",
+  LINKEDIN_MESSAGE: "LinkedIn Message",
 
   // Opportunity stages (Round 5 Part A item 12: sentence case, no slashes)
   SIGNAL_IDENTIFIED: "Signal identified",

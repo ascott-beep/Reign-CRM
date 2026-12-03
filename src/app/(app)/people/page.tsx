@@ -146,7 +146,6 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
     <div className="flex flex-col gap-6">
       <PageHeader
         title="People"
-        description="Candidates and client contacts"
         actions={
           <>
             {canExport(user.role) ? (
@@ -190,7 +189,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
           <form action="/people" method="GET">
             {tabKey !== "all" ? <input type="hidden" name="tab" value={tabKey} /> : null}
             <label className="flex h-9 items-center gap-2 rounded-[4px] border border-[var(--color-line)] bg-[var(--color-card)] px-3.5 text-[13px] text-[var(--color-muted)]">
-              <Input name="q" defaultValue={q} placeholder="Filter by name, title or company" className="h-auto w-60 border-0 bg-transparent p-0 text-[var(--color-ink)] shadow-none focus-visible:ring-0" />
+              <Input name="q" defaultValue={q} placeholder="Search" className="h-auto w-60 border-0 bg-transparent p-0 text-[var(--color-ink)] shadow-none focus-visible:ring-0" />
             </label>
           </form>
           <FilterPopover groups={filterGroups} selected={{ type: typeFilter, status: statusFilter, fit: fitFilter }} resultCount={rows.length} resultNoun="people" />

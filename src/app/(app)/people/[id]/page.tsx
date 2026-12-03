@@ -317,7 +317,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
           <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Meeting" defaultType="MEETING" />
           <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Note" defaultType="NOTE" />
         </div>
-        <Timeline items={timeline} emptyLabel="Nothing logged yet, use “Log activity” above to record a call, email, or note." />
+        <Timeline items={timeline} emptyLabel="Nothing logged yet." />
       </div>
     </>
   );
@@ -369,7 +369,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
   );
 
   const timelineTabContent = (
-    <TimelineSearchBox items={timeline} emptyLabel="Nothing logged yet, use “Log activity” above to record a call, email, or note.">
+    <TimelineSearchBox items={timeline} emptyLabel="Nothing logged yet.">
       <div className="mb-3 flex flex-wrap gap-2">
         <AddCallNotesDialog
           recordContext={{ personId: person.id }}

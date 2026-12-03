@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Sparkles, Copy, Building2, Briefcase, TrendingUp, User } from "lucide-react";
+import { Copy, Building2, Briefcase, TrendingUp, User } from "lucide-react";
 import { Skeleton } from "@/components/shell/states";
 import { AnswerText } from "./answer-text";
 import type { AskAtlasResult } from "@/lib/ask-atlas";
@@ -35,9 +35,6 @@ export function AskAiAnswerView({
           <p className="text-sm text-[var(--color-status-danger-ink)]">{error}</p>
         ) : result ? (
           <>
-            <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[var(--color-ink-subtle)]">
-              <Sparkles className="h-3.5 w-3.5 text-[var(--color-ai-icon)]" /> AI answer · from your Atlas data
-            </p>
             <AnswerText text={result.answer} />
 
             {result.recordRefs.length > 0 ? (
@@ -113,7 +110,6 @@ export function AskAiAnswerView({
             <Copy className="h-4 w-4" />
           </button>
         </form>
-        <p className="mt-2 text-[11.5px] text-[var(--color-ink-subtle)]">AI can make mistakes. Check the records before you act.</p>
       </div>
     </div>
   );

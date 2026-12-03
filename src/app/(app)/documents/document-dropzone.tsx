@@ -70,7 +70,6 @@ export function DocumentDropzone({
             <button type="button" onClick={() => inputRef.current?.click()} className="font-medium text-[var(--color-accent)] hover:underline">
               choose files
             </button>
-            <p className="mt-0.5 text-xs text-[var(--color-ink-subtle)]">PDF, Word or images, up to 25 MB each</p>
           </>
         )}
       </div>

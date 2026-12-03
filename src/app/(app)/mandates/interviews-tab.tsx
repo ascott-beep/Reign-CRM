@@ -88,7 +88,7 @@ export function InterviewsTab({ interviews }: { interviews: InterviewRow[] }) {
     .sort((a, b) => b.scheduledStart.getTime() - a.scheduledStart.getTime());
 
   if (interviews.length === 0) {
-    return <EmptyState title="No interviews scheduled" description="Schedule one from a candidate's row to see it here." />;
+    return <EmptyState title="No interviews scheduled" />;
   }
 
   return (

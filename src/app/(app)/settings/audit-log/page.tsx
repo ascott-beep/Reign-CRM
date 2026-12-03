@@ -23,6 +23,11 @@ const RECORD_HREF: Record<string, (id: string) => string> = {
   Task: (id) => `/tasks/${id}`,
 };
 
+/** `entityType` is stored as "Organization" throughout the audit log (writes, filters, hrefs) -- only the displayed word is British spelling. */
+function recordTypeLabel(entityType: string): string {
+  return entityType === "Organization" ? "Organisation" : entityType;
+}
+
 function whenLabel(date: Date) {
   if (isTodayInLondon(date)) return `Today, ${formatTime(date)}`;
   if (isYesterdayInLondon(date)) return `Yesterday, ${formatTime(date)}`;
@@ -75,7 +80,6 @@ export default async function SettingsAuditLogPage({ searchParams }: { searchPar
       <div className="flex items-start justify-between">
         <div>
           <h2 className="text-lg font-medium text-[var(--color-ink)]">Audit log</h2>
-          <p className="text-sm text-[var(--color-ink-subtle)]">Every change anyone makes.</p>
         </div>
         <Button variant="secondary" asChild>
           <a href={`/api/settings/audit-log/export${exportQs ? `?${exportQs}` : ""}`}>
@@ -93,7 +97,7 @@ export default async function SettingsAuditLogPage({ searchParams }: { searchPar
       <div className="flex flex-wrap items-center gap-2">
         <FilterLink label="All records" active={!entityType} href={filterUrl({ what: "" })} />
         {RECORD_TYPES.map((t) => (
-          <FilterLink key={t} label={t} active={entityType === t} href={filterUrl({ what: t })} />
+          <FilterLink key={t} label={recordTypeLabel(t)} active={entityType === t} href={filterUrl({ what: t })} />
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -127,7 +131,7 @@ export default async function SettingsAuditLogPage({ searchParams }: { searchPar
                       <>
                         {" on "}
                         <Link href={href} className="text-[var(--color-accent)] underline">
-                          {a.entityType}
+                          {recordTypeLabel(a.entityType)}
                         </Link>
                       </>
                     ) : null}
