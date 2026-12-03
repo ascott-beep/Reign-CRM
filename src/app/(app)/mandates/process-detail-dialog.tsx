@@ -9,7 +9,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { label } from "@/lib/labels";
+import { candidatePlainStatus } from "@/lib/rules";
+import type { CandidateProcessStage } from "@prisma/client";
 import { formatDate, formatDateTime } from "@/lib/datetime";
+
+// Round 9 section 1: this dialog needs the finer-grained "where they are"
+// wording (12 distinguishable choices to change a candidate's stage to),
+// not the 7 board columns some of these collapse into -- so it reuses the
+// same candidatePlainStatus() wording already shown on the Candidates tab,
+// never label()/humanizeEnum's own, third set of names.
+function stageLabel(stage: string): string {
+  return candidatePlainStatus(stage as CandidateProcessStage).label;
+}
 import { InterviewDialog } from "./interview-dialog";
 import { OfferDialog } from "./offer-dialog";
 import { PlaceCandidateDialog } from "./place-candidate-dialog";
@@ -124,18 +135,18 @@ export function ProcessDetailDialog({
                   }
                 >
                   <SelectTrigger aria-label="Change candidate stage" className="h-7 w-48 text-xs">
-                    <SelectValue placeholder={label(detail.stage)} />
+                    <SelectValue placeholder={stageLabel(detail.stage)} />
                   </SelectTrigger>
                   <SelectContent>
                     {SIMPLE_STAGES.map((s) => (
                       <SelectItem key={s} value={s}>
-                        {label(s)}
+                        {stageLabel(s)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               ) : (
-                <Badge tone="neutral">{label(detail.stage)}</Badge>
+                <Badge tone="neutral">{stageLabel(detail.stage)}</Badge>
               )}
               {detail.candidateRating ? <Badge tone="info">{label(detail.candidateRating)}</Badge> : null}
             </div>
@@ -244,8 +255,8 @@ export function ProcessDetailDialog({
                 {detail.stageHistory.map((h) => (
                   <li key={h.id} className="flex items-center justify-between text-xs text-[var(--color-ink-subtle)]">
                     <span>
-                      {h.fromStage ? `${label(h.fromStage)} → ` : ""}
-                      {label(h.toStage)}
+                      {h.fromStage ? `${stageLabel(h.fromStage)} → ` : ""}
+                      {stageLabel(h.toStage)}
                     </span>
                     <span>
                       {formatDateTime(new Date(h.changedAt))} · {h.changedBy}

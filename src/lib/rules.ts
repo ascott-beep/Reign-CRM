@@ -3,7 +3,7 @@
  * reports all read from here so they agree on wording and numbers.
  */
 import type { CandidateProcessStage, CandidateRating, IntelligenceType, MandateStatus, OpportunityStage } from "@prisma/client";
-import { OPPORTUNITY_STAGE_PROBABILITY } from "@/lib/labels";
+import { label, OPPORTUNITY_STAGE_PROBABILITY } from "@/lib/labels";
 
 export const STALE_THRESHOLDS = {
   opportunityDays: 30,
@@ -124,6 +124,43 @@ export function candidateBoardColumn(stage: CandidateProcessStage): CandidateBoa
     case "WITHDRAWN":
       return null;
   }
+}
+
+/** Not progressed group label, for a candidate whose stage has no board column (on hold, rejected, withdrawn). */
+export const CANDIDATE_NOT_PROGRESSED = "Not progressed";
+
+/**
+ * Round 9 section 1: the one name for a candidate's current stage used
+ * everywhere outside the board itself (Ask AI, Audit, notifications) --
+ * the board column it sits in, or "Not progressed". Never label()/
+ * humanizeEnum, which doesn't know the board's grouping and drifts from it.
+ */
+export function candidateStageLabel(stage: CandidateProcessStage): string {
+  return candidateBoardColumn(stage) ?? CANDIDATE_NOT_PROGRESSED;
+}
+
+const CANDIDATE_STAGES_BY_BOARD_COLUMN: Record<CandidateBoardColumn, CandidateProcessStage[]> = (() => {
+  const result = Object.fromEntries(CANDIDATE_BOARD_COLUMNS.map((c) => [c, [] as CandidateProcessStage[]])) as Record<CandidateBoardColumn, CandidateProcessStage[]>;
+  for (const stage of Object.keys(CANDIDATE_STEP) as CandidateProcessStage[]) {
+    const column = candidateBoardColumn(stage);
+    if (column) result[column].push(stage);
+  }
+  return result;
+})();
+
+const CANDIDATE_NOT_PROGRESSED_STAGES: CandidateProcessStage[] = ["ON_HOLD", "REJECTED", "WITHDRAWN"];
+
+/**
+ * Round 9 section 1: given a stage name as a user (or the Ask AI model)
+ * would type it -- a board column name or "Not progressed" -- return the
+ * underlying stored stages it covers, for filtering. Case-insensitive;
+ * null when it matches no known stage name.
+ */
+export function candidateStagesForName(name: string): CandidateProcessStage[] | null {
+  const normalized = name.trim().toLowerCase();
+  if (normalized === CANDIDATE_NOT_PROGRESSED.toLowerCase()) return CANDIDATE_NOT_PROGRESSED_STAGES;
+  const column = CANDIDATE_BOARD_COLUMNS.find((c) => c.toLowerCase() === normalized);
+  return column ? CANDIDATE_STAGES_BY_BOARD_COLUMN[column] : null;
 }
 
 export const MANDATE_LIVE_BOARD_COLUMNS = ["Brief", "Searching", "Longlist", "Shortlist", "Interviews", "Offer"] as const;
@@ -439,6 +476,17 @@ export const MANDATE_STAGE_BAR_LABELS: Record<(typeof MANDATE_STAGE_BAR_STEPS)[n
 export function mandateStageBarStep(status: MandateStatus): number {
   const index = (MANDATE_STAGE_BAR_STEPS as readonly MandateStatus[]).indexOf(status);
   return index >= 0 ? index + 1 : 1;
+}
+
+/**
+ * Round 9 section 1: the one name for a mandate's status used everywhere
+ * outside the stage bar itself (lists, search, Ask AI) -- same wording as
+ * MANDATE_STAGE_BAR_LABELS, not label()/humanizeEnum's own "Search active"/
+ * "Longlisting"/"Shortlisting"/"Interviewing", which disagree with it.
+ * Falls back to label() for Cancelled/On hold, outside the 7-step bar.
+ */
+export function mandateStatusLabel(status: MandateStatus): string {
+  return (MANDATE_STAGE_BAR_LABELS as Partial<Record<MandateStatus, string>>)[status] ?? label(status);
 }
 
 export type MandateFlowTab = "brief" | "candidates" | "interviews" | "offer";

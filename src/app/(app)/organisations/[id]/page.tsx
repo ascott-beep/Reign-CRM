@@ -20,7 +20,7 @@ import { normalizeExchangeRates, convertedTotal } from "@/lib/currency";
 import { getOrganizationTimeline } from "@/lib/timeline";
 import { formatMonthYear, formatDate, formatDateTime, formatRelativeShort } from "@/lib/datetime";
 import { curatedStrategyLabel } from "@/lib/investor-strategy";
-import { LIVE_MANDATE_STATUSES, OPEN_OPPORTUNITY_STAGES } from "@/lib/rules";
+import { LIVE_MANDATE_STATUSES, OPEN_OPPORTUNITY_STAGES, mandateStatusLabel } from "@/lib/rules";
 import { UploadDocumentDialog } from "../../documents/upload-document-dialog";
 import { LogActivityDialog } from "../../activities/log-activity-dialog";
 import { OrganisationOverflowMenu } from "./organisation-overflow-menu";
@@ -370,7 +370,7 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
                             {m.title}
                           </Link>
                         </TableCell>
-                        <TableCell>{label(m.status)}</TableCell>
+                        <TableCell>{mandateStatusLabel(m.status)}</TableCell>
                       </TableRow>
                     ))}
                     {openOpportunitiesForOrg.map((o) => (

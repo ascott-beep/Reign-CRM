@@ -1,6 +1,5 @@
 import { cn } from "@/lib/utils";
-import { MANDATE_STAGE_BAR_STEPS, MANDATE_STAGE_BAR_LABELS, mandateStageBarStep } from "@/lib/rules";
-import { label } from "@/lib/labels";
+import { MANDATE_STAGE_BAR_STEPS, MANDATE_STAGE_BAR_LABELS, mandateStageBarStep, mandateStatusLabel } from "@/lib/rules";
 import type { MandateStatus } from "@prisma/client";
 
 /** SPEC.md section 3 "Stage bar": 7 equal segments, done/current/future colouring. */
@@ -12,7 +11,7 @@ export function StageBar({ status }: { status: MandateStatus }) {
     <section className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-6 pb-[18px] pt-5">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-sm text-[var(--color-muted)]">
-          Search stage <span className="ml-2 text-base font-medium text-[var(--color-ink)]">{label(status)}</span>
+          Search stage <span className="ml-2 text-base font-medium text-[var(--color-ink)]">{mandateStatusLabel(status)}</span>
         </span>
         <span className="text-[13px] text-[var(--color-muted)]">Step {step} of 7</span>
       </div>

@@ -28,6 +28,7 @@ import {
   daysPerStage,
   opportunityProbability,
   chanceOfWinningLabel,
+  mandateStatusLabel,
 } from "@/lib/rules";
 import { formatDate, formatAuditWhen } from "@/lib/datetime";
 import { describeAuditLog } from "@/lib/audit";
@@ -302,7 +303,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                         <dt className="text-[var(--color-ink-subtle)]">Live search</dt>
                         <dd className="truncate text-right">
                           <Link href={`/mandates/${opportunity.wonMandate.id}`} className="text-[var(--color-accent)]">
-                            {opportunity.wonMandate.reference} · {label(opportunity.wonMandate.status)}
+                            {opportunity.wonMandate.reference} · {mandateStatusLabel(opportunity.wonMandate.status)}
                           </Link>
                         </dd>
                       </div>

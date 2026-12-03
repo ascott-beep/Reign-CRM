@@ -2,6 +2,8 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import type { AuditAction, Prisma } from "@prisma/client";
 import { label } from "@/lib/labels";
+import { candidateStageLabel } from "@/lib/rules";
+import type { CandidateProcessStage } from "@prisma/client";
 
 export async function writeAuditLog(params: {
   workspaceId: string;
@@ -63,7 +65,7 @@ function formatAuditValue(field: string, value: unknown): string {
  * Never raw field names." Turns a stored audit row into one sentence; used by
  * both the mandate and opportunity Audit tabs.
  */
-export function describeAuditLog(log: { action: AuditAction; changedFields: unknown }): string {
+export function describeAuditLog(log: { action: AuditAction; changedFields: unknown; entityType: string }): string {
   const cf = (log.changedFields ?? null) as Record<string, unknown> | null;
 
   if (log.action === "CREATE") return "Created";
@@ -78,7 +80,12 @@ export function describeAuditLog(log: { action: AuditAction; changedFields: unkn
   if (log.action === "STAGE_CHANGE") {
     const from = (cf?.fromStage ?? cf?.fromStatus) as string | null | undefined;
     const to = (cf?.toStage ?? cf?.toStatus) as string | null | undefined;
-    if (to) return from ? `Stage changed from ${label(from)} to ${label(to)}` : `Stage set to ${label(to)}`;
+    // Round 9 section 1: a candidate process's stage is named by its board
+    // column everywhere outside the board (same as Ask AI) -- label()'s
+    // humanizeEnum fallback has no idea of the board's grouping and drifts
+    // from it (e.g. "Contacted" when the board shows "Approached").
+    const stageLabel = (s: string) => (log.entityType === "CandidateProcess" ? candidateStageLabel(s as CandidateProcessStage) : label(s));
+    if (to) return from ? `Stage changed from ${stageLabel(from)} to ${stageLabel(to)}` : `Stage set to ${stageLabel(to)}`;
     return "Stage changed";
   }
 

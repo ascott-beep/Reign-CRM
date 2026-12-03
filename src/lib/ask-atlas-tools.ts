@@ -2,7 +2,15 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { subDays } from "date-fns";
 import { mandateVisibilityWhere, type SessionUser } from "@/lib/permissions";
-import { OPEN_OPPORTUNITY_STAGES, LIVE_MANDATE_STATUSES } from "@/lib/rules";
+import {
+  OPEN_OPPORTUNITY_STAGES,
+  LIVE_MANDATE_STATUSES,
+  candidateStageLabel,
+  candidateStagesForName,
+  CANDIDATE_BOARD_COLUMNS,
+  CANDIDATE_NOT_PROGRESSED,
+  mandateStatusLabel,
+} from "@/lib/rules";
 import { label } from "@/lib/labels";
 import { searchTranscriptActivityIds } from "@/lib/call-notes-search";
 import type { Prisma } from "@prisma/client";
@@ -121,7 +129,7 @@ async function searchMandates(user: SessionUser, args: { query?: string; liveOnl
     select: { id: true, title: true, status: true, hiringOrganization: { select: { name: true } } },
     take: 20,
   });
-  return rows.map((m) => ({ type: "mandate", id: m.id, href: `/mandates/${m.id}`, name: m.title, company: m.hiringOrganization.name, status: label(m.status) }));
+  return rows.map((m) => ({ type: "mandate", id: m.id, href: `/mandates/${m.id}`, name: m.title, company: m.hiringOrganization.name, status: mandateStatusLabel(m.status) }));
 }
 
 /** "Who's interviewing for X and what's outstanding?" — candidates in a mandate's pipeline, with their stage and next interview. */
@@ -131,7 +139,14 @@ async function searchCandidateProcesses(user: SessionUser, args: { mandateQuery?
     mandate: { AND: [mandateVisibilityWhere(user)], ...(args.mandateQuery ? { title: { contains: args.mandateQuery, mode: "insensitive" } } : {}) },
     candidatePerson: { doNotContact: false },
   };
-  if (args.stage) where.stage = args.stage as Prisma.EnumCandidateProcessStageFilter["equals"];
+  if (args.stage) {
+    // Round 9 section 1: args.stage is a board column name (the only stage
+    // vocabulary the model is told about, see the tool's own description
+    // below) -- never the raw stored stage -- so it must be expanded to
+    // every stored stage that column covers, not compared directly.
+    const stages = candidateStagesForName(args.stage);
+    where.stage = stages ? { in: stages } : args.stage as Prisma.EnumCandidateProcessStageFilter["equals"];
+  }
 
   const rows = await prisma.candidateProcess.findMany({
     where,
@@ -152,7 +167,7 @@ async function searchCandidateProcesses(user: SessionUser, args: { mandateQuery?
     candidateName: `${p.candidatePerson.firstName} ${p.candidatePerson.lastName}`,
     candidateHref: `/people/${p.candidatePerson.id}`,
     mandateTitle: p.mandate.title,
-    stage: label(p.stage),
+    stage: candidateStageLabel(p.stage),
     nextInterview: p.interviews[0] ? `${label(p.interviews[0].type)} on ${p.interviews[0].scheduledStart.toISOString().slice(0, 10)}` : null,
   }));
 }
@@ -227,7 +242,17 @@ export const ASK_ATLAS_TOOL_DEFINITIONS = [
   {
     name: "search_candidate_processes",
     description: "Who is in the candidate pipeline for a mandate, their stage, and their next interview if one is scheduled.",
-    input_schema: { type: "object" as const, properties: { mandateQuery: { type: "string", description: "Mandate title to match, e.g. \"Bracken\"." }, stage: { type: "string" } } },
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        mandateQuery: { type: "string", description: "Mandate title to match, e.g. \"Bracken\"." },
+        stage: {
+          type: "string",
+          description: `The candidate's stage, exactly as shown on the board: one of ${CANDIDATE_BOARD_COLUMNS.join(", ")}, or "${CANDIDATE_NOT_PROGRESSED}" for on hold/rejected/withdrawn.`,
+          enum: [...CANDIDATE_BOARD_COLUMNS, CANDIDATE_NOT_PROGRESSED],
+        },
+      },
+    },
   },
   {
     name: "search_activities_notes",
@@ -308,7 +333,7 @@ export async function summariseRecordRefs(
     }
     const m = mandateById.get(ref.id);
     if (!m) return [];
-    return [{ type: "mandate", id: ref.id, label: ref.label, meta: m.hiringOrganization.name, tag: label(m.status), href: `${basePath.mandate}/${ref.id}` }];
+    return [{ type: "mandate", id: ref.id, label: ref.label, meta: m.hiringOrganization.name, tag: mandateStatusLabel(m.status), href: `${basePath.mandate}/${ref.id}` }];
   });
 }
 

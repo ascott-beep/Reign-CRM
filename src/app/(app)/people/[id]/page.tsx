@@ -18,7 +18,7 @@ import { formatMoney } from "@/lib/utils";
 import { noticePeriodDisplayLabel } from "@/lib/notice-period";
 import { getPersonTimeline } from "@/lib/timeline";
 import { formatDateTime } from "@/lib/datetime";
-import { candidateNextStepFallback, candidateNextStepFallbackUrgent, LIVE_MANDATE_STATUSES } from "@/lib/rules";
+import { candidateNextStepFallback, candidateNextStepFallbackUrgent, LIVE_MANDATE_STATUSES, mandateStatusLabel } from "@/lib/rules";
 import { nextActionStatus } from "@/lib/next-action-status";
 import { MergeButton } from "../merge-button";
 import { AddToMandateDialog, type MandateOption } from "../add-to-mandate-dialog";
@@ -346,7 +346,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
                     {m.title}
                   </Link>
                 </TableCell>
-                <TableCell>{label(m.status)}</TableCell>
+                <TableCell>{mandateStatusLabel(m.status)}</TableCell>
               </TableRow>
             ))}
             {contactOpportunities.map((o) => (

@@ -10,10 +10,11 @@ import { label } from "@/lib/labels";
 import { formatMoney } from "@/lib/utils";
 import { normalizeExchangeRates, convertAmount } from "@/lib/currency";
 import { DESK_COOKIE } from "@/lib/desk-cookie";
-import { orgShortName, OPEN_OPPORTUNITY_STAGES, weightedOpportunityValue } from "@/lib/rules";
+import { orgShortName, OPEN_OPPORTUNITY_STAGES, weightedOpportunityValue, mandateStatusLabel } from "@/lib/rules";
 import { Download } from "lucide-react";
 import { PeriodPicker } from "./period-picker";
 import type { Metadata } from "next";
+import type { MandateStatus } from "@prisma/client";
 
 export const metadata: Metadata = { title: "Reports" };
 
@@ -272,7 +273,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             <div className="flex flex-col">
               {[...mandatesByStatus.entries()].map(([status, count], i) => (
                 <div key={status} className={`flex items-center justify-between py-2 text-[13.5px] ${i > 0 ? "border-t border-[var(--color-line)]" : ""}`}>
-                  <span>{label(status)}</span>
+                  <span>{mandateStatusLabel(status as MandateStatus)}</span>
                   <span className="text-[var(--color-muted)]">{count}</span>
                 </div>
               ))}

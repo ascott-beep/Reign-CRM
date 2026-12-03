@@ -13,8 +13,8 @@ import {
   mandateBoardCardLine,
   isCandidateHidden,
   summariseCandidateProcesses,
+  mandateStatusLabel,
 } from "@/lib/rules";
-import { label } from "@/lib/labels";
 import { formatConvertedMoney, convertedLabel } from "@/lib/utils";
 import { normalizeExchangeRates, convertedTotal } from "@/lib/currency";
 import { DESK_COOKIE } from "@/lib/desk-cookie";
@@ -146,7 +146,7 @@ export default async function MandatesPage({
       title: m.title,
       organizationName: clientLabel(m),
       isCritical: m.priority === "CRITICAL",
-      stageLabel: label(m.status),
+      stageLabel: mandateStatusLabel(m.status),
       stepLabel: `Step ${step} of 7`,
       targetDatePassed,
       candidateCount,

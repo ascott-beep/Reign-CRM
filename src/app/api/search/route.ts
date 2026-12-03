@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { mandateVisibilityWhere, type SessionUser } from "@/lib/permissions";
 import { findAllOrganizationDuplicatePairs, findAllPersonDuplicatePairs } from "@/lib/duplicates";
 import { label } from "@/lib/labels";
-import { LIVE_MANDATE_STATUSES, OPEN_OPPORTUNITY_STAGES } from "@/lib/rules";
+import { LIVE_MANDATE_STATUSES, OPEN_OPPORTUNITY_STAGES, mandateStatusLabel } from "@/lib/rules";
 import { formatMoney } from "@/lib/utils";
 
 /** "John Smith" -> [["John", "Smith"], ["Smith", "John"]] (both orders, since a surname can be typed first); a one-word query returns nothing extra, since the plain firstName/lastName OR clauses above already cover it. */
@@ -134,7 +134,7 @@ export async function GET(request: NextRequest) {
       items: mandates.map((m) => ({
         id: m.id,
         title: m.title,
-        subtitle: `${m.hiringOrganization.name} · ${label(m.status)}`,
+        subtitle: `${m.hiringOrganization.name} · ${mandateStatusLabel(m.status)}`,
         tag: (LIVE_MANDATE_STATUSES as readonly string[]).includes(m.status) ? "Live" : "Closed",
         href: `/mandates/${m.id}`,
       })),
