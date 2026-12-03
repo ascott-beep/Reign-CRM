@@ -20,7 +20,7 @@ export type ShowToastInput = {
 
 type Toast = ShowToastInput & { id: string };
 
-const DURATIONS: Record<ToastKind, number | null> = { undo: 8000, success: 4000, error: null };
+const DURATIONS: Record<ToastKind, number | null> = { undo: 10000, success: 4000, error: null };
 
 const ToastContext = createContext<{ showToast: (input: ShowToastInput) => void } | null>(null);
 

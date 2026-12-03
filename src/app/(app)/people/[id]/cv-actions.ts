@@ -83,7 +83,7 @@ export async function getCvDetailsDiffAction(personId: string): Promise<CvDetail
     where: { id: personId, workspaceId: user.workspaceId },
     include: {
       candidateProfile: { include: { sectorExperience: { include: { sector: true } } } },
-      employmentHistories: { orderBy: { startDate: "desc" }, take: 1, include: { organization: { select: { name: true } } } },
+      employmentHistories: { orderBy: { startDate: "desc" }, take: 1, select: { jobTitle: true, employerNameFallback: true, organization: { select: { name: true } } } },
       currentOrganizationOverride: { select: { name: true } },
     },
   });
@@ -162,7 +162,11 @@ export async function getCvDetailsDiffAction(personId: string): Promise<CvDetail
   // Organization record (see applyCvDetailsAction) -- when it doesn't, the row is
   // still shown for information but can't be ticked, which the "company_unmapped"
   // key below (treated the same as `same` in the dialog) makes explicit.
-  const companyNow = person.currentOrganizationOverride?.name ?? person.employmentHistories[0]?.organization?.name ?? null;
+  // Round 8 fixes: a company with no Organization record of its own is
+  // stored as employerNameFallback (free text) -- ignoring it here is why
+  // "Now" showed "Empty" for a real current employer, same fallback
+  // people/[id]/page.tsx's own currentCompany() already uses.
+  const companyNow = person.currentOrganizationOverride?.name ?? person.employmentHistories[0]?.organization?.name ?? person.employmentHistories[0]?.employerNameFallback ?? null;
   if (extracted.company) {
     const matchedOrg = await prisma.organization.findFirst({
       where: { workspaceId: user.workspaceId, archivedAt: null, name: { equals: extracted.company, mode: "insensitive" } },

@@ -60,8 +60,15 @@ function IconBubble({ icon: Icon, tone }: { icon: LucideIcon; tone: "highlight" 
   );
 }
 
-/** Round 8 Part E's `Activity.summary` JSON shape for a CALL (see call-notes/apply.ts). `raw` marks "the pasted text already read as a prepared summary" -- shown as one block rather than three. */
-type CallSummaryJson = { whatWasDiscussed?: string; theirSituationOrBrief?: string; nextSteps?: string; raw?: boolean; updatesCount?: number; tasksCount?: number };
+/** Round 8 Part E's `Activity.summary` JSON shape for a CALL (see call-notes/apply.ts). `raw` marks "the pasted text already read as a prepared summary" -- shown as one block rather than structured sections. */
+type CallSummaryJson = {
+  whatWasDiscussed?: string;
+  situationSections?: { heading: string; bullets: string[] }[];
+  nextSteps?: string[];
+  raw?: boolean;
+  updatesCount?: number;
+  tasksCount?: number;
+};
 
 function parseCallSummary(summary: string | null): CallSummaryJson | null {
   if (!summary) return null;
@@ -88,7 +95,12 @@ function CallActivityRow({ item, parsed, plainSummary }: { item: Extract<Timelin
   const [expanded, setExpanded] = useState(false);
   const [viewingTranscript, setViewingTranscript] = useState(false);
 
-  const plainText = !parsed ? plainSummary : parsed.raw ? parsed.whatWasDiscussed ?? "" : [parsed.whatWasDiscussed, parsed.theirSituationOrBrief, parsed.nextSteps].filter(Boolean).join(" ");
+  // Round 8 fixes (R8CallReviewLong): the card always shows "What was
+  // discussed" alone -- "Full summary" is what expands into the bulleted
+  // sections and next steps, not a concatenation of all three.
+  const plainText = !parsed ? plainSummary : parsed.whatWasDiscussed ?? "";
+  const situationSections = parsed?.situationSections ?? [];
+  const nextSteps = parsed?.nextSteps ?? [];
 
   return (
     <>
@@ -100,16 +112,24 @@ function CallActivityRow({ item, parsed, plainSummary }: { item: Extract<Timelin
               <p className="m-0 mt-0.5">{parsed.whatWasDiscussed}</p>
             </div>
           ) : null}
-          {parsed.theirSituationOrBrief ? (
-            <div>
-              <p className="m-0 text-[12px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">Their situation</p>
-              <p className="m-0 mt-0.5">{parsed.theirSituationOrBrief}</p>
+          {situationSections.map((s) => (
+            <div key={s.heading}>
+              <p className="m-0 text-[12px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">{s.heading}</p>
+              <ul className="m-0 mt-0.5 list-disc pl-4">
+                {s.bullets.map((b, i) => (
+                  <li key={i}>{b}</li>
+                ))}
+              </ul>
             </div>
-          ) : null}
-          {parsed.nextSteps ? (
+          ))}
+          {nextSteps.length > 0 ? (
             <div>
               <p className="m-0 text-[12px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">Next steps</p>
-              <p className="m-0 mt-0.5">{parsed.nextSteps}</p>
+              <ul className="m-0 mt-0.5 list-disc pl-4">
+                {nextSteps.map((s, i) => (
+                  <li key={i}>{s}</li>
+                ))}
+              </ul>
             </div>
           ) : null}
         </div>

@@ -8,10 +8,22 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/shell/toast-provider";
-import { saveCallDraftAction, undoCallSaveAction } from "./actions";
+import { CANDIDATE_SITUATION_HEADINGS, CLIENT_SITUATION_HEADINGS } from "@/lib/call-summary-headings";
+import { saveCallDraftAction, undoCallSaveAction, cancelCallDraftAction } from "./actions";
 import { TranscriptViewDialog } from "./transcript-view-dialog";
 
 type Row = { id: string; group: "update" | "brief" | "task" | "stage"; label: string; oldValue: string | null; newValue: string; checkedByDefault: boolean };
+type SummarySection = { heading: string; bullets: string[] };
+
+function toLines(bullets: string[]): string {
+  return bullets.join("\n");
+}
+function fromLines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+}
 
 const GROUP_HEADINGS: Record<Row["group"], (recordLabel: string) => string> = {
   update: (recordLabel) => `Update ${recordLabel}`,
@@ -33,16 +45,23 @@ export function CallReviewClient({
   recordLabel: string;
   metaLine: string;
   isClientCall: boolean;
-  summary: { whatWasDiscussed: string; theirSituationOrBrief: string; nextSteps: string; raw?: boolean };
+  summary: { whatWasDiscussed: string; situationSections: SummarySection[]; nextSteps: string[]; raw?: boolean };
   transcriptText: string;
   rows: Row[];
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const headings = isClientCall ? CLIENT_SITUATION_HEADINGS : CANDIDATE_SITUATION_HEADINGS;
   const [editingSummary, setEditingSummary] = useState(false);
   const [whatWasDiscussed, setWhatWasDiscussed] = useState(summary.whatWasDiscussed);
-  const [theirSituationOrBrief, setTheirSituationOrBrief] = useState(summary.theirSituationOrBrief);
-  const [nextSteps, setNextSteps] = useState(summary.nextSteps);
+  // Every heading gets its own editable field, even when empty, so a section
+  // with nothing yet can still be filled in -- the view below only ever
+  // shows the ones that end up with a bullet in them.
+  const [situationText, setSituationText] = useState<Record<string, string>>(() => {
+    const byHeading = new Map(summary.situationSections.map((s) => [s.heading, s.bullets]));
+    return Object.fromEntries(headings.map((h) => [h.heading, toLines(byHeading.get(h.heading) ?? [])]));
+  });
+  const [nextStepsText, setNextStepsText] = useState(toLines(summary.nextSteps));
   const [checked, setChecked] = useState<Record<string, boolean>>(() => Object.fromEntries(rows.map((r) => [r.id, r.checkedByDefault])));
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.id, r.newValue])));
   const [editingRow, setEditingRow] = useState<string | null>(null);
@@ -57,12 +76,18 @@ export function CallReviewClient({
     return order.filter((g) => byGroup.has(g)).map((g) => ({ group: g, rows: byGroup.get(g)! }));
   }, [rows]);
 
+  // Round 8 fixes (R8CallReviewLong): never an empty section, never "Not
+  // noted" -- a heading only shows up here once it has a bullet in it,
+  // whether that's from the AI's read or something typed in while editing.
+  const situationSections: SummarySection[] = headings.map((h) => ({ heading: h.heading, bullets: fromLines(situationText[h.heading] ?? "") })).filter((s) => s.bullets.length > 0);
+  const nextSteps = fromLines(nextStepsText);
+
   async function handleSave() {
     setPending(true);
     try {
       const result = await saveCallDraftAction({
         draftId,
-        summary: { whatWasDiscussed, theirSituationOrBrief, nextSteps },
+        summary: { whatWasDiscussed, situationSections, nextSteps },
         rows: rows.map((r) => ({ id: r.id, checked: Boolean(checked[r.id]), newValue: values[r.id] ?? r.newValue })),
       });
       const parts = [result.updatesCount ? `${result.updatesCount} update${result.updatesCount === 1 ? "" : "s"}` : null, result.tasksCount ? `${result.tasksCount} task${result.tasksCount === 1 ? "" : "s"}` : null].filter(Boolean);
@@ -88,6 +113,11 @@ export function CallReviewClient({
     return "/call-notes";
   }
 
+  function handleCancel() {
+    void cancelCallDraftAction(draftId);
+    router.push("/call-notes");
+  }
+
   const situationLabel = isClientCall ? "Their brief" : "Their situation";
 
   return (
@@ -102,7 +132,7 @@ export function CallReviewClient({
           <span className="text-[13px] text-[var(--color-ink-subtle)]">
             {selectedCount} of {rows.length} selected
           </span>
-          <Button variant="secondary" onClick={() => router.push("/call-notes")}>
+          <Button variant="secondary" onClick={handleCancel}>
             Cancel
           </Button>
           <Button onClick={handleSave} disabled={pending}>
@@ -127,9 +157,65 @@ export function CallReviewClient({
           </div>
 
           <div className="mt-4 flex flex-col gap-4">
-            <SummaryField label="What was discussed" editing={editingSummary} value={whatWasDiscussed} onChange={setWhatWasDiscussed} />
-            <SummaryField label={situationLabel} editing={editingSummary} value={theirSituationOrBrief} onChange={setTheirSituationOrBrief} />
-            <SummaryField label="Next steps" editing={editingSummary} value={nextSteps} onChange={setNextSteps} />
+            {!summary.raw ? (
+              <>
+                <SummaryField label="What was discussed" editing={editingSummary} value={whatWasDiscussed} onChange={setWhatWasDiscussed} rows={3} />
+
+                {editingSummary ? (
+                  <div>
+                    <p className="m-0 text-[12.5px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">{situationLabel}</p>
+                    <div className="mt-2 flex flex-col gap-3">
+                      {headings.map((h) => (
+                        <div key={h.key}>
+                          <label className="m-0 text-[13px] font-medium text-[var(--color-ink2)]">{h.heading}</label>
+                          <Textarea
+                            rows={2}
+                            placeholder="One bullet per line"
+                            value={situationText[h.heading] ?? ""}
+                            onChange={(e) => setSituationText((prev) => ({ ...prev, [h.heading]: e.target.value }))}
+                            className="mt-1"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : situationSections.length > 0 ? (
+                  <div>
+                    <p className="m-0 text-[12.5px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">{situationLabel}</p>
+                    <div className="mt-2 flex flex-col gap-3">
+                      {situationSections.map((s) => (
+                        <div key={s.heading}>
+                          <p className="m-0 text-[13.5px] font-semibold text-[var(--color-ink)]">{s.heading}</p>
+                          <ul className="m-0 mt-1 list-disc pl-5 text-[14.5px] leading-relaxed text-[var(--color-ink)]">
+                            {s.bullets.map((b, i) => (
+                              <li key={i}>{b}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {editingSummary ? (
+                  <div>
+                    <p className="m-0 text-[12.5px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">Next steps</p>
+                    <Textarea rows={3} placeholder="One step per line" value={nextStepsText} onChange={(e) => setNextStepsText(e.target.value)} className="mt-1.5" />
+                  </div>
+                ) : nextSteps.length > 0 ? (
+                  <div>
+                    <p className="m-0 text-[12.5px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">Next steps</p>
+                    <ul className="m-0 mt-1 list-disc pl-5 text-[14.5px] leading-relaxed text-[var(--color-ink)]">
+                      {nextSteps.map((s, i) => (
+                        <li key={i}>{s}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <SummaryField label="Summary" editing={editingSummary} value={whatWasDiscussed} onChange={setWhatWasDiscussed} rows={6} />
+            )}
           </div>
 
           {transcriptText ? (
@@ -229,14 +315,15 @@ export function CallReviewClient({
   );
 }
 
-function SummaryField({ label, editing, value, onChange }: { label: string; editing: boolean; value: string; onChange: (v: string) => void }) {
+function SummaryField({ label, editing, value, onChange, rows = 3 }: { label: string; editing: boolean; value: string; onChange: (v: string) => void; rows?: number }) {
+  if (!editing && !value) return null; // Round 8 fixes: hide an empty section, never show "Not noted".
   return (
     <div>
       <p className="m-0 text-[12.5px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">{label}</p>
       {editing ? (
-        <Textarea rows={3} value={value} onChange={(e) => onChange(e.target.value)} className="mt-1.5" />
+        <Textarea rows={rows} value={value} onChange={(e) => onChange(e.target.value)} className="mt-1.5" />
       ) : (
-        <p className="mt-1 text-[14.5px] leading-relaxed text-[var(--color-ink)]">{value || "Not noted"}</p>
+        <p className="mt-1 text-[14.5px] leading-relaxed text-[var(--color-ink)]">{value}</p>
       )}
     </div>
   );

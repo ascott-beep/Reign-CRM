@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { label } from "@/lib/labels";
+import { formatMoney } from "@/lib/utils";
 import { COUNTRIES } from "@/lib/iso";
 import { noticePeriodDisplayLabel } from "@/lib/notice-period";
 import { candidateBoardColumn, CANDIDATE_BOARD_COLUMNS, type CandidateBoardColumn } from "@/lib/rules";
@@ -73,7 +74,8 @@ export type CandidateExtractedFields = Partial<Record<CandidateFieldKey, string>
  * candidate's current CandidateProfile -- same shape of diff as Part D's
  * "Details from CV" (now vs. from-CV), just a different source field.
  */
-export function buildCandidateUpdateSuggestions(now: CandidateProfileNow, extracted: CandidateExtractedFields): SuggestionRow[] {
+/** Round 8 fixes #2: "Use the workspace currency" -- the candidate's own stored base is shown in whatever currency it's already in (falling back to the workspace's), and a newly-extracted figure (the call never states a currency) is written in the workspace's own. */
+export function buildCandidateUpdateSuggestions(now: CandidateProfileNow, extracted: CandidateExtractedFields, workspaceCurrency: string): SuggestionRow[] {
   const rows: SuggestionRow[] = [];
 
   if (extracted.notice) {
@@ -85,7 +87,7 @@ export function buildCandidateUpdateSuggestions(now: CandidateProfileNow, extrac
 
   if (extracted.base) {
     const nowAmount = now.currentBaseAmount != null ? Number(now.currentBaseAmount) : null;
-    const nowText = nowAmount != null ? `£${nowAmount.toLocaleString("en-GB")}` : null;
+    const nowText = nowAmount != null ? formatMoney(nowAmount, now.currentBaseCurrency || workspaceCurrency) : null;
     const newDigits = extracted.base.replace(/[^\d.]/g, "");
     const newAmount = newDigits ? Number(newDigits) : null;
     if (newAmount != null && newAmount !== nowAmount) {
@@ -94,7 +96,7 @@ export function buildCandidateUpdateSuggestions(now: CandidateProfileNow, extrac
         group: "update",
         label: CANDIDATE_FIELD_LABELS.base,
         oldValue: nowText,
-        newValue: `£${newAmount.toLocaleString("en-GB")}`,
+        newValue: formatMoney(newAmount, workspaceCurrency),
         checkedByDefault: true,
         meta: { amount: newAmount },
       });
@@ -245,8 +247,9 @@ export type ClientExtractedFields = {
 };
 
 export function buildOpportunityUpdateSuggestions(
-  now: { estimatedFeeAmount: unknown; probabilityOverride: number | null; stageProbabilityDefault: number; expectedDecisionDate: Date | null },
+  now: { estimatedFeeAmount: unknown; estimatedFeeCurrency: string | null; probabilityOverride: number | null; stageProbabilityDefault: number; expectedDecisionDate: Date | null },
   extracted: ClientExtractedFields,
+  workspaceCurrency: string,
 ): SuggestionRow[] {
   const rows: SuggestionRow[] = [];
 
@@ -258,8 +261,8 @@ export function buildOpportunityUpdateSuggestions(
         id: "update:estimatedFee",
         group: "update",
         label: "Estimated fee",
-        oldValue: nowAmount != null ? `£${nowAmount.toLocaleString("en-GB")}` : null,
-        newValue: `£${newAmount.toLocaleString("en-GB")}`,
+        oldValue: nowAmount != null ? formatMoney(nowAmount, now.estimatedFeeCurrency || workspaceCurrency) : null,
+        newValue: formatMoney(newAmount, workspaceCurrency),
         checkedByDefault: true,
         meta: { amount: newAmount },
       });

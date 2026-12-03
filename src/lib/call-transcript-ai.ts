@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { isAiConfigured, aiClientConfig, logAiUsage } from "@/lib/ai-config";
+import { CANDIDATE_SITUATION_HEADINGS, CLIENT_SITUATION_HEADINGS } from "@/lib/call-summary-headings";
 import type { CandidateExtractedFields } from "@/lib/call-notes-suggestions";
 import type { ClientExtractedFields, ExtractedTask } from "@/lib/call-notes-suggestions";
 
@@ -16,7 +17,8 @@ function firstWords(text: string, limit: number): string {
   return words.length <= limit ? text : words.slice(0, limit).join(" ");
 }
 
-export type CallReadSummary = { whatWasDiscussed: string; theirSituationOrBrief: string; nextSteps: string };
+export type SummarySection = { heading: string; bullets: string[] };
+export type CallReadSummary = { whatWasDiscussed: string; situationSections: SummarySection[]; nextSteps: string[] };
 
 export type CallReadResult = {
   summary: CallReadSummary;
@@ -29,7 +31,7 @@ export type CallReadResult = {
 };
 
 const EMPTY_RESULT: CallReadResult = {
-  summary: { whatWasDiscussed: "", theirSituationOrBrief: "", nextSteps: "" },
+  summary: { whatWasDiscussed: "", situationSections: [], nextSteps: [] },
   candidateUpdates: null,
   clientUpdates: null,
   tasks: [],
@@ -37,37 +39,66 @@ const EMPTY_RESULT: CallReadResult = {
   mentionedPeople: [],
 };
 
-function systemPrompt(kind: "candidate" | "client", recordLabel: string): string {
+function todayLine(occurredAtIso: string): string {
+  const d = new Date(occurredAtIso);
+  const weekday = d.toLocaleDateString("en-GB", { weekday: "long", timeZone: "Europe/London" });
+  const dateStr = d.toLocaleDateString("en-CA", { timeZone: "Europe/London" }); // yyyy-mm-dd
+  return `This call happened on ${weekday}, ${dateStr} -- treat that as "today" for resolving any relative date mentioned on the call (e.g. "by Friday", "next Thursday", "in two weeks") to an exact ISO date on or after it.`;
+}
+
+function systemPrompt(kind: "candidate" | "client", recordLabel: string, consultantName: string, occurredAtIso: string): string {
+  const situationHeadings = kind === "candidate" ? CANDIDATE_SITUATION_HEADINGS : CLIENT_SITUATION_HEADINGS;
+  const situationKeys = situationHeadings.map((h) => `"${h.key}"`).join(", ");
+  const situationDescription = situationHeadings.map((h) => `"${h.key}" (${h.heading})`).join(", ");
+
   const base = `You read call notes/transcripts for Atlas, a private-equity-focused executive search CRM. Extract only what \
 the text actually says -- never guess or invent a value. Respond with nothing but a JSON object (no prose, no markdown \
 fence) shaped exactly like:
 {
   "summary": {
-    "whatWasDiscussed": string (1-2 sentences, what the call covered),
-    "theirSituationOrBrief": string (1-2 sentences),
-    "nextSteps": string (1-2 sentences)
+    "whatWasDiscussed": string (2-4 sentences, a real summary of what the call covered -- never the transcript copied in),
+    "situation": { ${situationKeys}: string[] } (each is a list of short bullet points; omit a key or leave it [] when \
+nothing was said for it -- never pad a section with a placeholder bullet just to fill it),
+    "nextSteps": string[] (one bullet per committed action, each written "who to do what, day date", e.g. \
+"Adam to send the Bracken brief, Fri 5 Dec")
   },
   "candidateUpdates": { "notice": string, "base": string, "bonus": string, "equity": string, "preferredCountries": string } or null,
   "clientUpdates": { "estimatedFee": string, "chance": string, "expectedClose": string } or null,
   "brief": { "base": string, "reportsTo": string, "location": string, "mustHave": string } or null,
-  "tasks": [ { "title": string, "ownerName": string or null, "dueDate": string or null (ISO yyyy-mm-dd) } ],
+  "tasks": [ { "title": string, "ownerName": string, "dueDate": string or null (ISO yyyy-mm-dd) } ],
   "stageMove": string or null,
   "mentionedPeople": [ { "name": string, "email": string or null } ]
 }
-Use null/omit a sub-object entirely when nothing relevant was said. Every string field is plain text as said on the \
-call (e.g. "6 months", "210000", "50", "sweet equity", "United Kingdom, Netherlands") -- never invent units or \
-currency symbols that weren't said. "tasks" are concrete follow-ups someone committed to, each with its own owner \
-when one was named (otherwise null) and a due date only when one was said or clearly implied (e.g. "by Thursday").`;
+The "situation" keys available for this call are: ${situationDescription}. Use only those keys.
+
+${todayLine(occurredAtIso)}
+
+Money, as recruiters say it on a call: expand shorthand to the full number before writing "base"/"estimatedFee" -- \
+"150 base" means a base salary of 150000, "95k" means 95000. Write bonus/chance/probability as a bare percentage \
+number -- "bonus up to 40 percent" means 40. Never write commas, currency symbols, or the word "thousand" in these \
+numeric fields, and never invent a value that wasn't said -- just digits, in the workspace's own currency (nothing on \
+the call sets a different one). For "preferredCountries"/brief "location", when someone names a city rather than a \
+country (e.g. "would consider Amsterdam"), write the country it's in (e.g. "Netherlands"), alongside anywhere already \
+named.
+
+Tasks are always owned by an Atlas team member, never by the candidate or client contact on the call -- the Atlas \
+consultant running this call is ${consultantName}; default every task's "ownerName" to them unless the transcript \
+names a different Atlas colleague taking it on instead. When the candidate or client is the one who commits to doing \
+something (e.g. "I'll send you two referees"), phrase the task as what the Atlas consultant needs to do as a result, \
+not as an instruction to them -- e.g. "Get two referees from ${recordLabel}", not "${recordLabel} sends two referees" \
+or "Send ${consultantName} two referees". Always give a task a "dueDate" when the call said or clearly implied one \
+(resolved per the date above); only leave it null when truly nothing was said.`;
 
   if (kind === "candidate") {
     return `${base}\nThis call is with a candidate, ${recordLabel}. Only ever fill "candidateUpdates" and "stageMove" (a \
 board column one of Longlist, Approached, Interested, Shortlist, Client interviews, Offer, Placed) -- never \
-"clientUpdates" or "brief". Write "theirSituationOrBrief" as the candidate's own situation (notice, what they're \
-looking for), not a brief.`;
+"clientUpdates" or "brief". Write "situation" as the candidate's own situation (package, notice, location, what \
+they're looking for), not a brief.`;
   }
-  return `${base}\nThis is a client call about ${recordLabel}. Only ever fill "clientUpdates", "brief" and "stageMove" \
-(the opportunity/mandate's own stage name, e.g. "Qualified") -- never "candidateUpdates". Write \
-"theirSituationOrBrief" as the client's brief for the role (what they need), not a candidate's situation.`;
+  return `${base}\nThis is a client call about ${recordLabel}. Only ever fill "clientUpdates", "brief" (the \
+opportunity/mandate's own base/reportsTo/location/mustHave fields) and "stageMove" (the opportunity/mandate's own \
+stage name, e.g. "Qualified") -- never "candidateUpdates". Write "situation" as the client's brief for the role (what \
+they need), not a candidate's situation.`;
 }
 
 function extractJsonObject(text: string): Record<string, unknown> | null {
@@ -88,12 +119,26 @@ function strOrUndef(v: unknown): string | undefined {
   return typeof v === "string" && v.trim().length > 0 ? v.trim() : undefined;
 }
 
-function toResult(raw: Record<string, unknown>): CallReadResult {
+function bulletsOf(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((b): b is string => typeof b === "string" && b.trim().length > 0).map((b) => b.trim());
+}
+
+function situationSectionsOf(situationRaw: unknown, kind: "candidate" | "client"): SummarySection[] {
+  if (!situationRaw || typeof situationRaw !== "object") return [];
+  const headings = kind === "candidate" ? CANDIDATE_SITUATION_HEADINGS : CLIENT_SITUATION_HEADINGS;
+  const record = situationRaw as Record<string, unknown>;
+  return headings
+    .map(({ key, heading }) => ({ heading, bullets: bulletsOf(record[key]) }))
+    .filter((s) => s.bullets.length > 0);
+}
+
+function toResult(raw: Record<string, unknown>, kind: "candidate" | "client"): CallReadResult {
   const summaryRaw = (raw.summary ?? {}) as Record<string, unknown>;
   const summary: CallReadSummary = {
     whatWasDiscussed: strOrUndef(summaryRaw.whatWasDiscussed) ?? "",
-    theirSituationOrBrief: strOrUndef(summaryRaw.theirSituationOrBrief) ?? "",
-    nextSteps: strOrUndef(summaryRaw.nextSteps) ?? "",
+    situationSections: situationSectionsOf(summaryRaw.situation, kind),
+    nextSteps: bulletsOf(summaryRaw.nextSteps),
   };
 
   const candidateRaw = raw.candidateUpdates as Record<string, unknown> | null | undefined;
@@ -167,6 +212,8 @@ export async function readCallTranscript(input: {
   transcriptText: string;
   kind: "candidate" | "client";
   recordLabel: string;
+  consultantName: string;
+  occurredAtIso: string;
   skipSummary?: boolean;
 }): Promise<CallReadResult> {
   if (!isAiConfigured()) throw new Error("AI is not configured for this workspace yet.");
@@ -178,14 +225,14 @@ export async function readCallTranscript(input: {
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const userText = input.skipSummary
-      ? `This text is already a prepared summary, not a raw transcript -- leave "summary" as three empty strings and only fill the suggestion fields (candidateUpdates/clientUpdates/brief/tasks/stageMove/mentionedPeople).\n\n${input.transcriptText}`
+      ? `This text is already a prepared summary, not a raw transcript -- leave "summary" as {"whatWasDiscussed": "", "situation": {}, "nextSteps": []} and only fill the suggestion fields (candidateUpdates/clientUpdates/brief/tasks/stageMove/mentionedPeople).\n\n${input.transcriptText}`
       : input.transcriptText;
 
     const message = await client.messages.create(
       {
         model: MODEL,
         max_tokens: 2000,
-        system: systemPrompt(input.kind, input.recordLabel),
+        system: systemPrompt(input.kind, input.recordLabel, input.consultantName, input.occurredAtIso),
         messages: [{ role: "user", content: firstWords(userText, MAX_TRANSCRIPT_WORDS) }],
       },
       { signal: controller.signal },
@@ -199,7 +246,7 @@ export async function readCallTranscript(input: {
     logAiUsage("call-transcript", { inputTokens: message.usage?.input_tokens ?? 0, outputTokens: message.usage?.output_tokens ?? 0 });
 
     const parsed = extractJsonObject(text);
-    return parsed ? toResult(parsed) : EMPTY_RESULT;
+    return parsed ? toResult(parsed, input.kind) : EMPTY_RESULT;
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
       throw new Error("Reading the call timed out. Try again, or save it as a note.");

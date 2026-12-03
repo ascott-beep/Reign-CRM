@@ -113,35 +113,18 @@ export function wordCount(text: string): number {
 }
 
 /**
- * Round 8 Part E item 2: "If the pasted text already reads as a prepared
- * summary rather than a raw transcript, keep the user's own text as the
- * summary and only run extraction for the suggestions." There's no ground
- * truth to detect this against, so this is a judgement-call heuristic
- * (documented in the build report), not a precise classifier:
- *
- * - A raw transcript from a call of any real length reads as many short,
- *   alternating speaker turns ("Name: ..." on its own line, repeated) --
- *   that shape is the strongest signal either way, so it's checked first.
- * - Short of that, a prepared summary is comparatively short (people don't
- *   hand-write a 4,000-word summary) and/or has heading-like structure
- *   (markdown headings, or several short Title-ish lines acting as
- *   section labels) that a transcript transcript never has.
+ * Round 8 Part E item 2 / Round 8 fixes item 1: "If the pasted text already
+ * reads as a prepared summary rather than a raw transcript, keep the user's
+ * own text as the summary and only run extraction for the suggestions."
+ * Round 8 fixes simplified this to one rule: only treat it as a prepared
+ * summary when it has no speaker turns ("Name: ...") at all -- checked
+ * anywhere in the text, not just at the start of a line, since a transcript
+ * can arrive as one run-on paragraph with no line breaks (e.g. pasted from a
+ * chat), which a line-by-line check would miss entirely.
  */
 export function looksLikePreparedSummary(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
-
-  const lines = trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  const speakerTurnLines = lines.filter((l) => /^[A-Z][\w.' -]{0,40}:\s+\S/.test(l.trim()));
-  const speakerTurnRatio = lines.length > 0 ? speakerTurnLines.length / lines.length : 0;
-  // Many lines that read as "Speaker: said something" is the shape of a
-  // transcript, however long or short -- never a prepared summary.
-  if (speakerTurnRatio > 0.3 && speakerTurnLines.length >= 4) return false;
-
-  const words = wordCount(trimmed);
-  const hasHeadings = /^#{1,3}\s+\S/m.test(trimmed) || /^(what was discussed|their situation|their brief|next steps|summary)\s*:?\s*$/im.test(trimmed);
-
-  if (hasHeadings) return true;
-  if (words <= 400) return true;
-  return false;
+  const hasSpeakerTurn = /(?:^|[.!?]\s+|\r?\n)\s*[A-Z][\w.' -]{0,40}:\s+\S/.test(trimmed);
+  return !hasSpeakerTurn;
 }

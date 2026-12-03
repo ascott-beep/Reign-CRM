@@ -97,7 +97,15 @@ export async function processDraftAction(draftId: string): Promise<BatchRow> {
 
   const draft = await prisma.callNoteDraft.findFirstOrThrow({ where: { id: draftId, workspaceId: user.workspaceId } });
   const skipSummary = looksLikePreparedSummary(draft.transcriptText);
-  const read = await readCallTranscript({ transcriptText: draft.transcriptText, kind: "candidate", recordLabel: "this call", skipSummary });
+  const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: user.workspaceId }, select: { defaultCurrency: true } });
+  const read = await readCallTranscript({
+    transcriptText: draft.transcriptText,
+    kind: "candidate",
+    recordLabel: "this call",
+    consultantName: `${user.firstName} ${user.lastName}`,
+    occurredAtIso: draft.occurredAt.toISOString(),
+    skipSummary,
+  });
 
   const matched = await matchMentionedPerson(user.workspaceId, read.mentionedPeople);
   const rows: SuggestionRow[] = [];
@@ -118,6 +126,7 @@ export async function processDraftAction(draftId: string): Promise<BatchRow> {
             preferredCountries: profile?.preferredCountries ?? [],
           },
           read.candidateUpdates,
+          workspace.defaultCurrency,
         ),
       );
     }
@@ -141,7 +150,7 @@ export async function processDraftAction(draftId: string): Promise<BatchRow> {
       status: "READY",
       personId: matched?.id ?? null,
       withPersonIds: matched ? [matched.id] : [],
-      summaryJson: JSON.stringify(skipSummary ? { whatWasDiscussed: draft.transcriptText.trim(), theirSituationOrBrief: "", nextSteps: "", raw: true } : read.summary),
+      summaryJson: JSON.stringify(skipSummary ? { whatWasDiscussed: draft.transcriptText.trim(), situationSections: [], nextSteps: [], raw: true } : read.summary),
       suggestionsJson: JSON.stringify(rows),
       isPreparedSummary: skipSummary,
     },
@@ -158,7 +167,7 @@ export async function setDraftPersonAction(draftId: string, personId: string): P
   const person = await prisma.person.findFirstOrThrow({ where: { id: personId, workspaceId: user.workspaceId } });
   const updated = await prisma.callNoteDraft.update({
     where: { id: draftId },
-    data: { personId, withPersonIds: [personId], status: "READY", summaryJson: JSON.stringify({ whatWasDiscussed: "", theirSituationOrBrief: "", nextSteps: "" }) },
+    data: { personId, withPersonIds: [personId], status: "READY", summaryJson: JSON.stringify({ whatWasDiscussed: "", situationSections: [], nextSteps: [] }) },
   });
   revalidatePath("/call-notes");
   return toRow(updated, `${person.firstName} ${person.lastName}`, null);

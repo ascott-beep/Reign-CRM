@@ -66,7 +66,12 @@ export default async function CallNoteReviewPage({ params }: { params: Promise<{
       recordLabel={recordLabel}
       metaLine={metaLine}
       isClientCall={isClientCall}
-      summary={{ whatWasDiscussed: summary.whatWasDiscussed ?? "", theirSituationOrBrief: summary.theirSituationOrBrief ?? "", nextSteps: summary.nextSteps ?? "" }}
+      summary={{
+        whatWasDiscussed: summary.whatWasDiscussed ?? "",
+        situationSections: Array.isArray(summary.situationSections) ? summary.situationSections : [],
+        nextSteps: Array.isArray(summary.nextSteps) ? summary.nextSteps : [],
+        raw: Boolean(summary.raw),
+      }}
       transcriptText={draft.transcriptText}
       rows={rows}
     />

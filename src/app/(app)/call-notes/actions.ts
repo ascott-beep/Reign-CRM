@@ -119,20 +119,28 @@ export async function readCallNotesAction(input: SaveInput): Promise<{ draftId: 
 
   const ctx = await resolveContext(input.recordContext, input.withPersonIds[0] ?? null);
   const skipSummary = looksLikePreparedSummary(input.transcriptText);
+  const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: user.workspaceId }, select: { defaultCurrency: true } });
 
-  const read = await readCallTranscript({ transcriptText: input.transcriptText, kind: ctx.kind, recordLabel: ctx.recordLabel, skipSummary });
+  const read = await readCallTranscript({
+    transcriptText: input.transcriptText,
+    kind: ctx.kind,
+    recordLabel: ctx.recordLabel,
+    consultantName: `${user.firstName} ${user.lastName}`,
+    occurredAtIso: input.occurredAt,
+    skipSummary,
+  });
 
   const summary: CallReadSummary & { raw?: boolean } = skipSummary
-    ? { whatWasDiscussed: input.transcriptText.trim(), theirSituationOrBrief: "", nextSteps: "", raw: true }
+    ? { whatWasDiscussed: input.transcriptText.trim(), situationSections: [], nextSteps: [], raw: true }
     : read.summary;
 
   const rows: SuggestionRow[] = [];
 
   if (ctx.kind === "candidate" && ctx.personId && read.candidateUpdates) {
-    rows.push(...buildCandidateUpdateSuggestions(await candidateNow(ctx.personId), read.candidateUpdates));
+    rows.push(...buildCandidateUpdateSuggestions(await candidateNow(ctx.personId), read.candidateUpdates, workspace.defaultCurrency));
   }
   if (ctx.kind === "client" && "opportunityNow" in ctx && ctx.opportunityNow && read.clientUpdates) {
-    rows.push(...buildOpportunityUpdateSuggestions(ctx.opportunityNow, read.clientUpdates));
+    rows.push(...buildOpportunityUpdateSuggestions(ctx.opportunityNow, read.clientUpdates, workspace.defaultCurrency));
     rows.push(...buildBriefSuggestions(read.clientUpdates));
   } else if (ctx.kind === "client" && "mandateNow" in ctx && read.clientUpdates) {
     rows.push(...buildBriefSuggestions(read.clientUpdates));
@@ -222,6 +230,15 @@ export async function undoCallSaveAction(undo: UndoPlan): Promise<void> {
   const user = await requireUser();
   if (!canMutate(user.role)) throw new PermissionError();
   await undoCallSave(user, undo);
+  revalidatePath("/call-notes");
+}
+
+/** Round 8 fixes: Review page "Cancel" -- nothing was written for this draft yet, so cancelling deletes it rather than leaving it sitting under Call notes forever. */
+export async function cancelCallDraftAction(draftId: string): Promise<void> {
+  const user = await requireUser();
+  const draft = await prisma.callNoteDraft.findFirst({ where: { id: draftId, workspaceId: user.workspaceId } });
+  if (!draft || draft.status === "SAVED") return;
+  await prisma.callNoteDraft.delete({ where: { id: draftId } });
   revalidatePath("/call-notes");
 }
 
