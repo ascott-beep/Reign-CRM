@@ -1,6 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
+import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,12 +42,14 @@ function SummaryBox({ title, amount, currency, detail, detailTone }: { title: st
 }
 
 export function FeesTab({
+  mandateId,
   instalments,
   totalFee,
   currency,
   feePercentage,
   baseAmountLabel,
 }: {
+  mandateId: string;
   instalments: FeeInstalmentRow[];
   totalFee: number;
   currency: string;
@@ -56,10 +59,16 @@ export function FeesTab({
   const [pending, startTransition] = useTransition();
 
   if (instalments.length === 0) {
+    const estimateText = feePercentage && totalFee && baseAmountLabel ? `${feePercentage}% of ${baseAmountLabel} = ${formatMoney(totalFee, currency)}` : "";
     return (
       <Card>
         <CardContent className="pt-4">
-          <EmptyState title="No fee set yet" description="Add an agreed fee on this mandate to track instalments here." />
+          <EmptyState title="No fee set yet" description={estimateText} />
+          <div className="mt-3 flex justify-center">
+            <Button asChild size="sm">
+              <Link href={`/mandates/${mandateId}/edit`}>Set fee</Link>
+            </Button>
+          </div>
         </CardContent>
       </Card>
     );

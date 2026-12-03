@@ -15,7 +15,6 @@ export function ConnectionRow({
   icon,
   logoSrc,
   title,
-  description,
   status,
   detail,
   control,
@@ -25,7 +24,6 @@ export function ConnectionRow({
   /** Path under /public to an official provider logo (preferred over `icon` when given). */
   logoSrc?: string;
   title: string;
-  description: string;
   status: Status;
   detail?: string;
   control?: React.ReactNode;
@@ -42,7 +40,6 @@ export function ConnectionRow({
             <h3 className="text-sm font-medium text-[var(--color-ink)]">{title}</h3>
             <Badge tone={badge.tone}>{badge.label}</Badge>
           </div>
-          <p className="mt-0.5 text-[13px] text-[var(--color-ink-subtle)]">{description}</p>
           {detail ? <p className="mt-0.5 text-xs text-[var(--color-muted)]">{detail}</p> : null}
         </div>
       </div>

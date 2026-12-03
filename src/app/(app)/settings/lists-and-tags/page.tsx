@@ -36,7 +36,6 @@ export default async function SettingsListsAndTagsPage() {
               <h3 className="text-sm font-semibold">Practice area</h3>
               <CreateLookupItemDialog kind="practiceArea" label="practice area" />
             </div>
-            <p className="mb-2 text-xs text-[var(--color-ink-subtle)]">Colours are used for practice-area tags across People and Mandates.</p>
             <ul className="flex flex-col gap-2">
               {practiceAreas.map((item) => (
                 <li key={item.id} className="flex items-center justify-between gap-2 text-sm">
@@ -95,11 +94,8 @@ export default async function SettingsListsAndTagsPage() {
 
       <Card>
         <CardContent className="pt-4">
-          <div className="mb-1 flex items-start justify-between">
-            <div>
-              <h3 className="text-sm font-semibold">Tags</h3>
-              <p className="text-xs text-[var(--color-ink-subtle)]">Used on people, organisations, opportunities and mandates.</p>
-            </div>
+          <div className="mb-1 flex items-center justify-between">
+            <h3 className="text-sm font-semibold">Tags</h3>
             <CreateTagDialog />
           </div>
           <div className="mt-3 flex flex-wrap gap-2">

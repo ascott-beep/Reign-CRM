@@ -68,7 +68,6 @@ export function AiResearchCard({
     <ConnectionRow
       icon={<Sparkles className="h-4 w-4 text-[var(--color-ai-icon)]" />}
       title="Claude"
-      description="Powers Ask AI, Research now and Intelligence."
       status={configured ? "connected" : "not-connected"}
       detail={configured ? lastRunDetail : "Not set up yet."}
       control={

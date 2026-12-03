@@ -59,26 +59,6 @@ export function AskAiAnswerView({
               </div>
             ) : null}
 
-            {result.sources.length > 0 || result.webPages.length > 0 ? (
-              <p className="mt-3 text-xs text-[var(--color-ink-subtle)]">
-                Sources:{" "}
-                {result.sources.map((s, i) => (
-                  <span key={s.label}>
-                    {i > 0 ? " · " : ""}
-                    {s.count} {s.label}
-                  </span>
-                ))}
-                {result.webPages.length > 0 ? (
-                  <>
-                    {result.sources.length > 0 ? " · " : ""}
-                    and{" "}
-                    <Link href={result.webPages[0]!.url} target="_blank" rel="noreferrer" className="underline">
-                      {result.webPages.length} web page{result.webPages.length === 1 ? "" : "s"}
-                    </Link>
-                  </>
-                ) : null}
-              </p>
-            ) : null}
           </>
         ) : null}
       </div>

@@ -287,7 +287,12 @@ export async function summariseRecordRefs(
     ids("person").length
       ? prisma.person.findMany({
           where: { id: { in: ids("person") }, workspaceId: user.workspaceId },
-          select: { id: true, headlineOverride: true, employmentHistories: { where: { isCurrent: true }, take: 1, select: { jobTitle: true } }, candidateProfile: { select: { status: true } } },
+          select: {
+            id: true,
+            headlineOverride: true,
+            employmentHistories: { where: { isCurrent: true }, take: 1, select: { jobTitle: true } },
+            candidateProcesses: { orderBy: { stageEnteredAt: "desc" }, take: 1, select: { stage: true } },
+          },
         })
       : Promise.resolve([]),
     ids("organization").length
@@ -319,7 +324,8 @@ export async function summariseRecordRefs(
       const p = personById.get(ref.id);
       if (!p) return [];
       const title = p.headlineOverride?.split(",")[0] ?? p.employmentHistories[0]?.jobTitle ?? "";
-      return [{ type: "person", id: ref.id, label: ref.label, meta: title, tag: p.candidateProfile ? label(p.candidateProfile.status) : null, href: `${basePath.person}/${ref.id}` }];
+      const process = p.candidateProcesses[0];
+      return [{ type: "person", id: ref.id, label: ref.label, meta: title, tag: process ? candidateStageLabel(process.stage) : null, href: `${basePath.person}/${ref.id}` }];
     }
     if (ref.type === "organization") {
       const o = orgById.get(ref.id);

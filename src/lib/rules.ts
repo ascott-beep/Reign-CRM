@@ -419,6 +419,35 @@ export function weightedOpportunityValue(opportunity: {
   return (amount * opportunityProbability(opportunity)) / 100;
 }
 
+type Moneyish = number | string | { toString(): string } | null | undefined;
+function toNumber(v: Moneyish): number | null {
+  if (v === null || v === undefined) return null;
+  const n = Number(v.toString());
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Round 9 QA round 2 item 3: a percentage-fee mandate (the default fee
+ * type) has no fixedFeeAmount at all -- the header and Fees tab used to show
+ * nothing for it beyond the bare percentage. This is the same number both
+ * places need: the percentage applied to the midpoint of the salary range
+ * (25% of £140,000 midpoint = £35,000), falling back to whichever of
+ * min/max is set if only one is.
+ */
+export function estimatedMandateFeeAmount(mandate: {
+  feePercentage: Moneyish;
+  minBaseAmount: Moneyish;
+  maxBaseAmount: Moneyish;
+}): number | null {
+  const pct = toNumber(mandate.feePercentage);
+  if (!pct) return null;
+  const min = toNumber(mandate.minBaseAmount);
+  const max = toNumber(mandate.maxBaseAmount);
+  const midpoint = min != null && max != null ? (min + max) / 2 : (min ?? max);
+  if (midpoint == null) return null;
+  return (pct / 100) * midpoint;
+}
+
 /** Compact stage names for narrow widgets (overview, board headers); full names elsewhere use label(). */
 export const OPPORTUNITY_STAGE_SHORT_LABEL: Partial<Record<OpportunityStage, string>> = {
   SIGNAL_IDENTIFIED: "Signal identified",

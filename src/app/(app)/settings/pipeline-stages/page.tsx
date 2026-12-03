@@ -27,8 +27,7 @@ export default async function SettingsPipelineStagesPage() {
 
       <Card>
         <CardContent className="pt-4">
-          <h3 className="text-sm font-semibold">Opportunities</h3>
-          <p className="mb-2 text-xs text-[var(--color-ink-subtle)]">Ends with Won or Lost. Those two can&apos;t be renamed.</p>
+          <h3 className="mb-2 text-sm font-semibold">Opportunities</h3>
           <div className="flex flex-col">
             {EDITABLE_STAGES.map((stage, i) => {
               const probability = stageProbabilities[stage] ?? OPPORTUNITY_STAGE_PROBABILITY[stage] ?? 0;

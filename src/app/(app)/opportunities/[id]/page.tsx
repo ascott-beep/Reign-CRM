@@ -299,7 +299,12 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
             <div className="flex flex-col gap-4 lg:order-2">
             <Card>
               <CardContent className="flex flex-col gap-3 pt-4">
-                <h3 className="text-sm font-semibold">Key facts</h3>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold">Key facts</h3>
+                  <Link href={`/opportunities/${opportunity.id}/edit`} className="text-[13px] text-[var(--color-accent)]">
+                    Edit
+                  </Link>
+                </div>
                 <dl className="grid grid-cols-1 gap-2 text-sm">
                   <div className="flex justify-between gap-2">
                     <dt className="text-[var(--color-ink-subtle)]">Client</dt>
@@ -410,7 +415,12 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
             {opportunity.leadContactPerson ? (
               <Card>
                 <CardContent className="flex flex-col gap-3 pt-4">
-                  <h3 className="text-sm font-semibold">Client side</h3>
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold">Client side</h3>
+                    <Link href={`/opportunities/${opportunity.id}/edit`} className="text-[13px] text-[var(--color-accent)]">
+                      Edit
+                    </Link>
+                  </div>
                   <dl className="grid grid-cols-1 gap-2 text-sm">
                     <div className="flex justify-between gap-2">
                       <dt className="text-[var(--color-ink-subtle)]">Contact</dt>

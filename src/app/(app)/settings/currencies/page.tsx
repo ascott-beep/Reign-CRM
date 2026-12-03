@@ -50,11 +50,7 @@ export default async function SettingsCurrenciesPage() {
 
       <Card className="max-w-xl">
         <CardContent className="pt-4">
-          <h3 className="mb-1 text-sm font-semibold">Exchange rates</h3>
-          <p className="mb-3 text-xs text-[var(--color-ink-subtle)]">
-            GBP value of 1 unit of each currency. Used to convert totals into your selected display currency. Ignored while
-            automatic updates are on.
-          </p>
+          <h3 className="mb-3 text-sm font-semibold">Exchange rates</h3>
           <form action={updateExchangeRatesAction} className="flex flex-col gap-3">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {CURRENCIES.map((c) => (

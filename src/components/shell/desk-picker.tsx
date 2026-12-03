@@ -29,7 +29,10 @@ export function DeskPicker({ options, initialValue }: { options: DeskOption[]; i
   }
 
   return (
-    <DropdownMenu.Root>
+    // modal={false}: sits in the page header next to the notification bell.
+    // See quick-create.tsx for why a modal Radix dropdown can leave the
+    // bell briefly unclickable.
+    <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
         <button
           type="button"

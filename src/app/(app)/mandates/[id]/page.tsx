@@ -37,6 +37,7 @@ import {
   candidateNextStepFallback,
   isCandidateHidden,
   mandateBoardColumn,
+  estimatedMandateFeeAmount,
 } from "@/lib/rules";
 import { nextActionStatus } from "@/lib/next-action-status";
 import { isAiConfigured } from "@/lib/ai-config";
@@ -185,7 +186,8 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
   // both (e.g. "Fee 25% · £35,000"), not just whichever field happens to be
   // set -- it used to only ever show in the Key facts card below, which
   // "Convert to mandate" doesn't take the user to by default.
-  const feeAmountText = mandate.fixedFeeAmount ? formatMoney(mandate.fixedFeeAmount, mandate.fixedFeeCurrency) : "";
+  const feeAmount = mandate.fixedFeeAmount ? Number(mandate.fixedFeeAmount) : estimatedMandateFeeAmount(mandate);
+  const feeAmountText = feeAmount ? formatMoney(feeAmount, mandate.fixedFeeCurrency ?? mandate.baseCurrency) : "";
   if (mandate.feePercentage && feeAmountText) {
     metaParts.push(`Fee ${mandate.feePercentage}% · ${feeAmountText}`);
   } else if (mandate.feePercentage) {
@@ -327,7 +329,12 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
             <div className="flex flex-col gap-4 lg:order-2">
         <Card>
           <CardContent className="flex flex-col gap-3 pt-4">
-            <h3 className="text-sm font-semibold">Key facts</h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold">Key facts</h3>
+              <Link href={`/mandates/${mandate.id}/edit`} className="text-[13px] text-[var(--color-accent)]">
+                Edit
+              </Link>
+            </div>
             <dl className="grid grid-cols-1 gap-2 text-sm">
               <div className="flex justify-between gap-2">
                 <dt className="text-[var(--color-ink-subtle)]">Client</dt>
@@ -407,7 +414,12 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
         {/* Reign team on this search (Round 9 R9MandateTimeline). */}
         <Card>
           <CardContent className="flex flex-col gap-3 pt-4">
-            <h3 className="text-sm font-semibold">Reign team</h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold">Reign team</h3>
+              <Link href={`/mandates/${mandate.id}/edit`} className="text-[13px] text-[var(--color-accent)]">
+                Edit
+              </Link>
+            </div>
             <dl className="grid grid-cols-1 gap-2 text-sm">
               <div className="flex justify-between gap-2">
                 <dt className="text-[var(--color-ink-subtle)]">Lead</dt>
@@ -556,6 +568,7 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
               shows it either, so it stays rather than being dropped outright.
             */}
             <FeesTab
+              mandateId={mandate.id}
               instalments={feeInstalments.map((i) => ({
                 id: i.id,
                 label: i.label,
@@ -566,10 +579,18 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
                 dueDate: i.dueDate,
                 paidAt: i.paidAt,
               }))}
-              totalFee={Number(mandate.fixedFeeAmount ?? 0)}
+              totalFee={feeAmount ?? 0}
               currency={mandate.fixedFeeCurrency ?? mandate.baseCurrency ?? "GBP"}
               feePercentage={mandate.feePercentage ? Number(mandate.feePercentage) : null}
-              baseAmountLabel={mandate.maxBaseAmount ? formatMoney(mandate.maxBaseAmount, mandate.baseCurrency) : mandate.minBaseAmount ? formatMoney(mandate.minBaseAmount, mandate.baseCurrency) : null}
+              baseAmountLabel={
+                mandate.minBaseAmount && mandate.maxBaseAmount
+                  ? `${formatMoney((Number(mandate.minBaseAmount) + Number(mandate.maxBaseAmount)) / 2, mandate.baseCurrency)} midpoint`
+                  : mandate.maxBaseAmount
+                    ? formatMoney(mandate.maxBaseAmount, mandate.baseCurrency)
+                    : mandate.minBaseAmount
+                      ? formatMoney(mandate.minBaseAmount, mandate.baseCurrency)
+                      : null
+              }
             />
             <Card>
               <CardContent className="grid grid-cols-2 gap-4 p-5 text-sm">
@@ -583,7 +604,7 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-[var(--color-muted)]">Fee</dt>
-                  <dd>{mandate.feePercentage ? `${mandate.feePercentage}%` : mandate.fixedFeeAmount ? formatMoney(mandate.fixedFeeAmount, mandate.baseCurrency) : ""}</dd>
+                  <dd>{mandate.feePercentage && feeAmountText ? `${mandate.feePercentage}% · ${feeAmountText}` : mandate.feePercentage ? `${mandate.feePercentage}%` : feeAmountText}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-[var(--color-muted)]">Payment terms</dt>

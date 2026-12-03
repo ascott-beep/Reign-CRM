@@ -60,6 +60,11 @@ const OVERRIDES: Record<string, string> = {
   NOT_SET: "Not set",
 
   // StakeholderRole
+  DECISION_MAKER: "Decision maker",
+  HIRING_MANAGER: "Hiring manager",
+  BUSINESS_SPONSOR: "Business sponsor",
+  INTERNAL_TALENT: "Internal talent",
+  FUND_SPONSOR: "Fund sponsor",
   PROCUREMENT_OR_TERMS: "Procurement / Terms",
   HR: "HR",
 

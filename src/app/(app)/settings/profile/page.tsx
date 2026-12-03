@@ -58,7 +58,6 @@ export default async function ProfilePage() {
                 </SelectContent>
               </Select>
               <input type="hidden" name="timezone" value="Europe/London" />
-              <p className="text-xs text-[var(--color-ink-subtle)]">Atlas runs on UK time everywhere, so every date and time in the app lines up.</p>
             </div>
 
             <div>
