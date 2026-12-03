@@ -8,6 +8,7 @@ import { taskFormSchema } from "@/lib/validation/task";
 import { writeAuditLog } from "@/lib/audit";
 import { syncPrimaryNextTask, linksFromTask } from "@/lib/next-task";
 import { isBeforeTodayInLondon, isTodayInLondon, isThisWeekInLondon } from "@/lib/datetime";
+import { notifyTaskAssigned } from "@/lib/notifications";
 
 export type TaskFormState = { errors?: Record<string, string[]>; formValues?: Record<string, unknown> };
 
@@ -75,14 +76,7 @@ export async function createTaskAction(_prev: TaskFormState, formData: FormData)
     },
   });
 
-  await prisma.inAppNotification.create({
-    data: {
-      userId: data.assignedUserId,
-      type: "TASK_ASSIGNED",
-      title: `New task: ${task.title}`,
-      relatedTaskId: task.id,
-    },
-  });
+  await notifyTaskAssigned({ taskId: task.id, assignedUserId: data.assignedUserId, actorName: user.firstName, taskType: task.type, taskTitle: task.title });
 
   await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Task", entityId: task.id, action: "CREATE" });
   await syncPrimaryNextTask({ opportunityId: data.opportunityId, mandateId: data.mandateId, candidateProcessId: data.candidateProcessId, intelligenceItemId: data.intelligenceItemId });
@@ -153,9 +147,7 @@ export async function quickAddTaskAction(input: { title: string; type: string; d
     matchedOrg ? prisma.taskOrganization.create({ data: { taskId: task.id, organizationId: matchedOrg.id } }) : null,
   ]);
 
-  await prisma.inAppNotification.create({
-    data: { userId: data.assignedUserId, type: "TASK_ASSIGNED", title: `New task: ${task.title}`, relatedTaskId: task.id },
-  });
+  await notifyTaskAssigned({ taskId: task.id, assignedUserId: data.assignedUserId, actorName: user.firstName, taskType: task.type, taskTitle: task.title });
   await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Task", entityId: task.id, action: "CREATE" });
   revalidatePath("/tasks");
 
@@ -273,10 +265,8 @@ export async function rescheduleTaskAction(taskId: string, dueDate: string) {
 export async function reassignTaskAction(taskId: string, assignedUserId: string) {
   const user = await requireUser();
   if (!canMutate(user.role)) throw new PermissionError();
-  await prisma.task.update({ where: { id: taskId }, data: { assignedUserId } });
-  await prisma.inAppNotification.create({
-    data: { userId: assignedUserId, type: "TASK_ASSIGNED", title: "A task was reassigned to you", relatedTaskId: taskId },
-  });
+  const task = await prisma.task.update({ where: { id: taskId }, data: { assignedUserId } });
+  await notifyTaskAssigned({ taskId, assignedUserId, actorName: user.firstName, taskType: task.type, taskTitle: task.title });
   revalidatePath("/tasks");
 }
 
@@ -363,9 +353,7 @@ export async function createNextStepTaskAction(input: {
     },
   });
 
-  await prisma.inAppNotification.create({
-    data: { userId: input.assignedUserId, type: "TASK_ASSIGNED", title: `New task: ${task.title}`, relatedTaskId: task.id },
-  });
+  await notifyTaskAssigned({ taskId: task.id, assignedUserId: input.assignedUserId, actorName: user.firstName, taskType: task.type, taskTitle: task.title });
   await syncPrimaryNextTask(input);
   revalidatePath("/tasks");
   if (input.opportunityId) revalidatePath(`/opportunities/${input.opportunityId}`);

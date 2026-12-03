@@ -28,7 +28,6 @@ export default async function ProfilePage() {
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--color-navy)] text-[13px] font-semibold text-[var(--color-navy-ink)]">
                 {initials(record.firstName, record.lastName)}
               </span>
-              <p className="text-xs text-[var(--color-ink-subtle)]">Photo upload isn&apos;t set up yet. Your initials show instead.</p>
             </div>
 
             <div className="grid grid-cols-2 gap-4">

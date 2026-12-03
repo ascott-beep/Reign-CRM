@@ -9,8 +9,24 @@ const BASE_PATH: Record<string, string> = {
   mandate: "/mandates",
 };
 
+/**
+ * Round 9 bug (R9AskAnswer): the system prompt tells the model to write
+ * plain prose, but belt and braces -- strip raw markdown syntax the model
+ * might still slip in (bold asterisks, bullet "- "/"* " line starts)
+ * before the record-token parsing below, so it never reaches the screen
+ * as literal "**" or "- ".
+ */
+function stripMarkdown(raw: string): string {
+  return raw
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .split("\n")
+    .map((line) => line.replace(/^\s*[-*]\s+/, ""))
+    .join("\n");
+}
+
 /** Round 2 section 8 "Every record named in an answer is a link" — parses the [[type:id:Label]] tokens Ask Atlas is instructed to emit, no markdown dependency needed. Round 4 screen 02: these render in the AI blue, underlined, not the general accent colour. */
-export function AnswerText({ text }: { text: string }) {
+export function AnswerText({ text: rawText }: { text: string }) {
+  const text = stripMarkdown(rawText);
   const parts: React.ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;

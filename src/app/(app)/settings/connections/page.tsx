@@ -64,7 +64,6 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
       <div className="flex flex-col gap-6">
         <section>
           <h3 className="mb-2 text-base font-medium text-[var(--color-ink)]">AI</h3>
-          <p className="mb-3 text-[13px] text-[var(--color-ink-subtle)]">Atlas uses these to answer questions and research companies.</p>
           <div className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] divide-y divide-[var(--color-line)]">
             <AiResearchCard
               configured={claudeConfigured}
@@ -73,16 +72,6 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
               sweepHourUtc={workspace.intelligenceSweepHourUtc}
               signalTypes={workspace.intelligenceSignalTypes}
               lastRunDetail={lastRunDetail}
-            />
-            <ConnectionRow
-              title="Grok"
-              description="A second model for live news. We'll add it when it's ready."
-              status="coming-soon"
-              control={
-                <button type="button" disabled className="h-8 rounded-md border border-[var(--color-line)] px-3 text-sm text-[var(--color-ink-subtle)] opacity-60">
-                  Connect
-                </button>
-              }
             />
           </div>
         </section>

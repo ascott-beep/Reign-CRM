@@ -269,11 +269,22 @@ export async function createIntelligenceAction(_prev: IntelligenceFormState, for
       followUpRequired: data.followUpRequired ?? false,
       createdById: user.id,
     },
+    include: { organization: { select: { name: true } } },
   });
 
   if (item.commercialRelevance === "HIGH" || item.commercialRelevance === "IMMEDIATE") {
+    // Round 9 R9Notifications: "New signal on {organisation}" with the
+    // signal's own title underneath, not "High-relevance intelligence:
+    // {title}" -- on which record, not just what kind of thing happened.
     await prisma.inAppNotification.create({
-      data: { userId: item.ownerId, type: "INTELLIGENCE_HIGH_PRIORITY", title: `High-relevance intelligence: ${item.title}`, relatedEntityType: "IntelligenceItem", relatedEntityId: item.id },
+      data: {
+        userId: item.ownerId,
+        type: "INTELLIGENCE_HIGH_PRIORITY",
+        title: `New signal on ${item.organization.name}`,
+        body: item.title,
+        relatedEntityType: "IntelligenceItem",
+        relatedEntityId: item.id,
+      },
     });
   }
 

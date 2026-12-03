@@ -9,9 +9,9 @@ type Filter = "all" | "activities" | "notes" | "emails" | "files" | "changes";
 
 const CHIPS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "activities", label: "Activities" },
-  { value: "notes", label: "Notes" },
+  { value: "activities", label: "Calls" },
   { value: "emails", label: "Emails" },
+  { value: "notes", label: "Notes" },
   { value: "files", label: "Files" },
   { value: "changes", label: "Changes" },
 ];
@@ -22,8 +22,8 @@ function matches(item: TimelineItem, filter: Filter): boolean {
   if (filter === "files") return item.kind === "file";
   if (filter === "notes") return item.kind === "activity" && item.activityType === "NOTE";
   if (filter === "emails") return item.kind === "activity" && item.activityType === "EMAIL";
-  // "activities": everything logged or scheduled, excluding notes/emails which have their own chips.
-  return (item.kind === "activity" && item.activityType !== "NOTE" && item.activityType !== "EMAIL") || item.kind === "task";
+  // "activities" (the "Calls" chip): calls specifically -- meetings/tasks have no chip of their own, they only show under "All".
+  return item.kind === "activity" && item.activityType === "CALL";
 }
 
 /** Round 2 section 4 "History": newest first, with All · Activities · Notes · Emails · Files · Changes filter chips. */
