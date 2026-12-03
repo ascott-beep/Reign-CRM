@@ -104,7 +104,10 @@ export async function processDraftAction(draftId: string): Promise<BatchRow> {
     recordLabel: "this call",
     consultantName: `${user.firstName} ${user.lastName}`,
     occurredAtIso: draft.occurredAt.toISOString(),
-    workspaceCurrency: workspace.defaultCurrency,
+    // Who the call is with isn't known until the AI reads it (mentionedPeople,
+    // just below), so there's no specific candidate record's currency to match
+    // yet -- the workspace's own is the best available for the summary prose.
+    summaryCurrency: workspace.defaultCurrency,
     skipSummary,
   });
 

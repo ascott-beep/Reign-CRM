@@ -47,7 +47,7 @@ function todayLine(occurredAtIso: string): string {
   return `This call happened on ${weekday}, ${dateStr} -- treat that as "today" for resolving any relative date mentioned on the call (e.g. "by Friday", "next Thursday", "in two weeks") to an exact ISO date on or after it.`;
 }
 
-function systemPrompt(kind: "candidate" | "client", recordLabel: string, consultantName: string, occurredAtIso: string, workspaceCurrency: string): string {
+function systemPrompt(kind: "candidate" | "client", recordLabel: string, consultantName: string, occurredAtIso: string, summaryCurrency: string): string {
   const situationHeadings = kind === "candidate" ? CANDIDATE_SITUATION_HEADINGS : CLIENT_SITUATION_HEADINGS;
   const situationKeys = situationHeadings.map((h) => `"${h.key}"`).join(", ");
   const situationDescription = situationHeadings.map((h) => `"${h.key}" (${h.heading})`).join(", ");
@@ -77,12 +77,13 @@ ${todayLine(occurredAtIso)}
 Money, as recruiters say it on a call: expand shorthand to the full number before writing "base"/"estimatedFee" -- \
 "150 base" means a base salary of 150000, "95k" means 95000. Write bonus/chance/probability as a bare percentage \
 number -- "bonus up to 40 percent" means 40. Never write commas, currency symbols, or the word "thousand" in these \
-numeric fields, and never invent a value that wasn't said -- just digits, in the workspace's own currency (nothing on \
-the call sets a different one). That bare-digits rule is only for "candidateUpdates"/"clientUpdates"/"brief" -- a \
-bullet in "summary.situation" or "summary.nextSteps" that mentions an amount is written out formatted the way a \
-person reads it, in the workspace's currency, e.g. "${formatMoney(150000, workspaceCurrency)}" for a hundred and \
-fifty thousand -- never a bare number like "150000" or "Base of 150000". For "preferredCountries"/brief "location", \
-when someone names a city rather than a country (e.g. "would consider Amsterdam"), write the country it's in (e.g. \
+numeric fields, and never invent a value that wasn't said -- just digits; "candidateUpdates"/"clientUpdates"/"brief" \
+are the only fields that stay bare digits like this. Anywhere else an amount is mentioned -- a "summary.situation" \
+or "summary.nextSteps" bullet -- write it formatted the way a person reads it out loud, in this currency: \
+${summaryCurrency}. For example, a hundred and fifty thousand is written "${formatMoney(150000, summaryCurrency)}", \
+directly in front of what it's for (e.g. "Base ${formatMoney(150000, summaryCurrency)}") -- never a bare number, and \
+never a word like "of" between the label and the figure. For "preferredCountries"/brief "location", when someone \
+names a city rather than a country (e.g. "would consider Amsterdam"), write the country it's in (e.g. \
 "Netherlands"), alongside anywhere already named.
 
 Tasks are always owned by an Atlas team member, never by the candidate or client contact on the call -- the Atlas \
@@ -218,7 +219,7 @@ export async function readCallTranscript(input: {
   recordLabel: string;
   consultantName: string;
   occurredAtIso: string;
-  workspaceCurrency: string;
+  summaryCurrency: string;
   skipSummary?: boolean;
 }): Promise<CallReadResult> {
   if (!isAiConfigured()) throw new Error("AI is not configured for this workspace yet.");
@@ -237,7 +238,7 @@ export async function readCallTranscript(input: {
       {
         model: MODEL,
         max_tokens: 2000,
-        system: systemPrompt(input.kind, input.recordLabel, input.consultantName, input.occurredAtIso, input.workspaceCurrency),
+        system: systemPrompt(input.kind, input.recordLabel, input.consultantName, input.occurredAtIso, input.summaryCurrency),
         messages: [{ role: "user", content: firstWords(userText, MAX_TRANSCRIPT_WORDS) }],
       },
       { signal: controller.signal },

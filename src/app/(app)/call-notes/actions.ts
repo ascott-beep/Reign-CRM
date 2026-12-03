@@ -121,13 +121,21 @@ export async function readCallNotesAction(input: SaveInput): Promise<{ draftId: 
   const skipSummary = looksLikePreparedSummary(input.transcriptText);
   const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: user.workspaceId }, select: { defaultCurrency: true } });
 
+  // Round 8 fixes: the summary's own prose uses the same currency the
+  // suggestion rows below will -- the field's own currency when it has one,
+  // the workspace's only when it's empty -- fetched once here, before the AI
+  // call, and reused for both rather than re-derived twice.
+  const candidateProfileNow = ctx.kind === "candidate" && ctx.personId ? await candidateNow(ctx.personId) : null;
+  const summaryCurrency =
+    (ctx.kind === "candidate" ? candidateProfileNow?.currentBaseCurrency : "opportunityNow" in ctx ? ctx.opportunityNow?.estimatedFeeCurrency : null) || workspace.defaultCurrency;
+
   const read = await readCallTranscript({
     transcriptText: input.transcriptText,
     kind: ctx.kind,
     recordLabel: ctx.recordLabel,
     consultantName: `${user.firstName} ${user.lastName}`,
     occurredAtIso: input.occurredAt,
-    workspaceCurrency: workspace.defaultCurrency,
+    summaryCurrency,
     skipSummary,
   });
 
@@ -137,8 +145,8 @@ export async function readCallNotesAction(input: SaveInput): Promise<{ draftId: 
 
   const rows: SuggestionRow[] = [];
 
-  if (ctx.kind === "candidate" && ctx.personId && read.candidateUpdates) {
-    rows.push(...buildCandidateUpdateSuggestions(await candidateNow(ctx.personId), read.candidateUpdates, workspace.defaultCurrency));
+  if (ctx.kind === "candidate" && candidateProfileNow && read.candidateUpdates) {
+    rows.push(...buildCandidateUpdateSuggestions(candidateProfileNow, read.candidateUpdates, workspace.defaultCurrency));
   }
   if (ctx.kind === "client" && "opportunityNow" in ctx && ctx.opportunityNow && read.clientUpdates) {
     rows.push(...buildOpportunityUpdateSuggestions(ctx.opportunityNow, read.clientUpdates, workspace.defaultCurrency));
