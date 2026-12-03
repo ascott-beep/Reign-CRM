@@ -104,6 +104,7 @@ export async function processDraftAction(draftId: string): Promise<BatchRow> {
     recordLabel: "this call",
     consultantName: `${user.firstName} ${user.lastName}`,
     occurredAtIso: draft.occurredAt.toISOString(),
+    workspaceCurrency: workspace.defaultCurrency,
     skipSummary,
   });
 

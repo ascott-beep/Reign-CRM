@@ -60,12 +60,26 @@ export default async function CallNoteReviewPage({ params }: { params: Promise<{
   const summary = JSON.parse(draft.summaryJson || "{}");
   const rows = JSON.parse(draft.suggestionsJson || "[]");
 
+  // Round 8 fixes: Cancel goes back to the record the call was logged
+  // against, not the Call notes list -- same record the "Update
+  // [recordLabel]"/"Brief" suggestion rows on this page apply to.
+  const backHref = opportunity
+    ? `/opportunities/${opportunity.id}`
+    : mandate
+      ? `/mandates/${mandate.id}`
+      : draft.personId
+        ? `/people/${draft.personId}`
+        : withPeople[0]
+          ? `/people/${withPeople[0].id}`
+          : "/call-notes";
+
   return (
     <CallReviewClient
       draftId={draft.id}
       recordLabel={recordLabel}
       metaLine={metaLine}
       isClientCall={isClientCall}
+      backHref={backHref}
       summary={{
         whatWasDiscussed: summary.whatWasDiscussed ?? "",
         situationSections: Array.isArray(summary.situationSections) ? summary.situationSections : [],

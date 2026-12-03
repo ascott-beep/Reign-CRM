@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { isAiConfigured, aiClientConfig, logAiUsage } from "@/lib/ai-config";
+import { formatMoney } from "@/lib/utils";
 import { CANDIDATE_SITUATION_HEADINGS, CLIENT_SITUATION_HEADINGS } from "@/lib/call-summary-headings";
 import type { CandidateExtractedFields } from "@/lib/call-notes-suggestions";
 import type { ClientExtractedFields, ExtractedTask } from "@/lib/call-notes-suggestions";
@@ -46,7 +47,7 @@ function todayLine(occurredAtIso: string): string {
   return `This call happened on ${weekday}, ${dateStr} -- treat that as "today" for resolving any relative date mentioned on the call (e.g. "by Friday", "next Thursday", "in two weeks") to an exact ISO date on or after it.`;
 }
 
-function systemPrompt(kind: "candidate" | "client", recordLabel: string, consultantName: string, occurredAtIso: string): string {
+function systemPrompt(kind: "candidate" | "client", recordLabel: string, consultantName: string, occurredAtIso: string, workspaceCurrency: string): string {
   const situationHeadings = kind === "candidate" ? CANDIDATE_SITUATION_HEADINGS : CLIENT_SITUATION_HEADINGS;
   const situationKeys = situationHeadings.map((h) => `"${h.key}"`).join(", ");
   const situationDescription = situationHeadings.map((h) => `"${h.key}" (${h.heading})`).join(", ");
@@ -77,9 +78,12 @@ Money, as recruiters say it on a call: expand shorthand to the full number befor
 "150 base" means a base salary of 150000, "95k" means 95000. Write bonus/chance/probability as a bare percentage \
 number -- "bonus up to 40 percent" means 40. Never write commas, currency symbols, or the word "thousand" in these \
 numeric fields, and never invent a value that wasn't said -- just digits, in the workspace's own currency (nothing on \
-the call sets a different one). For "preferredCountries"/brief "location", when someone names a city rather than a \
-country (e.g. "would consider Amsterdam"), write the country it's in (e.g. "Netherlands"), alongside anywhere already \
-named.
+the call sets a different one). That bare-digits rule is only for "candidateUpdates"/"clientUpdates"/"brief" -- a \
+bullet in "summary.situation" or "summary.nextSteps" that mentions an amount is written out formatted the way a \
+person reads it, in the workspace's currency, e.g. "${formatMoney(150000, workspaceCurrency)}" for a hundred and \
+fifty thousand -- never a bare number like "150000" or "Base of 150000". For "preferredCountries"/brief "location", \
+when someone names a city rather than a country (e.g. "would consider Amsterdam"), write the country it's in (e.g. \
+"Netherlands"), alongside anywhere already named.
 
 Tasks are always owned by an Atlas team member, never by the candidate or client contact on the call -- the Atlas \
 consultant running this call is ${consultantName}; default every task's "ownerName" to them unless the transcript \
@@ -214,6 +218,7 @@ export async function readCallTranscript(input: {
   recordLabel: string;
   consultantName: string;
   occurredAtIso: string;
+  workspaceCurrency: string;
   skipSummary?: boolean;
 }): Promise<CallReadResult> {
   if (!isAiConfigured()) throw new Error("AI is not configured for this workspace yet.");
@@ -232,7 +237,7 @@ export async function readCallTranscript(input: {
       {
         model: MODEL,
         max_tokens: 2000,
-        system: systemPrompt(input.kind, input.recordLabel, input.consultantName, input.occurredAtIso),
+        system: systemPrompt(input.kind, input.recordLabel, input.consultantName, input.occurredAtIso, input.workspaceCurrency),
         messages: [{ role: "user", content: firstWords(userText, MAX_TRANSCRIPT_WORDS) }],
       },
       { signal: controller.signal },

@@ -40,6 +40,7 @@ export function CallReviewClient({
   summary,
   transcriptText,
   rows,
+  backHref,
 }: {
   draftId: string;
   recordLabel: string;
@@ -48,6 +49,7 @@ export function CallReviewClient({
   summary: { whatWasDiscussed: string; situationSections: SummarySection[]; nextSteps: string[]; raw?: boolean };
   transcriptText: string;
   rows: Row[];
+  backHref: string;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -115,7 +117,7 @@ export function CallReviewClient({
 
   function handleCancel() {
     void cancelCallDraftAction(draftId);
-    router.push("/call-notes");
+    router.push(backHref);
   }
 
   const situationLabel = isClientCall ? "Their brief" : "Their situation";
@@ -163,7 +165,7 @@ export function CallReviewClient({
 
                 {editingSummary ? (
                   <div>
-                    <p className="m-0 text-[12.5px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">{situationLabel}</p>
+                    <p className="m-0 text-[12.5px] font-medium text-[var(--color-ink-subtle)]">{situationLabel}</p>
                     <div className="mt-2 flex flex-col gap-3">
                       {headings.map((h) => (
                         <div key={h.key}>
@@ -181,7 +183,7 @@ export function CallReviewClient({
                   </div>
                 ) : situationSections.length > 0 ? (
                   <div>
-                    <p className="m-0 text-[12.5px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">{situationLabel}</p>
+                    <p className="m-0 text-[12.5px] font-medium text-[var(--color-ink-subtle)]">{situationLabel}</p>
                     <div className="mt-2 flex flex-col gap-3">
                       {situationSections.map((s) => (
                         <div key={s.heading}>
@@ -199,12 +201,12 @@ export function CallReviewClient({
 
                 {editingSummary ? (
                   <div>
-                    <p className="m-0 text-[12.5px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">Next steps</p>
+                    <p className="m-0 text-[12.5px] font-medium text-[var(--color-ink-subtle)]">Next steps</p>
                     <Textarea rows={3} placeholder="One step per line" value={nextStepsText} onChange={(e) => setNextStepsText(e.target.value)} className="mt-1.5" />
                   </div>
                 ) : nextSteps.length > 0 ? (
                   <div>
-                    <p className="m-0 text-[12.5px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">Next steps</p>
+                    <p className="m-0 text-[12.5px] font-medium text-[var(--color-ink-subtle)]">Next steps</p>
                     <ul className="m-0 mt-1 list-disc pl-5 text-[14.5px] leading-relaxed text-[var(--color-ink)]">
                       {nextSteps.map((s, i) => (
                         <li key={i}>{s}</li>
@@ -319,7 +321,7 @@ function SummaryField({ label, editing, value, onChange, rows = 3 }: { label: st
   if (!editing && !value) return null; // Round 8 fixes: hide an empty section, never show "Not noted".
   return (
     <div>
-      <p className="m-0 text-[12.5px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">{label}</p>
+      <p className="m-0 text-[12.5px] font-medium text-[var(--color-ink-subtle)]">{label}</p>
       {editing ? (
         <Textarea rows={rows} value={value} onChange={(e) => onChange(e.target.value)} className="mt-1.5" />
       ) : (

@@ -74,7 +74,7 @@ export type CandidateExtractedFields = Partial<Record<CandidateFieldKey, string>
  * candidate's current CandidateProfile -- same shape of diff as Part D's
  * "Details from CV" (now vs. from-CV), just a different source field.
  */
-/** Round 8 fixes #2: "Use the workspace currency" -- the candidate's own stored base is shown in whatever currency it's already in (falling back to the workspace's), and a newly-extracted figure (the call never states a currency) is written in the workspace's own. */
+/** Round 8 fixes #1/#2: "keep the currency already on that field" -- a figure is formatted in whatever currency the record already has, old and new alike, falling back to the workspace's own currency only when the field was empty. */
 export function buildCandidateUpdateSuggestions(now: CandidateProfileNow, extracted: CandidateExtractedFields, workspaceCurrency: string): SuggestionRow[] {
   const rows: SuggestionRow[] = [];
 
@@ -87,7 +87,8 @@ export function buildCandidateUpdateSuggestions(now: CandidateProfileNow, extrac
 
   if (extracted.base) {
     const nowAmount = now.currentBaseAmount != null ? Number(now.currentBaseAmount) : null;
-    const nowText = nowAmount != null ? formatMoney(nowAmount, now.currentBaseCurrency || workspaceCurrency) : null;
+    const baseCurrency = now.currentBaseCurrency || workspaceCurrency;
+    const nowText = nowAmount != null ? formatMoney(nowAmount, baseCurrency) : null;
     const newDigits = extracted.base.replace(/[^\d.]/g, "");
     const newAmount = newDigits ? Number(newDigits) : null;
     if (newAmount != null && newAmount !== nowAmount) {
@@ -96,7 +97,7 @@ export function buildCandidateUpdateSuggestions(now: CandidateProfileNow, extrac
         group: "update",
         label: CANDIDATE_FIELD_LABELS.base,
         oldValue: nowText,
-        newValue: formatMoney(newAmount, workspaceCurrency),
+        newValue: formatMoney(newAmount, baseCurrency),
         checkedByDefault: true,
         meta: { amount: newAmount },
       });
@@ -255,14 +256,15 @@ export function buildOpportunityUpdateSuggestions(
 
   if (extracted.estimatedFee) {
     const nowAmount = now.estimatedFeeAmount != null ? Number(now.estimatedFeeAmount) : null;
+    const feeCurrency = now.estimatedFeeCurrency || workspaceCurrency;
     const newAmount = Number(extracted.estimatedFee.replace(/[^\d.]/g, ""));
     if (Number.isFinite(newAmount) && newAmount !== nowAmount) {
       rows.push({
         id: "update:estimatedFee",
         group: "update",
         label: "Estimated fee",
-        oldValue: nowAmount != null ? formatMoney(nowAmount, now.estimatedFeeCurrency || workspaceCurrency) : null,
-        newValue: formatMoney(newAmount, workspaceCurrency),
+        oldValue: nowAmount != null ? formatMoney(nowAmount, feeCurrency) : null,
+        newValue: formatMoney(newAmount, feeCurrency),
         checkedByDefault: true,
         meta: { amount: newAmount },
       });

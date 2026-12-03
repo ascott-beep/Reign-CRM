@@ -127,6 +127,7 @@ export async function readCallNotesAction(input: SaveInput): Promise<{ draftId: 
     recordLabel: ctx.recordLabel,
     consultantName: `${user.firstName} ${user.lastName}`,
     occurredAtIso: input.occurredAt,
+    workspaceCurrency: workspace.defaultCurrency,
     skipSummary,
   });
 
