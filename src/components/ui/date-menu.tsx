@@ -5,6 +5,7 @@ import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from "lucide-reac
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { formatDateMenu, formatMonthYear, formatAuditWhen, londonDateTimeToUtc } from "@/lib/datetime";
+import { sanitizeTimeInput, clampTime } from "@/components/ui/time-field";
 
 /**
  * R6 screen 08's own calendar, replacing native <input type="date">/type="month">
@@ -22,19 +23,6 @@ const WEEKDAY_HEADERS = ["M", "T", "W", "T", "F", "S", "S"];
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
-}
-
-/** As the user types digits into the 24-hour time field, insert the ":" after the hour. */
-function sanitizeTimeInput(raw: string): string {
-  const digits = raw.replace(/\D/g, "").slice(0, 4);
-  return digits.length <= 2 ? digits : `${digits.slice(0, 2)}:${digits.slice(2)}`;
-}
-
-/** On blur, clamp a typed "H:MM"/"HH:MM" to a valid 24-hour time, or fall back if it's not parseable. */
-function clampTime(raw: string, fallback: string): string {
-  const match = /^(\d{1,2}):(\d{1,2})$/.exec(raw);
-  if (!match) return fallback;
-  return `${pad2(Math.min(23, Number(match[1])))}:${pad2(Math.min(59, Number(match[2])))}`;
 }
 
 function daysInMonth(year: number, month: number): number {

@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { SegmentedToggle } from "@/components/ui/segmented-toggle";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { useToast } from "@/components/shell/toast-provider";
 import { addCandidateToMandateAction } from "../mandates/candidate-process-actions";
 
 export type MandateOption = {
@@ -31,6 +32,7 @@ const FIT = [
 
 /** Reverse of mandates/add-candidate-dialog.tsx — starts from the person, picks the mandate. */
 export function AddToMandateDialog({ candidatePersonId, mandates }: { candidatePersonId: string; mandates: MandateOption[] }) {
+  const { showToast } = useToast();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -73,6 +75,8 @@ export function AddToMandateDialog({ candidatePersonId, mandates }: { candidateP
       const result = await addCandidateToMandateAction(formData);
       if (result?.warning) setWarning(result.warning);
       else {
+        const mandateTitle = mandates.find((m) => m.id === selectedId)?.title;
+        showToast({ kind: "success", title: "Added to mandate", body: mandateTitle });
         setOpen(false);
         reset();
       }

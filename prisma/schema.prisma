@@ -1718,12 +1718,37 @@ model Mandate {
   offLimitsRestrictions OffLimitsRestriction[]
   placements            Placement[]
   customFieldValues     CustomFieldValue[]     @relation("CustomFieldValueMandate")
+  feeInstalments        MandateFeeInstalment[]
 
   @@unique([workspaceId, reference])
   @@index([workspaceId, status])
   @@index([hiringOrganizationId])
   @@index([portfolioCompanyId])
   @@index([ownerId])
+}
+
+/**
+ * Round 9 bug 15: the R4 Mandate fees picture's instalments table (Retainer /
+ * Shortlist / Completion for a retained search, one instalment for a single-
+ * sum fee) -- seeded once per mandate (fees-actions.ts' ensureMandateFeeInstalments),
+ * then tracked here as the source of the Fees tab's total/invoiced/paid/
+ * outstanding boxes.
+ */
+model MandateFeeInstalment {
+  id         String    @id @default(cuid())
+  mandateId  String
+  mandate    Mandate   @relation(fields: [mandateId], references: [id], onDelete: Cascade)
+  label      String
+  trigger    String
+  amount     Decimal   @db.Decimal(14, 2)
+  currency   String    @db.VarChar(3)
+  sortOrder  Int
+  invoicedAt DateTime?
+  dueDate    DateTime?
+  paidAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([mandateId])
 }
 
 model MandateFund {

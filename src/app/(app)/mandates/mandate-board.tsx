@@ -43,7 +43,8 @@ function CardMenu({ mandateId }: { mandateId: string }) {
           <MoreHorizontal className="h-4 w-4" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      {/* Stops a portaled item's click bubbling, via the React tree, to the card's own onClick (see opportunity-board.tsx CardMenu for the full explanation). */}
+      <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
         <DropdownMenuItem asChild>
           <Link href={`/mandates/${mandateId}/edit`}>
             <Pencil className="h-3.5 w-3.5" /> Edit

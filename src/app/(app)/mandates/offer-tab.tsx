@@ -108,7 +108,7 @@ export function OfferTab({ candidates }: { candidates: CandidateRow[] }) {
             <CardContent className="flex flex-col gap-2 pt-4 text-sm">
               <h3 className="mb-1 text-[15px] font-medium">Package</h3>
               <div className="flex justify-between border-t border-[var(--color-line)] py-2">
-                <dt className="text-[var(--color-muted)]">Base Salary</dt>
+                <dt className="text-[var(--color-muted)]">Base salary</dt>
                 <dd>{offer.baseAmount ? formatMoney(offer.baseAmount, offer.baseCurrency) : ""}</dd>
               </div>
               <div className="flex justify-between border-t border-[var(--color-line)] py-2">

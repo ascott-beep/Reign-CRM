@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { mandateVisibilityWhere, type SessionUser } from "@/lib/permissions";
-import { findAllOrganizationDuplicatePairs, findAllPersonDuplicatePairs } from "@/lib/duplicates";
+import { findOrganizationDuplicateFlags, findPersonDuplicateFlags } from "@/lib/duplicates";
 import { label } from "@/lib/labels";
 import { LIVE_MANDATE_STATUSES, OPEN_OPPORTUNITY_STAGES, mandateStatusLabel } from "@/lib/rules";
 import { formatMoney } from "@/lib/utils";
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
   const q = request.nextUrl.searchParams.get("q")?.trim() ?? "";
   if (q.length < 2) return NextResponse.json({ groups: [] });
 
-  const [organizations, people, opportunities, mandates, intelligence, orgDuplicates, personDuplicates] = await Promise.all([
+  const [organizations, people, opportunities, mandates, intelligence] = await Promise.all([
     prisma.organization.findMany({
       where: {
         workspaceId: user.workspaceId,
@@ -42,6 +42,7 @@ export async function GET(request: NextRequest) {
         name: true,
         type: true,
         status: true,
+        createdAt: true,
         relationshipsAsTarget: { where: { investmentStatus: { in: ["CURRENT", "ANNOUNCED", "PARTIALLY_EXITED"] } }, select: { sourceOrganization: { select: { name: true } } }, take: 1 },
       },
       take: 6,
@@ -76,8 +77,10 @@ export async function GET(request: NextRequest) {
         id: true,
         firstName: true,
         lastName: true,
+        primaryEmail: true,
         headlineOverride: true,
         personTypes: true,
+        createdAt: true,
         employmentHistories: { where: { isCurrent: true }, select: { jobTitle: true, organization: { select: { name: true } } }, take: 1 },
         organizationAssociations: { where: { isCurrent: true }, select: { organization: { select: { name: true } } }, take: 1 },
       },
@@ -111,8 +114,11 @@ export async function GET(request: NextRequest) {
       select: { id: true, title: true, type: true },
       take: 6,
     }),
-    findAllOrganizationDuplicatePairs(user.workspaceId),
-    findAllPersonDuplicatePairs(user.workspaceId),
+  ]);
+
+  const [orgDuplicates, personDuplicates] = await Promise.all([
+    findOrganizationDuplicateFlags(user.workspaceId, organizations),
+    findPersonDuplicateFlags(user.workspaceId, people),
   ]);
 
   const groups = [

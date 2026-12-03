@@ -24,6 +24,8 @@ import type { CandidateOption } from "../add-candidate-dialog";
 import type { CandidateRow } from "../candidates-table";
 import type { BoardCandidate } from "../candidate-board";
 import { CandidatesTab } from "../candidates-tab";
+import { FeesTab } from "../fees-tab";
+import { ensureMandateFeeInstalments } from "../fees-actions";
 import { MandateHeaderActions } from "../mandate-header-actions";
 import { MandateBanner } from "../mandate-banner";
 import { Composer } from "../../activities/composer";
@@ -84,7 +86,12 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
   });
   if (!mandate) notFound();
 
-  const [timeline, interviews, documents, auditLogs, allCandidatesRaw, mailboxConnection, openTasks] = await Promise.all([
+  // Round 9 bug 15: seeds the standard instalment rows the first time this
+  // mandate's Fees tab is looked at, so the findMany just below always has
+  // something to read -- see fees-actions.ts for why this isn't a form.
+  await ensureMandateFeeInstalments(mandate.id);
+
+  const [timeline, interviews, documents, auditLogs, allCandidatesRaw, mailboxConnection, openTasks, feeInstalments] = await Promise.all([
     getMandateTimeline(mandate.id, user.id),
     prisma.interview.findMany({
       where: { candidateProcess: { mandateId: mandate.id } },
@@ -110,6 +117,7 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
       include: { assignedUser: true },
       orderBy: { dueDate: "asc" },
     }),
+    prisma.mandateFeeInstalment.findMany({ where: { mandateId: mandate.id }, orderBy: { sortOrder: "asc" } }),
   ]);
 
   const existingStageByPerson = new Map(mandate.candidateProcesses.map((p) => [p.candidatePersonId, p.stage]));
@@ -176,6 +184,16 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
   const offerDone = mandate.status === "FILLED";
 
   const metaParts: string[] = [];
+  // Round 9 bug 11: the agreed fee was carried over to the mandate correctly
+  // (fixedFeeAmount/feePercentage) but never actually shown in the header —
+  // only in the Key facts card below, which "Convert to mandate" doesn't take
+  // the user to by default.
+  if (mandate.feePercentage) {
+    metaParts.push(`${mandate.feePercentage}% fee`);
+  } else if (mandate.fixedFeeAmount) {
+    const feeText = formatMoney(mandate.fixedFeeAmount, mandate.fixedFeeCurrency);
+    if (feeText) metaParts.push(`${feeText} fee`);
+  }
   if (mandate.minBaseAmount || mandate.maxBaseAmount) {
     metaParts.push(`${formatMoney(mandate.minBaseAmount, mandate.baseCurrency)} to ${formatMoney(mandate.maxBaseAmount, mandate.baseCurrency)} base`);
   }
@@ -535,34 +553,59 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
         </TabsContent>
 
         <TabsContent value="fees">
-          <Card>
-            <CardContent className="grid grid-cols-2 gap-4 p-5 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-[var(--color-muted)]">Engagement model</dt>
-                <dd>{label(mandate.engagementModel)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-[var(--color-muted)]">Fee type</dt>
-                <dd>{label(mandate.feeType)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-[var(--color-muted)]">Fee</dt>
-                <dd>{mandate.feePercentage ? `${mandate.feePercentage}%` : mandate.fixedFeeAmount ? formatMoney(mandate.fixedFeeAmount, mandate.baseCurrency) : ""}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-[var(--color-muted)]">Payment terms</dt>
-                <dd>{mandate.paymentTermsDays ? `${mandate.paymentTermsDays} days` : ""}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-[var(--color-muted)]">Exclusivity</dt>
-                <dd>{mandate.exclusivity ? "Yes" : "No"}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-[var(--color-muted)]">Guarantee</dt>
-                <dd>{mandate.guaranteeValue ? `${mandate.guaranteeValue} ${mandate.guaranteeUnit}` : ""}</dd>
-              </div>
-            </CardContent>
-          </Card>
+          <div className="flex flex-col gap-4">
+            {/*
+              Round 9 bug 15: the R4 Mandate fees picture's total/invoiced/
+              paid/outstanding boxes and instalments table. The terms grid
+              below (engagement model, fee type, payment terms, exclusivity,
+              guarantee) isn't in that picture, but nothing else on this page
+              shows it either, so it stays rather than being dropped outright.
+            */}
+            <FeesTab
+              instalments={feeInstalments.map((i) => ({
+                id: i.id,
+                label: i.label,
+                trigger: i.trigger,
+                amount: i.amount.toString(),
+                currency: i.currency,
+                invoicedAt: i.invoicedAt,
+                dueDate: i.dueDate,
+                paidAt: i.paidAt,
+              }))}
+              totalFee={Number(mandate.fixedFeeAmount ?? 0)}
+              currency={mandate.fixedFeeCurrency ?? mandate.baseCurrency ?? "GBP"}
+              feePercentage={mandate.feePercentage ? Number(mandate.feePercentage) : null}
+              baseAmountLabel={mandate.maxBaseAmount ? formatMoney(mandate.maxBaseAmount, mandate.baseCurrency) : mandate.minBaseAmount ? formatMoney(mandate.minBaseAmount, mandate.baseCurrency) : null}
+            />
+            <Card>
+              <CardContent className="grid grid-cols-2 gap-4 p-5 text-sm">
+                <div className="flex justify-between">
+                  <dt className="text-[var(--color-muted)]">Engagement model</dt>
+                  <dd>{label(mandate.engagementModel)}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-[var(--color-muted)]">Fee type</dt>
+                  <dd>{label(mandate.feeType)}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-[var(--color-muted)]">Fee</dt>
+                  <dd>{mandate.feePercentage ? `${mandate.feePercentage}%` : mandate.fixedFeeAmount ? formatMoney(mandate.fixedFeeAmount, mandate.baseCurrency) : ""}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-[var(--color-muted)]">Payment terms</dt>
+                  <dd>{mandate.paymentTermsDays ? `${mandate.paymentTermsDays} days` : ""}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-[var(--color-muted)]">Exclusivity</dt>
+                  <dd>{mandate.exclusivity ? "Yes" : "No"}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-[var(--color-muted)]">Guarantee</dt>
+                  <dd>{mandate.guaranteeValue ? `${mandate.guaranteeValue} ${mandate.guaranteeUnit}` : ""}</dd>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         </TabsContent>
 
         <TabsContent value="documents">

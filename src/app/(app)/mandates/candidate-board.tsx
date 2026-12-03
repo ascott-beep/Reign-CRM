@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { MoreHorizontal, ChevronDown, ChevronRight } from "lucide-react";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { restrictToFirstScrollableAncestor } from "@dnd-kit/modifiers";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -111,7 +112,8 @@ function CardMenu({ candidate, onOpenDetail }: { candidate: BoardCandidate; onOp
             <MoreHorizontal className="h-4 w-4" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        {/* Stops a portaled item's click bubbling, via the React tree, to the card's own onClick (see opportunity-board.tsx CardMenu for the full explanation). */}
+        <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>Move to</DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
@@ -218,7 +220,8 @@ export function CandidateBoard({ candidates }: { candidates: BoardCandidate[] })
 
   return (
     <div className="flex flex-col gap-3">
-      <DndContext id="candidate-board" sensors={sensors} onDragEnd={handleDragEnd}>
+      {/* Round 9 bug 14: see opportunity-board.tsx's DndContext for why this modifier is here. */}
+      <DndContext id="candidate-board" sensors={sensors} onDragEnd={handleDragEnd} modifiers={[restrictToFirstScrollableAncestor]}>
         {/*
           R8 Part A: same breakpoint pattern as the Opportunities board
           (opportunity-board.tsx) — Tailwind's `xl` breakpoint is 1280px, so

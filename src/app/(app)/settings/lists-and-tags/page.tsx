@@ -33,8 +33,8 @@ export default async function SettingsListsAndTagsPage() {
         <Card>
           <CardContent className="pt-4">
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Practice Area</h3>
-              <CreateLookupItemDialog kind="practiceArea" label="Practice Area" />
+              <h3 className="text-sm font-semibold">Practice area</h3>
+              <CreateLookupItemDialog kind="practiceArea" label="practice area" />
             </div>
             <p className="mb-2 text-xs text-[var(--color-ink-subtle)]">Colours are used for practice-area tags across People and Mandates.</p>
             <ul className="flex flex-col gap-2">
@@ -66,7 +66,7 @@ export default async function SettingsListsAndTagsPage() {
         </Card>
         {[
           { kind: "sector" as const, label: "Sector", items: sectors },
-          { kind: "functionalSpecialism" as const, label: "Functional Specialism", items: specialisms },
+          { kind: "functionalSpecialism" as const, label: "Functional specialism", dialogLabel: "functional specialism", items: specialisms },
           { kind: "investorStrategy" as const, label: "Investor Strategy", items: investorStrategies },
           { kind: "ownershipType" as const, label: "Ownership", items: ownershipTypes },
         ].map((group) => (
@@ -74,7 +74,7 @@ export default async function SettingsListsAndTagsPage() {
             <CardContent className="pt-4">
               <div className="mb-2 flex items-center justify-between">
                 <h3 className="text-sm font-semibold">{group.label}</h3>
-                <CreateLookupItemDialog kind={group.kind} label={group.label} />
+                <CreateLookupItemDialog kind={group.kind} label={group.dialogLabel ?? group.label} />
               </div>
               <ul className="flex flex-col gap-1">
                 {group.items.map((item) => (

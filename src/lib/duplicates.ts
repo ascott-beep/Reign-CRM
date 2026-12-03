@@ -65,6 +65,48 @@ export async function findAllPersonDuplicatePairs(workspaceId: string): Promise<
   return flagged;
 }
 
+/**
+ * Round 9 bug 13: quick search used findAllOrganizationDuplicatePairs/
+ * findAllPersonDuplicatePairs (above) to tag "Possible duplicate" on its own
+ * handful of results -- those are O(n^2) over the WHOLE workspace and ran
+ * fresh on every keystroke, nothing to do with the typed query, which is
+ * most of why search took ~2s. Each already-narrow per-record finder below
+ * (same one the create/edit forms use) is called only for the few rows the
+ * query actually matched, so the cost scales with the result count, not the
+ * workspace. Only flags a result as the duplicate when an earlier-created
+ * match exists, keeping the same "survivor is the older record" rule the
+ * full-table version used.
+ */
+export async function findOrganizationDuplicateFlags(
+  workspaceId: string,
+  results: { id: string; name: string; createdAt: Date }[],
+): Promise<Map<string, DuplicateFlag>> {
+  const flagged = new Map<string, DuplicateFlag>();
+  await Promise.all(
+    results.map(async (r) => {
+      const matches = await findOrganizationDuplicates(workspaceId, { name: r.name }, r.id);
+      const earlier = matches.find((m) => m.createdAt < r.createdAt);
+      if (earlier) flagged.set(r.id, { survivorId: earlier.id, survivorName: earlier.name });
+    }),
+  );
+  return flagged;
+}
+
+export async function findPersonDuplicateFlags(
+  workspaceId: string,
+  results: { id: string; firstName: string; lastName: string; primaryEmail?: string | null; createdAt: Date }[],
+): Promise<Map<string, DuplicateFlag>> {
+  const flagged = new Map<string, DuplicateFlag>();
+  await Promise.all(
+    results.map(async (r) => {
+      const matches = await findPersonDuplicates(workspaceId, { firstName: r.firstName, lastName: r.lastName, primaryEmail: r.primaryEmail }, r.id);
+      const earlier = matches.find((m) => m.createdAt < r.createdAt);
+      if (earlier) flagged.set(r.id, { survivorId: earlier.id, survivorName: `${earlier.firstName} ${earlier.lastName}` });
+    }),
+  );
+  return flagged;
+}
+
 export async function findOrganizationDuplicates(
   workspaceId: string,
   input: { name: string; website?: string | null; linkedinUrl?: string | null },
@@ -84,7 +126,7 @@ export async function findOrganizationDuplicates(
         { normalizedName: { contains: normalizedName.split(" ")[0] ?? normalizedName } },
       ].filter(Boolean) as any[],
     },
-    select: { id: true, name: true, type: true, normalizedWebsiteDomain: true, linkedinUrl: true, normalizedName: true },
+    select: { id: true, name: true, type: true, normalizedWebsiteDomain: true, linkedinUrl: true, normalizedName: true, createdAt: true },
     take: 20,
   });
 
@@ -186,7 +228,7 @@ export async function findPersonDuplicates(
         { lastName: { startsWith: input.lastName.slice(0, Math.max(3, input.lastName.length - 2)), mode: "insensitive" } },
       ].filter(Boolean) as any[],
     },
-    select: { id: true, firstName: true, lastName: true, primaryEmail: true, linkedinUrl: true, headlineOverride: true },
+    select: { id: true, firstName: true, lastName: true, primaryEmail: true, linkedinUrl: true, headlineOverride: true, createdAt: true },
     take: 20,
   });
 

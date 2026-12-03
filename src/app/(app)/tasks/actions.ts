@@ -7,7 +7,7 @@ import { requireUser, canMutate, PermissionError } from "@/lib/permissions";
 import { taskFormSchema } from "@/lib/validation/task";
 import { writeAuditLog } from "@/lib/audit";
 import { syncPrimaryNextTask, linksFromTask } from "@/lib/next-task";
-import { isBeforeTodayInLondon, isTodayInLondon } from "@/lib/datetime";
+import { isBeforeTodayInLondon, isTodayInLondon, isThisWeekInLondon } from "@/lib/datetime";
 
 export type TaskFormState = { errors?: Record<string, string[]>; formValues?: Record<string, unknown> };
 
@@ -130,13 +130,38 @@ export async function quickAddTaskAction(input: { title: string; type: string; d
     },
   });
 
+  // Round 9 bug 8: "Call Sam Ogilvie tomorrow" used to create a task with no
+  // link at all -- the quick-add box never looked at the typed text for a
+  // name it already knows. Link the one person or company whose full name
+  // appears in the title, picking the longest match if more than one name
+  // could fit (so "Sam Ogilvie at Vantage Logistics" links the person, not a
+  // shorter but coincidentally-matching name).
+  const titleLower = data.title.toLowerCase();
+  const [people, organizations] = await Promise.all([
+    prisma.person.findMany({ where: { workspaceId: user.workspaceId, archivedAt: null }, select: { id: true, firstName: true, lastName: true } }),
+    prisma.organization.findMany({ where: { workspaceId: user.workspaceId, archivedAt: null }, select: { id: true, name: true } }),
+  ]);
+  const matchedPerson = people
+    .map((p) => ({ id: p.id, name: `${p.firstName} ${p.lastName}` }))
+    .filter((p) => p.name.length > 0 && titleLower.includes(p.name.toLowerCase()))
+    .sort((a, b) => b.name.length - a.name.length)[0];
+  const matchedOrg = organizations
+    .filter((o) => o.name.length > 0 && titleLower.includes(o.name.toLowerCase()))
+    .sort((a, b) => b.name.length - a.name.length)[0];
+  await Promise.all([
+    matchedPerson ? prisma.taskPerson.create({ data: { taskId: task.id, personId: matchedPerson.id } }) : null,
+    matchedOrg ? prisma.taskOrganization.create({ data: { taskId: task.id, organizationId: matchedOrg.id } }) : null,
+  ]);
+
   await prisma.inAppNotification.create({
     data: { userId: data.assignedUserId, type: "TASK_ASSIGNED", title: `New task: ${task.title}`, relatedTaskId: task.id },
   });
   await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Task", entityId: task.id, action: "CREATE" });
   revalidatePath("/tasks");
 
-  const tab = isBeforeTodayInLondon(task.dueDate) || isTodayInLondon(task.dueDate) ? "todo" : "upcoming";
+  // Round 9 bug 8: "This week" now lives on the To do tab too, so a task due
+  // tomorrow lands there instead of jumping straight to Upcoming.
+  const tab = isBeforeTodayInLondon(task.dueDate) || isTodayInLondon(task.dueDate) || isThisWeekInLondon(task.dueDate) ? "todo" : "upcoming";
   return { id: task.id, dueDate: task.dueDate.toISOString(), tab };
 }
 

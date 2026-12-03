@@ -122,7 +122,7 @@ export function MarkSearchFilledDialog({
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label htmlFor="agreedBaseAmount">Final Base Salary</Label>
+                <Label htmlFor="agreedBaseAmount">Final base salary</Label>
                 <MoneyInput id="agreedBaseAmount" name="agreedBaseAmount" currency={agreedBaseCurrency} />
               </div>
               <div>

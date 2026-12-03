@@ -42,7 +42,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       className={interTight.variable}
       style={{ "--brand-accent": brandAccent } as React.CSSProperties}
     >
-      <body className="antialiased">{children}</body>
+      {/* Round 9 bug 14: a board drag's own translate transform is clamped to its board's scroll container (see opportunity-board.tsx/candidate-board.tsx), but this is the backstop against the page itself ever gaining a sideways scrollbar while that's in progress. */}
+      <body className="overflow-x-hidden antialiased">{children}</body>
     </html>
   );
 }

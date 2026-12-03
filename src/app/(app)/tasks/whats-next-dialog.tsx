@@ -6,6 +6,7 @@ import { CheckCircle2, Phone, Users as MeetingIcon, SquareCheck, Mail } from "lu
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateMenu } from "@/components/ui/date-menu";
+import { TimeField } from "@/components/ui/time-field";
 import { Label } from "@/components/ui/label";
 import { SegmentedToggle } from "@/components/ui/segmented-toggle";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -182,7 +183,7 @@ function WhatsNextDialogInner({ task, onClose }: { task: CompletedTaskSummary; o
                 Next week
               </Button>
               <DateMenu value={nextDue} onChange={setNextDue} className="h-8 w-36 text-xs" aria-label="Pick a date" />
-              <Input type="time" value={nextTime} onChange={(e) => setNextTime(e.target.value)} className="h-8 w-24 text-xs" aria-label="Time" />
+              <TimeField value={nextTime} onChange={setNextTime} className="h-8 w-24 text-xs" aria-label="Time" />
             </div>
           </div>
         </div>

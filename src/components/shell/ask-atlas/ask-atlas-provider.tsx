@@ -173,7 +173,8 @@ export function AskAtlasProvider({
         .then((data) => setGroups(data.groups ?? []))
         .catch(() => {})
         .finally(() => setSearchLoading(false));
-    }, 200);
+      // Round 9 bug 13: brief asks for a 150ms debounce specifically.
+    }, 150);
   }
 
   function go(href: string) {

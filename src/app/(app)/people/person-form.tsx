@@ -69,6 +69,7 @@ export function PersonForm({
   users,
   sectors,
   defaultValues,
+  personId,
   submitLabel,
   presetOrganizationId,
   presetOrganizationName,
@@ -78,6 +79,8 @@ export function PersonForm({
   users: { id: string; firstName: string; lastName: string }[];
   sectors: { id: string; name: string }[];
   defaultValues?: Record<string, unknown>;
+  /** Round 9 bug 5: the person being edited, excluded from the live duplicate check so it never matches itself. */
+  personId?: string;
   submitLabel?: string;
   presetOrganizationId?: string;
   presetOrganizationName?: string;
@@ -99,6 +102,27 @@ export function PersonForm({
   const [dupDismissed, setDupDismissed] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+  // Round 9 bug 4: a field error used to stay red forever once it showed, even
+  // after the user retyped the field -- `errors` only changes on the next
+  // submit, so the border needs its own per-field "edited since that submit"
+  // tracking, cleared again whenever a fresh submit result comes in.
+  const [editedSinceErrors, setEditedSinceErrors] = useState<Set<string>>(new Set());
+  // Adjusting state during render (React's own pattern for this, already used
+  // by candidate-board.tsx's prevCandidates) instead of an effect, which would
+  // cascade an extra render for no benefit -- state is re-set, read and
+  // rendered in the same pass.
+  const [prevState, setPrevState] = useState(state);
+  if (state !== prevState) {
+    setPrevState(state);
+    setEditedSinceErrors(new Set());
+  }
+  function fieldErrorBorder(name: string) {
+    return errors[name as keyof typeof errors] && !editedSinceErrors.has(name) ? FIELD_ERROR_BORDER : undefined;
+  }
+  function markEdited(name: string) {
+    setEditedSinceErrors((prev) => (prev.has(name) ? prev : new Set(prev).add(name)));
+  }
 
   const [practiceKeys, setPracticeKeys] = useState<string[]>(values.practiceAreaIds ?? []);
   const [currentTitle, setCurrentTitle] = useState(values.currentTitle ?? values.headlineOverride ?? "");
@@ -137,7 +161,7 @@ export function PersonForm({
         setDupMatch(null);
         return;
       }
-      const params = new URLSearchParams({ firstName, lastName, email });
+      const params = new URLSearchParams({ firstName, lastName, email, ...(personId ? { excludeId: personId } : {}) });
       fetch(`/api/people/duplicate-check?${params.toString()}`)
         .then((r) => r.json())
         .then((d: { match: { id: string; name: string; orgName: string | null } | null }) => setDupMatch(d.match))
@@ -224,12 +248,32 @@ export function PersonForm({
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="firstName">First name</Label>
-                <Input id="firstName" name="firstName" value={firstName} onChange={(e) => setFirstName(e.target.value)} className={cn(errors.firstName && FIELD_ERROR_BORDER)} />
+                <Input
+                  id="firstName"
+                  name="firstName"
+                  required
+                  value={firstName}
+                  onChange={(e) => {
+                    setFirstName(e.target.value);
+                    markEdited("firstName");
+                  }}
+                  className={cn(fieldErrorBorder("firstName"))}
+                />
                 <FieldError message={errors.firstName?.[0]} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="lastName">Last name</Label>
-                <Input id="lastName" name="lastName" value={lastName} onChange={(e) => setLastName(e.target.value)} className={cn(errors.lastName && FIELD_ERROR_BORDER)} />
+                <Input
+                  id="lastName"
+                  name="lastName"
+                  required
+                  value={lastName}
+                  onChange={(e) => {
+                    setLastName(e.target.value);
+                    markEdited("lastName");
+                  }}
+                  className={cn(fieldErrorBorder("lastName"))}
+                />
                 <FieldError message={errors.lastName?.[0]} />
               </div>
 
@@ -440,7 +484,7 @@ export function PersonForm({
                 <h2 className="pt-2 text-[15px] font-medium">Package and move</h2>
                 <div className="grid grid-cols-3 gap-4">
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="currentBaseAmount">Base Salary</Label>
+                    <Label htmlFor="currentBaseAmount">Base salary</Label>
                     <div className="flex gap-2">
                       <Select value={baseCurrency} onValueChange={setBaseCurrency}>
                         <SelectTrigger className="w-24 shrink-0">
@@ -603,7 +647,18 @@ export function PersonForm({
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="primaryEmail">Email</Label>
-                <Input id="primaryEmail" name="primaryEmail" type="text" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} className={cn(errors.primaryEmail && FIELD_ERROR_BORDER)} />
+                <Input
+                  id="primaryEmail"
+                  name="primaryEmail"
+                  type="text"
+                  inputMode="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    markEdited("primaryEmail");
+                  }}
+                  className={cn(fieldErrorBorder("primaryEmail"))}
+                />
                 <FieldError message={errors.primaryEmail?.[0]} />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -612,7 +667,16 @@ export function PersonForm({
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="linkedinUrl">LinkedIn</Label>
-                <Input id="linkedinUrl" name="linkedinUrl" value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} className={cn(errors.linkedinUrl && FIELD_ERROR_BORDER)} />
+                <Input
+                  id="linkedinUrl"
+                  name="linkedinUrl"
+                  value={linkedinUrl}
+                  onChange={(e) => {
+                    setLinkedinUrl(e.target.value);
+                    markEdited("linkedinUrl");
+                  }}
+                  className={cn(fieldErrorBorder("linkedinUrl"))}
+                />
                 <FieldError message={errors.linkedinUrl?.[0]} />
               </div>
             </div>

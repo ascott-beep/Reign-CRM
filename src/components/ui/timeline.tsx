@@ -238,11 +238,14 @@ function TimelineRow({ item }: { item: TimelineItem }) {
       <div className="min-w-0 flex-1 pb-1">
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-sm font-medium text-[var(--color-ink)]">
-            {item.fromLabel ? `${label(item.fromLabel)} → ${label(item.toLabel)}` : `Set to ${label(item.toLabel)}`}
+            {item.fromLabel ? `${item.fromLabel} → ${item.toLabel}` : `Set to ${item.toLabel}`}
           </p>
           <span className="shrink-0 text-xs text-[var(--color-ink-subtle)]">{friendlyDate(item.date)}</span>
         </div>
-        <p className="mt-0.5 text-xs text-[var(--color-ink-subtle)]">Stage changed · {item.actorName}</p>
+        <p className="mt-0.5 text-xs text-[var(--color-ink-subtle)]">
+          Stage changed · {item.actorName}
+          {item.context ? ` · ${item.context}` : ""}
+        </p>
       </div>
     </div>
   );

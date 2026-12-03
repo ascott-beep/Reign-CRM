@@ -85,7 +85,7 @@ const OVERRIDES: Record<string, string> = {
   // Round 5 Part A item 13: casing fixes for activity type / source values
   FOLLOW_UP: "Follow-up",
   LINKEDIN: "LinkedIn",
-  LINKEDIN_MESSAGE: "LinkedIn Message",
+  LINKEDIN_MESSAGE: "LinkedIn message",
 
   // Opportunity stages (Round 5 Part A item 12: sentence case, no slashes)
   SIGNAL_IDENTIFIED: "Signal identified",
@@ -110,9 +110,9 @@ const OVERRIDES: Record<string, string> = {
   WEBSITE_INBOUND: "Website inbound",
 
   // Fee / engagement
-  PERCENTAGE_OF_BASE: "% of Base Salary",
-  PERCENTAGE_OF_TOTAL_CASH: "% of Total Cash",
-  DAY_RATE_MARGIN: "Day Rate Margin",
+  PERCENTAGE_OF_BASE: "% of base salary",
+  PERCENTAGE_OF_TOTAL_CASH: "% of total cash",
+  DAY_RATE_MARGIN: "Day rate margin",
   RETAINED_SEARCH: "Retained search",
   EXCLUSIVE_CONTINGENT: "Exclusive contingent",
   INTERIM_ASSIGNMENT: "Interim assignment",

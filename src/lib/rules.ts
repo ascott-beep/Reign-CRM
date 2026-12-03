@@ -258,11 +258,17 @@ export function fitLabel(rating: CandidateRating): string | null {
  * longlist", Michael Tan at Final interview → "Chase client for feedback"),
  * so the remaining stages follow that same pattern — CLAUDE.md has the
  * reference HTML take precedence over the written table where they differ.
+ *
+ * Round 9 bug 10: SOURCED and LONGLISTED both sit on the board's own
+ * Longlist column (candidateBoardColumn above) -- "Decide whether to
+ * longlist" on SOURCED read as a bug once a candidate added via "Add to
+ * mandate · Start them at Longlist" (stage SOURCED) landed there and the
+ * next step still told the user to decide something that had already
+ * happened. Both stages now share LONGLISTED's text.
  */
 export function candidateNextStepFallback(stage: CandidateProcessStage, candidateFirstName: string): string | null {
   switch (stage) {
     case "SOURCED":
-      return "Decide whether to longlist";
     case "LONGLISTED":
       return "Decide whether to approach";
     case "CONTACT_REQUIRED":

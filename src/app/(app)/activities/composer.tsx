@@ -6,6 +6,7 @@ import { Phone, Users as MeetingIcon, SquareCheck, Mail, Clock, Paperclip } from
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateMenu } from "@/components/ui/date-menu";
+import { TimeField } from "@/components/ui/time-field";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -257,7 +258,7 @@ export function Composer({
                 </Button>
               </div>
               {pickingDate ? <DateMenu value={when} onChange={(v) => applyWhen(v, whenTime)} className="h-8 w-40 text-xs" /> : null}
-              <Input type="time" value={whenTime} onChange={(e) => applyWhen(when, e.target.value)} className="h-8 w-28 text-xs" aria-label="Time" />
+              <TimeField value={whenTime} onChange={(v) => applyWhen(when, v)} className="h-8 w-28 text-xs" aria-label="Time" />
 
               {(tab === "activity" && kind === "MEETING") ? (
                 <Input type="number" min={0} value={duration} onChange={(e) => setDuration(e.target.value)} className="h-8 w-32 text-xs" aria-label="Duration in minutes" />
