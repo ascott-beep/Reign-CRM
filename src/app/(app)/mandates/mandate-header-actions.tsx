@@ -3,8 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Pencil, Sparkles, CalendarClock, Trash2, MoreHorizontal } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Pencil, Sparkles, CalendarClock, CheckCircle2, Trash2, MoreHorizontal } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DeleteDialog } from "@/components/shell/delete-dialog";
 import { useAskAtlas } from "@/components/shell/ask-atlas/ask-atlas-provider";
@@ -12,11 +11,15 @@ import { changeMandateStatusAction } from "./actions";
 import { MandateStatusDialog } from "./mandate-status-dialog";
 import { MarkSearchFilledDialog } from "./mark-search-filled-dialog";
 import { AddCandidateDialog, type CandidateOption } from "./add-candidate-dialog";
+import { AddCallNotesDialog } from "../call-notes/add-call-notes-dialog";
+import type { PersonOption } from "../call-notes/with-picker";
 
 /**
- * Round 3 item 8: "Mandate: Add candidate (primary), Mark filled, ...
- * (On hold, Edit, Ask, Delete)." The old status dropdown is gone (stage
- * changes happen on the progress bar now — see InteractiveStageBar).
+ * R8 Part A: "Add call notes", "Add candidate" (main button) and ⋯ — Mark
+ * filled moved out of its own secondary button and into the ⋯ menu (same
+ * MarkSearchFilledDialog, just opened from a menu item now instead of a
+ * dedicated button). The old status dropdown is gone (stage changes happen
+ * on the progress bar now — see InteractiveStageBar).
  */
 export function MandateHeaderActions({
   mandateId,
@@ -28,6 +31,9 @@ export function MandateHeaderActions({
   editHref,
   listHref,
   isAdmin,
+  withPeopleDefault,
+  allPeople,
+  aiConfigured,
 }: {
   mandateId: string;
   mandateTitle: string;
@@ -38,6 +44,9 @@ export function MandateHeaderActions({
   editHref: string;
   listHref: string;
   isAdmin: boolean;
+  withPeopleDefault: PersonOption[];
+  allPeople: PersonOption[];
+  aiConfigured: boolean;
 }) {
   const router = useRouter();
   const askAtlas = useAskAtlas();
@@ -50,12 +59,8 @@ export function MandateHeaderActions({
 
   return (
     <>
+      <AddCallNotesDialog recordContext={{ mandateId }} withPeopleDefault={withPeopleDefault} allPeople={allPeople} aiConfigured={aiConfigured} />
       {!isClosed ? <AddCandidateDialog mandateId={mandateId} mandateTitle={mandateTitle} orgName={orgName} candidates={candidates} /> : null}
-      {!isClosed ? (
-        <Button variant="secondary" className="text-[var(--color-pos)]" onClick={() => setFillOpen(true)}>
-          Mark filled
-        </Button>
-      ) : null}
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -69,6 +74,11 @@ export function MandateHeaderActions({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {!isClosed ? (
+            <DropdownMenuItem onSelect={() => setFillOpen(true)}>
+              <CheckCircle2 className="h-3.5 w-3.5" /> Mark filled
+            </DropdownMenuItem>
+          ) : null}
           {!isClosed ? (
             <DropdownMenuItem onSelect={() => setPendingHold(true)}>
               <CalendarClock className="h-3.5 w-3.5" /> On hold

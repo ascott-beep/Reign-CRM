@@ -35,6 +35,7 @@ import { UploadDocumentDialog } from "../../documents/upload-document-dialog";
 import { Composer } from "../../activities/composer";
 import { OpportunityHeaderActions } from "../opportunity-header-actions";
 import { OpportunityStageBar } from "../opportunity-stage-bar";
+import { isAiConfigured } from "@/lib/ai-config";
 
 export default async function OpportunityDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -87,6 +88,14 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
       .filter((s) => s.personId !== opportunity.leadContactPerson?.id)
       .map((s) => ({ id: s.personId, name: `${s.person.firstName} ${s.person.lastName}` })),
   ];
+
+  // Round 8 Part E "Add call notes": pre-filled "With" is the relevant people linked to the opportunity (lead contact + stakeholders, deduped).
+  const callNotesWithPeopleDefault = [
+    ...(opportunity.leadContactPerson ? [{ id: opportunity.leadContactPerson.id, firstName: opportunity.leadContactPerson.firstName, lastName: opportunity.leadContactPerson.lastName }] : []),
+    ...opportunity.stakeholders.map((s) => ({ id: s.personId, firstName: s.person.firstName, lastName: s.person.lastName })),
+  ].filter((p, i, arr) => arr.findIndex((x) => x.id === p.id) === i);
+  const aiConfigured = isAiConfigured();
+  const allPeopleOptions = await prisma.person.findMany({ where: { workspaceId: user.workspaceId, archivedAt: null }, select: { id: true, firstName: true, lastName: true }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }], take: 500 });
 
   return (
     <div>
@@ -172,6 +181,9 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
               listHref="/opportunities"
               isAdmin={user.role === "ADMIN"}
               locked={Boolean(opportunity.wonMandateId)}
+              withPeopleDefault={callNotesWithPeopleDefault}
+              allPeople={allPeopleOptions}
+              aiConfigured={aiConfigured}
             />
             {user.role === "ADMIN" && opportunity.archivedAt ? (
               <form action={() => restoreRecordAction("OPPORTUNITY", opportunity.id)}>
@@ -365,6 +377,10 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                     people={composerPeople}
                     documentLinkField="opportunityId"
                     hasMailboxConnection={Boolean(mailboxConnection)}
+                    callNotesContext={{ opportunityId: opportunity.id }}
+                    callNotesWithPeopleDefault={callNotesWithPeopleDefault}
+                    callNotesAllPeople={allPeopleOptions}
+                    callNotesAiConfigured={aiConfigured}
                   />
 
                   <NextUpCard

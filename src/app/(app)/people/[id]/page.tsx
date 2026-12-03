@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArchiveRestore } from "lucide-react";
+import { ArchiveRestore, Phone } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireUser, canViewAuditLog, canMergeRecords, canMutate } from "@/lib/permissions";
 import { findPersonDuplicates } from "@/lib/duplicates";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Timeline } from "@/components/ui/timeline";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TimelineSearchBox } from "@/components/ui/timeline-search";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { label } from "@/lib/labels";
 import { countryName } from "@/lib/iso";
@@ -27,6 +27,12 @@ import { UploadDocumentDialog } from "../../documents/upload-document-dialog";
 import { LogActivityDialog } from "../../activities/log-activity-dialog";
 import { RecordViewTracker } from "@/components/shell/record-view-tracker";
 import { CreatedToast } from "@/components/shell/created-toast";
+import { isAiConfigured } from "@/lib/ai-config";
+import { CvCard } from "./cv-card";
+import { CvDocumentsTab } from "./cv-documents-tab";
+import { RecordDropzone } from "./record-dropzone";
+import { PersonTabs } from "./person-tabs";
+import { AddCallNotesDialog } from "../../call-notes/add-call-notes-dialog";
 
 /**
  * Older records store the current role as one "Job title, Employer Ltd"
@@ -158,9 +164,46 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
     prisma.opportunity.findMany({ where: { leadContactPersonId: person.id, archivedAt: null }, orderBy: { updatedAt: "desc" } }),
   ]);
 
+  // Round 8 Part E "Add call notes": pre-filled "With" is this record itself; "Add someone" searches the whole workspace.
+  const callNotesWithPeopleDefault = [{ id: person.id, firstName: person.firstName, lastName: person.lastName }];
+  const allPeopleOptions = await prisma.person.findMany({ where: { workspaceId: user.workspaceId, archivedAt: null }, select: { id: true, firstName: true, lastName: true }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }], take: 500 });
+
   const duplicates = canMergeRecords(user.role)
     ? await findPersonDuplicates(user.workspaceId, { firstName: person.firstName, lastName: person.lastName, primaryEmail: person.primaryEmail, linkedinUrl: person.linkedinUrl }, person.id)
     : [];
+
+  // Round 8 Part D -- see cv-card.tsx, cv-documents-tab.tsx: isAiConfigured() is
+  // only ever called on the server, and only the resulting boolean is passed
+  // down to client components, never the key itself.
+  const aiConfigured = isAiConfigured();
+
+  const cvDocuments = documents
+    .filter((d) => d.document.category === "CV")
+    .map((d) => d.document)
+    .sort((a, b) => b.versionNumber - a.versionNumber);
+  const currentCv = cvDocuments.find((d) => d.isCurrentVersion) ?? cvDocuments[0] ?? null;
+  const cvCardData = currentCv
+    ? { id: currentCv.id, filename: currentCv.displayName || currentCv.originalFilename, mimeType: currentCv.mimeType, uploadedAt: currentCv.uploadedAt.toISOString() }
+    : null;
+  const cvVersions = cvDocuments.map((d) => ({
+    id: d.id,
+    filename: d.displayName || d.originalFilename,
+    mimeType: d.mimeType,
+    uploadedAt: d.uploadedAt.toISOString(),
+    versionNumber: d.versionNumber,
+    isCurrentVersion: d.isCurrentVersion,
+  }));
+  const candidateDocumentRows = documents
+    .map((d) => ({
+      id: d.document.id,
+      filename: d.document.displayName || d.document.originalFilename,
+      mimeType: d.document.mimeType,
+      category: d.document.category,
+      versionNumber: d.document.versionNumber,
+      isCurrentVersion: d.document.isCurrentVersion,
+      uploadedAt: d.document.uploadedAt.toISOString(),
+    }))
+    .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime());
 
   const isCandidate = person.personCategory === "CANDIDATE" || (!person.personCategory && person.personTypes.includes("CANDIDATE"));
   const isClientContact = person.personCategory === "CLIENT_CONTACT" || (!person.personCategory && person.personTypes.includes("CLIENT_CONTACT"));
@@ -225,7 +268,319 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
   const roleAtFirmEmpty = !person.clientContactProfile || (!person.clientContactProfile.roleAtFirm && !person.clientContactProfile.decisionRole && !person.clientContactProfile.relationship);
   const coveredCompanies = person.clientContactProfile?.coveredPortfolioCompanies ?? [];
 
-  return (
+  const searchesTabContent = (
+    <>
+      {searchRows.length === 0 ? (
+        <EmptyState title="No searches yet" />
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Search</TableHead>
+              <TableHead>Stage</TableHead>
+              <TableHead>Next step</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {searchRows.map((r) => (
+              <TableRow key={r.process.id}>
+                <TableCell>
+                  <Link href={`/mandates/${r.process.mandateId}`} className="text-[var(--color-accent)]">
+                    {r.process.mandate.hiringOrganization.name} · {r.process.mandate.title}
+                  </Link>
+                </TableCell>
+                <TableCell>
+                  <Badge tone={r.status.tone}>{r.status.label}</Badge>
+                </TableCell>
+                <TableCell className={r.nextStepUrgent ? "text-[var(--color-warn)]" : undefined}>{r.nextStepText}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+
+      <div>
+        <h2 className="m-0 mb-2 text-base font-medium">Recent</h2>
+        <div className="mb-3 flex flex-wrap gap-2">
+          <AddCallNotesDialog
+            recordContext={{ personId: person.id }}
+            withPeopleDefault={callNotesWithPeopleDefault}
+            allPeople={allPeopleOptions}
+            aiConfigured={aiConfigured}
+            trigger={
+              <Button variant="secondary">
+                <Phone className="h-4 w-4" /> Call notes
+              </Button>
+            }
+          />
+          <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Email" defaultType="EMAIL" />
+          <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Meeting" defaultType="MEETING" />
+          <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Note" defaultType="NOTE" />
+        </div>
+        <Timeline items={timeline} emptyLabel="Nothing logged yet, use “Log activity” above to record a call, email, or note." />
+      </div>
+    </>
+  );
+
+  const opportunitiesTabContent = (
+    <>
+      {contactMandates.length === 0 && contactOpportunities.length === 0 ? (
+        <EmptyState title="No opportunities or mandates" />
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Type</TableHead>
+              <TableHead>Title</TableHead>
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {contactMandates.map((m) => (
+              <TableRow key={m.id}>
+                <TableCell>
+                  <Badge tone="neutral">Mandate</Badge>
+                </TableCell>
+                <TableCell>
+                  <Link href={`/mandates/${m.id}`} className="text-[var(--color-accent)]">
+                    {m.title}
+                  </Link>
+                </TableCell>
+                <TableCell>{label(m.status)}</TableCell>
+              </TableRow>
+            ))}
+            {contactOpportunities.map((o) => (
+              <TableRow key={o.id}>
+                <TableCell>
+                  <Badge tone="neutral">Opportunity</Badge>
+                </TableCell>
+                <TableCell>
+                  <Link href={`/opportunities/${o.id}`} className="text-[var(--color-accent)]">
+                    {o.potentialRoleTitle ?? o.name}
+                  </Link>
+                </TableCell>
+                <TableCell>{label(o.stage)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </>
+  );
+
+  const timelineTabContent = (
+    <TimelineSearchBox items={timeline} emptyLabel="Nothing logged yet, use “Log activity” above to record a call, email, or note.">
+      <div className="mb-3 flex flex-wrap gap-2">
+        <AddCallNotesDialog
+          recordContext={{ personId: person.id }}
+          withPeopleDefault={callNotesWithPeopleDefault}
+          allPeople={allPeopleOptions}
+          aiConfigured={aiConfigured}
+          trigger={
+            <Button variant="secondary">
+              <Phone className="h-4 w-4" /> Call notes
+            </Button>
+          }
+        />
+        <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Email" defaultType="EMAIL" />
+        <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Meeting" defaultType="MEETING" />
+        <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Note" defaultType="NOTE" />
+      </div>
+    </TimelineSearchBox>
+  );
+
+  const documentsTabContent = isCandidate ? (
+    <CvDocumentsTab personId={person.id} cvVersions={cvVersions} documents={candidateDocumentRows} />
+  ) : (
+    <>
+      <div className="mb-3 flex justify-end">
+        <UploadDocumentDialog linkField="personId" linkId={person.id} />
+      </div>
+      {documents.length === 0 ? (
+        <EmptyState title="No documents" />
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Category</TableHead>
+              <TableHead>Version</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {documents.map((d) => (
+              <TableRow key={d.id}>
+                <TableCell>
+                  <a href={`/api/documents/${d.documentId}/download`} className="text-[var(--color-accent)]">
+                    {d.document.displayName}
+                  </a>
+                </TableCell>
+                <TableCell>{label(d.document.category)}</TableCell>
+                <TableCell>
+                  v{d.document.versionNumber} {d.document.isCurrentVersion ? <Badge tone="success">Current</Badge> : null}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </>
+  );
+
+  const auditTabContent = (
+    <>
+      {isCandidate && candidateProfile ? (
+        <div>
+          <h2 className="m-0 mb-2 text-base font-medium">Consent</h2>
+          <Card>
+            <CardContent className="flex items-center justify-between p-4">
+              <div>
+                <p className="text-[13.5px]">
+                  {label(candidateProfile.consentStatus)} · {label(candidateProfile.legalBasis)}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
+      {auditLogs.length === 0 ? (
+        <EmptyState title="No audit history" />
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Action</TableHead>
+              <TableHead>Actor</TableHead>
+              <TableHead>Timestamp</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {auditLogs.map((a) => (
+              <TableRow key={a.id}>
+                <TableCell>{label(a.action)}</TableCell>
+                <TableCell>{a.actor ? `${a.actor.firstName} ${a.actor.lastName}` : "System"}</TableCell>
+                <TableCell>{formatDateTime(a.timestamp)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </>
+  );
+
+  const asideContent = (
+    <>
+      {isCandidate ? <CvCard personId={person.id} personName={`${person.firstName} ${person.lastName}`} firstName={person.firstName} cv={cvCardData} aiConfigured={aiConfigured} /> : null}
+
+      <FactCard title="Contact" editHref={`/people/${person.id}/edit`} isEmpty={contactEmpty}>
+        <FactRow
+          label="Email"
+          value={
+            person.primaryEmail ? (
+              <a href={`mailto:${person.primaryEmail}`} className="text-[var(--color-ink)]">
+                {person.primaryEmail}
+              </a>
+            ) : (
+              ""
+            )
+          }
+        />
+        <FactRow label="Mobile" value={person.primaryPhone ?? ""} />
+        <FactRow
+          label="LinkedIn"
+          value={
+            person.linkedinUrl ? (
+              <a href={person.linkedinUrl} target="_blank" rel="noreferrer" className="text-[var(--color-ink)]">
+                {linkedinHandle(person.linkedinUrl)}
+              </a>
+            ) : (
+              ""
+            )
+          }
+        />
+      </FactCard>
+
+      {isCandidate ? (
+        <>
+          <FactCard title="Package and move" editHref={`/people/${person.id}/edit`} isEmpty={packageEmpty}>
+            <FactRow label="Base" value={formatMoney(candidateProfile?.currentBaseAmount ?? null, candidateProfile?.currentBaseCurrency ?? null)} />
+            <FactRow label="Bonus" value={candidateProfile?.currentBonusPercentage ? `${candidateProfile.currentBonusPercentage}%` : ""} />
+            <FactRow label="Equity" value={candidateProfile?.equityType ? label(candidateProfile.equityType) : ""} />
+            <FactRow label="Notice" value={noticePeriodDisplayLabel(candidateProfile?.noticePeriodValue ?? null, candidateProfile?.noticePeriodUnit ?? null)} />
+            <FactRow label="Open to" value={candidateProfile?.openTo.map((o) => label(o)).join(", ") ?? ""} />
+            <FactRow label="Status" value={candidateProfile?.lookingStatus ? label(candidateProfile.lookingStatus) : ""} />
+            <FactRow label="Will work in" value={candidateProfile?.preferredCountries.map((c) => countryName(c)).join(", ") ?? ""} />
+          </FactCard>
+
+          <FactCard title="PE experience" editHref={`/people/${person.id}/edit`} isEmpty={peEmpty}>
+            <FactRow label="PE-backed roles" value={candidateProfile?.peBackedRolesCount ?? ""} />
+            <FactRow label="Exits" value={candidateProfile?.exitsDelivered ?? ""} />
+            <FactRow label="Deals" value={candidateProfile?.dealExperience.map((d) => label(d)).join(", ") ?? ""} />
+            <FactRow label="Sectors" value={candidateProfile?.sectorExperience.map((s) => s.sector.name).join(", ") ?? ""} />
+          </FactCard>
+        </>
+      ) : null}
+
+      {isClientContact ? (
+        <>
+          <FactCard title="Role at the firm" editHref={`/people/${person.id}/edit`} isEmpty={roleAtFirmEmpty}>
+            <FactRow label="Role" value={person.clientContactProfile?.roleAtFirm ? label(person.clientContactProfile.roleAtFirm) : ""} />
+            <FactRow label="Decision role" value={person.clientContactProfile?.decisionRole ? label(person.clientContactProfile.decisionRole) : ""} />
+            <FactRow label="Relationship" value={person.clientContactProfile?.relationship ? label(person.clientContactProfile.relationship) : ""} />
+          </FactCard>
+
+          <Card>
+            <CardContent className="p-4 pb-2">
+              <div className="flex items-center justify-between">
+                <h3 className="m-0 text-sm font-medium">What they hire</h3>
+                {coveredCompanies.length > 0 ? (
+                  <Link href={`/people/${person.id}/edit`} className="text-[13px] text-[var(--color-ink2)] no-underline">
+                    Edit
+                  </Link>
+                ) : null}
+              </div>
+              {coveredCompanies.length === 0 ? (
+                <Link href={`/people/${person.id}/edit`} className="mt-2 inline-block text-[13px] text-[var(--color-ink2)] no-underline">
+                  Add
+                </Link>
+              ) : (
+                <ul className="mt-1 flex flex-col">
+                  {coveredCompanies.map((c) => (
+                    <li key={c.id} className="border-t border-[var(--color-line)] py-2 text-[13px]">
+                      <Link href={`/organisations/${c.organizationId}`} className="text-[var(--color-accent)]">
+                        {c.organization.name}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      ) : null}
+
+      {!isCandidate && !isClientContact && person.employmentHistories.length === 0 && !company ? (
+        <Card>
+          <CardContent className="p-4">
+            <h3 className="m-0 mb-1 text-sm font-medium">Organisation</h3>
+            <Link href={`/people/${person.id}/edit`} className="mt-1 inline-block text-[13px] text-[var(--color-ink2)] no-underline">
+              Add
+            </Link>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {user.role === "ADMIN" && person.archivedAt ? (
+        <form action={() => restoreRecordAction("PERSON", person.id)}>
+          <Button type="submit" variant="secondary" className="w-full">
+            <ArchiveRestore className="h-[14px] w-[14px]" /> Restore
+          </Button>
+        </form>
+      ) : null}
+    </>
+  );
+
+  const body = (
     <div className="flex flex-col gap-6">
       <RecordViewTracker type="person" id={person.id} label={`${person.firstName} ${person.lastName}`} meta={currentTitle(person) ?? ""} href={`/people/${person.id}`} />
       <CreatedToast />
@@ -277,7 +632,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} />
+          <AddCallNotesDialog recordContext={{ personId: person.id }} withPeopleDefault={callNotesWithPeopleDefault} allPeople={allPeopleOptions} aiConfigured={aiConfigured} />
           {isCandidate ? <AddToMandateDialog candidatePersonId={person.id} mandates={mandateOptions} /> : null}
           <PersonOverflowMenu
             personId={person.id}
@@ -310,306 +665,28 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
         </section>
       ) : null}
 
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="flex min-w-0 flex-[2_1_540px] flex-col gap-4">
-          <Tabs defaultValue={isCandidate ? "searches" : "timeline"}>
-            <TabsList>
-              {isCandidate ? <TabsTrigger value="searches">Searches</TabsTrigger> : null}
-              {isClientContact ? <TabsTrigger value="opportunities">Opportunities and mandates</TabsTrigger> : null}
-              <TabsTrigger value="timeline">Timeline</TabsTrigger>
-              <TabsTrigger value="documents">{isCandidate ? "CV and documents" : "Documents"}</TabsTrigger>
-              {canViewAuditLog(user.role) ? <TabsTrigger value="audit">Audit</TabsTrigger> : null}
-            </TabsList>
-
-            {isCandidate ? (
-              <TabsContent value="searches" className="flex flex-col gap-6">
-                {searchRows.length === 0 ? (
-                  <EmptyState title="No searches yet" />
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Search</TableHead>
-                        <TableHead>Stage</TableHead>
-                        <TableHead>Next step</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {searchRows.map((r) => (
-                        <TableRow key={r.process.id}>
-                          <TableCell>
-                            <Link href={`/mandates/${r.process.mandateId}`} className="text-[var(--color-accent)]">
-                              {r.process.mandate.hiringOrganization.name} · {r.process.mandate.title}
-                            </Link>
-                          </TableCell>
-                          <TableCell>
-                            <Badge tone={r.status.tone}>{r.status.label}</Badge>
-                          </TableCell>
-                          <TableCell className={r.nextStepUrgent ? "text-[var(--color-warn)]" : undefined}>{r.nextStepText}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-
-                <div>
-                  <h2 className="m-0 mb-2 text-base font-medium">Recent</h2>
-                  <div className="mb-3 flex flex-wrap gap-2">
-                    <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Call" defaultType="CALL" />
-                    <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Email" defaultType="EMAIL" />
-                    <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Meeting" defaultType="MEETING" />
-                    <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Note" defaultType="NOTE" />
-                  </div>
-                  <Timeline items={timeline} emptyLabel="Nothing logged yet, use “Log activity” above to record a call, email, or note." />
-                </div>
-              </TabsContent>
-            ) : null}
-
-            {isClientContact ? (
-              <TabsContent value="opportunities">
-                {contactMandates.length === 0 && contactOpportunities.length === 0 ? (
-                  <EmptyState title="No opportunities or mandates" />
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Title</TableHead>
-                        <TableHead>Status</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {contactMandates.map((m) => (
-                        <TableRow key={m.id}>
-                          <TableCell>
-                            <Badge tone="neutral">Mandate</Badge>
-                          </TableCell>
-                          <TableCell>
-                            <Link href={`/mandates/${m.id}`} className="text-[var(--color-accent)]">
-                              {m.title}
-                            </Link>
-                          </TableCell>
-                          <TableCell>{label(m.status)}</TableCell>
-                        </TableRow>
-                      ))}
-                      {contactOpportunities.map((o) => (
-                        <TableRow key={o.id}>
-                          <TableCell>
-                            <Badge tone="neutral">Opportunity</Badge>
-                          </TableCell>
-                          <TableCell>
-                            <Link href={`/opportunities/${o.id}`} className="text-[var(--color-accent)]">
-                              {o.potentialRoleTitle ?? o.name}
-                            </Link>
-                          </TableCell>
-                          <TableCell>{label(o.stage)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </TabsContent>
-            ) : null}
-
-            <TabsContent value="timeline" className="flex flex-col gap-6">
-              {!isCandidate ? (
-                <div>
-                  <div className="mb-3 flex flex-wrap gap-2">
-                    <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Call" defaultType="CALL" />
-                    <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Email" defaultType="EMAIL" />
-                    <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Meeting" defaultType="MEETING" />
-                    <LogActivityDialog users={users} currentUserId={user.id} linkContext={activityLinkContext} trigger="Note" defaultType="NOTE" />
-                  </div>
-                </div>
-              ) : null}
-              <Timeline items={timeline} emptyLabel="Nothing logged yet, use “Log activity” above to record a call, email, or note." />
-            </TabsContent>
-
-            <TabsContent value="documents">
-              <div className="mb-3 flex justify-end">
-                <UploadDocumentDialog linkField="personId" linkId={person.id} />
-              </div>
-              {documents.length === 0 ? (
-                <EmptyState title="No documents" />
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Category</TableHead>
-                      <TableHead>Version</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {documents.map((d) => (
-                      <TableRow key={d.id}>
-                        <TableCell>
-                          <a href={`/api/documents/${d.documentId}/download`} className="text-[var(--color-accent)]">
-                            {d.document.displayName}
-                          </a>
-                        </TableCell>
-                        <TableCell>{label(d.document.category)}</TableCell>
-                        <TableCell>
-                          v{d.document.versionNumber} {d.document.isCurrentVersion ? <Badge tone="success">Current</Badge> : null}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </TabsContent>
-
-            {canViewAuditLog(user.role) ? (
-              <TabsContent value="audit" className="flex flex-col gap-6">
-                {isCandidate && candidateProfile ? (
-                  <div>
-                    <h2 className="m-0 mb-2 text-base font-medium">Consent</h2>
-                    <Card>
-                      <CardContent className="flex items-center justify-between p-4">
-                        <div>
-                          <p className="text-[13.5px]">
-                            {label(candidateProfile.consentStatus)} · {label(candidateProfile.legalBasis)}
-                          </p>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </div>
-                ) : null}
-                {auditLogs.length === 0 ? (
-                  <EmptyState title="No audit history" />
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Action</TableHead>
-                        <TableHead>Actor</TableHead>
-                        <TableHead>Timestamp</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {auditLogs.map((a) => (
-                        <TableRow key={a.id}>
-                          <TableCell>{label(a.action)}</TableCell>
-                          <TableCell>{a.actor ? `${a.actor.firstName} ${a.actor.lastName}` : "System"}</TableCell>
-                          <TableCell>{formatDateTime(a.timestamp)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </TabsContent>
-            ) : null}
-          </Tabs>
-        </div>
-
-        <aside className="flex min-w-0 flex-[1_1_280px] flex-col gap-4">
-          <FactCard title="Contact" editHref={`/people/${person.id}/edit`} isEmpty={contactEmpty}>
-            <FactRow
-              label="Email"
-              value={
-                person.primaryEmail ? (
-                  <a href={`mailto:${person.primaryEmail}`} className="text-[var(--color-ink)]">
-                    {person.primaryEmail}
-                  </a>
-                ) : (
-                  ""
-                )
-              }
-            />
-            <FactRow label="Mobile" value={person.primaryPhone ?? ""} />
-            <FactRow
-              label="LinkedIn"
-              value={
-                person.linkedinUrl ? (
-                  <a href={person.linkedinUrl} target="_blank" rel="noreferrer" className="text-[var(--color-ink)]">
-                    {linkedinHandle(person.linkedinUrl)}
-                  </a>
-                ) : (
-                  ""
-                )
-              }
-            />
-          </FactCard>
-
-          {isCandidate ? (
-            <>
-              <FactCard title="Package and move" editHref={`/people/${person.id}/edit`} isEmpty={packageEmpty}>
-                <FactRow label="Base" value={formatMoney(candidateProfile?.currentBaseAmount ?? null, candidateProfile?.currentBaseCurrency ?? null)} />
-                <FactRow label="Bonus" value={candidateProfile?.currentBonusPercentage ? `${candidateProfile.currentBonusPercentage}%` : ""} />
-                <FactRow label="Equity" value={candidateProfile?.equityType ? label(candidateProfile.equityType) : ""} />
-                <FactRow label="Notice" value={noticePeriodDisplayLabel(candidateProfile?.noticePeriodValue ?? null, candidateProfile?.noticePeriodUnit ?? null)} />
-                <FactRow label="Open to" value={candidateProfile?.openTo.map((o) => label(o)).join(", ") ?? ""} />
-                <FactRow label="Status" value={candidateProfile?.lookingStatus ? label(candidateProfile.lookingStatus) : ""} />
-                <FactRow label="Will work in" value={candidateProfile?.preferredCountries.map((c) => countryName(c)).join(", ") ?? ""} />
-              </FactCard>
-
-              <FactCard title="PE experience" editHref={`/people/${person.id}/edit`} isEmpty={peEmpty}>
-                <FactRow label="PE-backed roles" value={candidateProfile?.peBackedRolesCount ?? ""} />
-                <FactRow label="Exits" value={candidateProfile?.exitsDelivered ?? ""} />
-                <FactRow label="Deals" value={candidateProfile?.dealExperience.map((d) => label(d)).join(", ") ?? ""} />
-                <FactRow label="Sectors" value={candidateProfile?.sectorExperience.map((s) => s.sector.name).join(", ") ?? ""} />
-              </FactCard>
-            </>
-          ) : null}
-
-          {isClientContact ? (
-            <>
-              <FactCard title="Role at the firm" editHref={`/people/${person.id}/edit`} isEmpty={roleAtFirmEmpty}>
-                <FactRow label="Role" value={person.clientContactProfile?.roleAtFirm ? label(person.clientContactProfile.roleAtFirm) : ""} />
-                <FactRow label="Decision role" value={person.clientContactProfile?.decisionRole ? label(person.clientContactProfile.decisionRole) : ""} />
-                <FactRow label="Relationship" value={person.clientContactProfile?.relationship ? label(person.clientContactProfile.relationship) : ""} />
-              </FactCard>
-
-              <Card>
-                <CardContent className="p-4 pb-2">
-                  <div className="flex items-center justify-between">
-                    <h3 className="m-0 text-sm font-medium">What they hire</h3>
-                    {coveredCompanies.length > 0 ? (
-                      <Link href={`/people/${person.id}/edit`} className="text-[13px] text-[var(--color-ink2)] no-underline">
-                        Edit
-                      </Link>
-                    ) : null}
-                  </div>
-                  {coveredCompanies.length === 0 ? (
-                    <Link href={`/people/${person.id}/edit`} className="mt-2 inline-block text-[13px] text-[var(--color-ink2)] no-underline">
-                      Add
-                    </Link>
-                  ) : (
-                    <ul className="mt-1 flex flex-col">
-                      {coveredCompanies.map((c) => (
-                        <li key={c.id} className="border-t border-[var(--color-line)] py-2 text-[13px]">
-                          <Link href={`/organisations/${c.organizationId}`} className="text-[var(--color-accent)]">
-                            {c.organization.name}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </CardContent>
-              </Card>
-            </>
-          ) : null}
-
-          {!isCandidate && !isClientContact && person.employmentHistories.length === 0 && !company ? (
-            <Card>
-              <CardContent className="p-4">
-                <h3 className="m-0 mb-1 text-sm font-medium">Organisation</h3>
-                <Link href={`/people/${person.id}/edit`} className="mt-1 inline-block text-[13px] text-[var(--color-ink2)] no-underline">
-                  Add
-                </Link>
-              </CardContent>
-            </Card>
-          ) : null}
-
-          {user.role === "ADMIN" && person.archivedAt ? (
-            <form action={() => restoreRecordAction("PERSON", person.id)}>
-              <Button type="submit" variant="secondary" className="w-full">
-                <ArchiveRestore className="h-[14px] w-[14px]" /> Restore
-              </Button>
-            </form>
-          ) : null}
-        </aside>
-      </div>
+      <PersonTabs
+        defaultTab={isCandidate ? "searches" : "timeline"}
+        fullWidthTabs={isCandidate ? ["documents"] : []}
+        tabs={[
+          ...(isCandidate ? [{ value: "searches", label: "Searches" }] : []),
+          ...(isClientContact ? [{ value: "opportunities", label: "Opportunities and mandates" }] : []),
+          { value: "timeline", label: "Timeline" },
+          { value: "documents", label: isCandidate ? "CV and documents" : "Documents" },
+          ...(canViewAuditLog(user.role) ? [{ value: "audit", label: "Audit" }] : []),
+        ]}
+        contents={{
+          ...(isCandidate ? { searches: searchesTabContent } : {}),
+          ...(isClientContact ? { opportunities: opportunitiesTabContent } : {}),
+          timeline: timelineTabContent,
+          documents: documentsTabContent,
+          ...(canViewAuditLog(user.role) ? { audit: auditTabContent } : {}),
+        }}
+        aside={asideContent}
+      />
     </div>
   );
+
+  // Round 8 Part D: "Dropping a file anywhere on a candidate record adds it."
+  return isCandidate ? <RecordDropzone personId={person.id}>{body}</RecordDropzone> : body;
 }

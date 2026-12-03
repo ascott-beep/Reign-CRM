@@ -15,11 +15,13 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
-import { formatMoney, formatConvertedMoney, convertedLabel, cn } from "@/lib/utils";
+import { formatMoney, formatConvertedMoney, convertedLabel } from "@/lib/utils";
 import { convertedTotal } from "@/lib/currency";
 import { OPEN_OPPORTUNITY_STAGES, OPPORTUNITY_STAGE_SHORT_LABEL, OPPORTUNITY_STAGE_BAR_LABELS } from "@/lib/rules";
 import { OPPORTUNITY_STAGE_PROBABILITY } from "@/lib/labels";
 import { NextActionDot } from "@/components/ui/next-action-dot";
+import { BoardColumn } from "@/components/ui/board-column";
+import { BoardCard } from "@/components/ui/board-card";
 import type { NextActionStatus } from "@/lib/next-action-status";
 import { changeOpportunityStageAction } from "./actions";
 import { LostReasonDialog, type LostReasonResult } from "./lost-reason-dialog";
@@ -110,21 +112,27 @@ function Card({ opp, onMove, onConvert, onMarkLost }: { opp: BoardOpportunity; o
   }
 
   return (
-    <div
+    // Round 6 Q4: select-none (part of the shared BoardCard shell) keeps a
+    // short, accidental mouse drag from highlighting the card's text instead
+    // of picking the card up — the activationConstraint distance below stops
+    // it registering as a drag at all, but without this the browser's own
+    // text selection can still kick in first and make a real drag feel like
+    // it "didn't work".
+    <BoardCard
       ref={setNodeRef}
       style={style}
       {...listeners}
       {...attributes}
       onClick={handleClick}
-      className={cn(
-        // Round 6 Q4: select-none keeps a short, accidental mouse drag from
-        // highlighting the card's text instead of picking the card up —
-        // the activationConstraint distance below stops it registering as a
-        // drag at all, but without this the browser's own text selection can
-        // still kick in first and make a real drag feel like it "didn't work".
-        "box-border flex h-[128px] w-full cursor-default select-none flex-col gap-1 overflow-hidden rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] p-3 text-[var(--color-ink)]",
-        isDragging && "shadow-[0_10px_28px_rgba(0,0,0,0.18)]",
-      )}
+      isDragging={isDragging}
+      draggingClassName="shadow-[0_10px_28px_rgba(0,0,0,0.18)]"
+      footer={
+        <>
+          <span className="truncate">{formatMoney(opp.estimatedFeeAmount, opp.estimatedFeeCurrency)}</span>
+          <NextActionDot status={opp.nextActionStatus} />
+        </>
+      }
+      footerClassName="text-sm"
     >
       <div className="flex items-start justify-between gap-2">
         <span className="line-clamp-2 text-[14.5px] font-medium leading-tight">{opp.potentialRoleTitle ?? opp.name}</span>
@@ -132,11 +140,7 @@ function Card({ opp, onMove, onConvert, onMarkLost }: { opp: BoardOpportunity; o
       </div>
       <span className="truncate text-[13px] leading-tight text-[var(--color-muted)]">{opp.organizationName}</span>
       {opp.contactName ? <span className="truncate text-[13px] leading-tight text-[var(--color-muted)]">{opp.contactName}</span> : null}
-      <span className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--color-line)] pt-2 text-sm">
-        <span className="truncate">{formatMoney(opp.estimatedFeeAmount, opp.estimatedFeeCurrency)}</span>
-        <NextActionDot status={opp.nextActionStatus} />
-      </span>
-    </div>
+    </BoardCard>
   );
 }
 
@@ -278,28 +282,27 @@ function ColumnShell({
   const probability = OPPORTUNITY_STAGE_PROBABILITY[stage] ?? 0;
 
   return (
-    <div
-      ref={setNodeRef}
-      className={cn(
-        "flex min-w-0 flex-col gap-2 rounded-[6px] border bg-[var(--color-sunk)] p-2",
-        isOver ? "border-[var(--color-navy)]" : "border-[var(--color-line)]",
-      )}
-    >
-      <div className="flex flex-col gap-1.5 px-1.5 pb-1 pt-0.5">
-        <span className="truncate text-[14px] font-medium">{OPPORTUNITY_STAGE_BAR_LABELS[stage as keyof typeof OPPORTUNITY_STAGE_BAR_LABELS]}</span>
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="text-[13px] text-[var(--color-muted)]">{probability}% likely</span>
-          <span title={convertedLabel("Likely fees", approx, displayCurrency)} className="text-[13px] text-[var(--color-muted)]">
-            {formatConvertedMoney(weighted, approx, displayCurrency)}
+    <BoardColumn
+      columnRef={setNodeRef}
+      isOver={isOver}
+      header={
+        <>
+          <span className="truncate text-[14px] font-medium">{OPPORTUNITY_STAGE_BAR_LABELS[stage as keyof typeof OPPORTUNITY_STAGE_BAR_LABELS]}</span>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[13px] text-[var(--color-muted)]">{probability}% likely</span>
+            <span title={convertedLabel("Likely fees", approx, displayCurrency)} className="text-[13px] text-[var(--color-muted)]">
+              {formatConvertedMoney(weighted, approx, displayCurrency)}
+            </span>
+          </div>
+          <span className="h-1 w-full overflow-hidden rounded-full bg-[var(--color-track)]">
+            <span className="block h-full rounded-full bg-[var(--color-navy)]" style={{ width: `${probability}%` }} />
           </span>
-        </div>
-        <span className="h-1 w-full overflow-hidden rounded-full bg-[var(--color-track)]">
-          <span className="block h-full rounded-full bg-[var(--color-navy)]" style={{ width: `${probability}%` }} />
-        </span>
-      </div>
+        </>
+      }
+    >
       {items.map((o) => (
         <Card key={o.id} opp={o} onMove={(toStage) => onMove(o.id, toStage)} onConvert={() => onConvert(o.id)} onMarkLost={() => onMarkLost(o.id)} />
       ))}
-    </div>
+    </BoardColumn>
   );
 }

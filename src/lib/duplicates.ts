@@ -111,6 +111,59 @@ export async function findOrganizationDuplicates(
     .sort((a, b) => b.score - a.score);
 }
 
+/**
+ * Round 8 Part C — opportunities and mandates have no email to match on, so
+ * duplicates are matched on the pairing that actually identifies a search:
+ * the hiring organisation plus the role/title, name-similarity matched the
+ * same way organisations and people are above. A different person role at
+ * the same client is not a duplicate; the same role re-entered twice is.
+ */
+export async function findOpportunityDuplicates(
+  workspaceId: string,
+  input: { hiringOrganizationId: string; potentialRoleTitle?: string | null; name?: string | null },
+  excludeId?: string,
+) {
+  const titleKey = normalizeName(input.potentialRoleTitle || input.name || "");
+  if (!titleKey) return [];
+
+  const candidates = await prisma.opportunity.findMany({
+    where: { workspaceId, archivedAt: null, hiringOrganizationId: input.hiringOrganizationId, id: excludeId ? { not: excludeId } : undefined },
+    select: { id: true, name: true, potentialRoleTitle: true },
+    take: 50,
+  });
+
+  return candidates
+    .map((c) => {
+      const similarity = levenshteinSimilarity(titleKey, normalizeName(c.potentialRoleTitle || c.name || ""));
+      return similarity >= 0.8 ? { ...c, reason: "Same client and role", score: similarity } : null;
+    })
+    .filter((c): c is NonNullable<typeof c> => c !== null)
+    .sort((a, b) => b.score - a.score);
+}
+
+export async function findMandateDuplicates(
+  workspaceId: string,
+  input: { hiringOrganizationId: string; title: string },
+  excludeId?: string,
+) {
+  const titleKey = normalizeName(input.title);
+  if (!titleKey) return [];
+
+  const candidates = await prisma.mandate.findMany({
+    where: { workspaceId, archivedAt: null, hiringOrganizationId: input.hiringOrganizationId, id: excludeId ? { not: excludeId } : undefined },
+    select: { id: true, title: true },
+    take: 50,
+  });
+
+  return candidates
+    .map((c) => {
+      const similarity = levenshteinSimilarity(titleKey, normalizeName(c.title));
+      return similarity >= 0.8 ? { ...c, reason: "Same client and title", score: similarity } : null;
+    })
+    .filter((c): c is NonNullable<typeof c> => c !== null)
+    .sort((a, b) => b.score - a.score);
+}
+
 export async function findPersonDuplicates(
   workspaceId: string,
   input: { firstName: string; lastName: string; primaryEmail?: string | null; linkedinUrl?: string | null },

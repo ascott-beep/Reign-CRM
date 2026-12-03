@@ -6,6 +6,8 @@ import Link from "next/link";
 import { MoreHorizontal, Pencil } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { NextActionDot } from "@/components/ui/next-action-dot";
+import { BoardColumn } from "@/components/ui/board-column";
+import { BoardCard } from "@/components/ui/board-card";
 import type { NextActionStatus } from "@/lib/next-action-status";
 import { MANDATE_LIVE_BOARD_COLUMNS, type MandateLiveBoardColumn } from "@/lib/rules";
 
@@ -56,33 +58,32 @@ function Card({ m }: { m: BoardMandate }) {
   const router = useRouter();
 
   return (
-    <div
+    <BoardCard
       onClick={() => router.push(`/mandates/${m.id}`)}
-      className="box-border flex h-[128px] w-full cursor-default flex-col gap-1 overflow-hidden rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] p-3 text-[var(--color-ink)]"
+      footer={
+        <>
+          <span className="truncate">{m.cardLine}</span>
+          <NextActionDot status={m.nextActionStatus} />
+        </>
+      }
+      footerClassName="text-[13.5px] text-[var(--color-ink2)]"
     >
       <div className="flex items-start justify-between gap-2">
         <span className="line-clamp-2 text-[14.5px] font-medium leading-tight">{m.title}</span>
         <CardMenu mandateId={m.id} />
       </div>
       <span className="truncate text-[13px] leading-tight text-[var(--color-muted)]">{m.organizationName}</span>
-      <span className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--color-line)] pt-2 text-[13.5px] text-[var(--color-ink2)]">
-        <span className="truncate">{m.cardLine}</span>
-        <NextActionDot status={m.nextActionStatus} />
-      </span>
-    </div>
+    </BoardCard>
   );
 }
 
 function Column({ column, items }: { column: MandateLiveBoardColumn; items: BoardMandate[] }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-2 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-sunk)] p-2">
-      <div className="px-1.5 pb-1 pt-0.5">
-        <span className="text-[14px] font-medium">{column}</span>
-      </div>
+    <BoardColumn className="flex-1" header={<span className="text-[14px] font-medium">{column}</span>}>
       {items.map((m) => (
         <Card key={m.id} m={m} />
       ))}
-    </div>
+    </BoardColumn>
   );
 }
 

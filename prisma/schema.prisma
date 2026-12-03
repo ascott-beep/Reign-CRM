@@ -622,6 +622,8 @@ enum DocumentCategory {
   TERMS
   PROPOSAL
   INTERVIEW_NOTES
+  /// Round 8 Part E -- a call's transcript/notes, always stored as plain text.
+  CALL_TRANSCRIPT
   OTHER
 }
 
@@ -683,6 +685,8 @@ enum SavedViewEntityType {
 enum ImportEntityType {
   ORGANIZATION
   PERSON
+  OPPORTUNITY
+  MANDATE
 }
 
 enum ImportStatus {
@@ -746,6 +750,7 @@ model Workspace {
   practiceAreas             PracticeArea[]
   functionalSpecialisms     FunctionalSpecialism[]
   importJobs                ImportJob[]
+  importMappings            ImportMapping[]
   askAtlasQueries           AskAtlasQuery[]
 }
 
@@ -2123,6 +2128,27 @@ model Activity {
   /// The provider's Message-ID, for idempotent re-sync and reply-threading. Unset for hand-logged activities.
   externalMessageId String? @unique
 
+  /// Round 8 Part E "Call notes" -- the transcript/notes text attached to a
+  /// CALL activity, kept as a Document (always text/plain, extracted from
+  /// whatever was dropped/pasted) so it can be viewed full screen and
+  /// downloaded like any other attachment. `durationMin` from the brief's
+  /// "Data (suggested)" is covered by the existing `durationMinutes` above,
+  /// so it isn't duplicated here.
+  transcriptDocumentId String?   @unique
+  transcriptDocument   Document? @relation("ActivityTranscriptDocument", fields: [transcriptDocumentId], references: [id])
+  /// The transcript's plain text, duplicated here (rather than re-read from
+  /// storage on every search) purely so `searchVector` below can index it
+  /// alongside `summary` -- see the Round 8 Part E migration for how that
+  /// column is kept in sync.
+  transcriptText       String?
+  /// Round 8 Part E: tsvector over `summary` + `transcriptText`, maintained
+  /// by a Postgres trigger (see the migration) -- Prisma can't model
+  /// tsvector directly, so it's declared Unsupported purely so `migrate dev`
+  /// knows the column is intentional and never proposes dropping it. Query
+  /// it with `$queryRaw`/`$queryRawUnsafe` (parameter-bound), never through
+  /// the normal Prisma Client API.
+  searchVector         Unsupported("tsvector")?
+
   people                       ActivityPerson[]
   organizations                ActivityOrganization[]
   opportunities                ActivityOpportunity[]
@@ -2305,6 +2331,52 @@ model TaskIntelligenceItem {
 }
 
 // =============================================================================
+// CALL NOTES (Round 8 Part E)
+// =============================================================================
+
+/// Not in the brief's own "Data (suggested)" list, added because the pictured
+/// flow needs somewhere durable to hold a call between "Read call" and the
+/// Review page (a separate route), and between a batch upload and each row's
+/// own Review (R8CallBatch) -- a plain client-side dialog state can't survive
+/// that navigation or show a sidebar count. Deliberately lightweight (no FKs
+/// to Person/Opportunity/Mandate/User -- the app filters by workspaceId in
+/// code the same way the rest of this schema does): this is a short-lived
+/// workspace item, not a core domain entity, and SAVED rows are kept only for
+/// their Undo window rather than forever.
+enum CallNoteDraftStatus {
+  READING
+  READY
+  SAVED
+}
+
+model CallNoteDraft {
+  id          String              @id @default(cuid())
+  workspaceId String
+  createdById String
+  status      CallNoteDraftStatus @default(READING)
+  /// Set only for a row created by dropping a file on the batch page (R8CallBatch); null for the single Add-call-notes dialog.
+  sourceFilename String?
+  occurredAt     DateTime            @default(now())
+  transcriptText String
+  /// Person ids in the "With" field, as plain ids (see note above).
+  withPersonIds String[]
+  personId      String?
+  opportunityId String?
+  mandateId     String?
+  /// The three-part summary {whatWasDiscussed, theirSituationOrBrief, nextSteps}, as JSON text -- editable on the Review page before Save.
+  summaryJson String?
+  /// Suggested field updates / tasks / stage move / brief fields, as JSON text -- editable on the Review page before Save.
+  suggestionsJson   String?
+  isPreparedSummary Boolean  @default(false)
+  savedActivityId   String?  @unique
+  error             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([workspaceId, status])
+}
+
+// =============================================================================
 // DOCUMENTS
 // =============================================================================
 
@@ -2332,6 +2404,8 @@ model Document {
   candidateProcesses  DocumentCandidateProcess[]
   intelligenceItems   DocumentIntelligenceItem[]
   submittedForProcess CandidateProcess[]         @relation("ProcessSubmittedCv")
+  /// Round 8 Part E -- the back half of Activity.transcriptDocument.
+  transcriptForActivity Activity?                @relation("ActivityTranscriptDocument")
 
   @@index([workspaceId, category])
 }
@@ -2635,10 +2709,34 @@ model ImportJob {
   successRows      Int              @default(0)
   errorRows        Int              @default(0)
   rowReport        Json?
+  /// Round 8 Part C: ids this run actually created, grouped by model name
+  /// (e.g. {"Person":[...],"Organization":[...]}) -- never includes a
+  /// record this run only merged into. Undo deletes exactly these.
+  createdIds       Json?
+  /// Round 8 Part C: set once Undo has run. 7-day Undo window is measured
+  /// from createdAt; after that (or once this is set) the UI shows "Kept".
+  undoneAt         DateTime?
   createdById      String
   createdBy        User             @relation("ImportCreatedBy", fields: [createdById], references: [id])
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
+  @@index([workspaceId])
+}
+
+/// Round 8 Part C: remembers the column -> field mapping chosen for a given
+/// file layout (keyed by a stable hash of its header row) so re-uploading a
+/// spreadsheet with the same columns skips the Match columns step next time.
+model ImportMapping {
+  id              String           @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace        @relation(fields: [workspaceId], references: [id])
+  entityType      ImportEntityType
+  headerSignature String
+  mapping         Json
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@unique([workspaceId, entityType, headerSignature])
   @@index([workspaceId])
 }

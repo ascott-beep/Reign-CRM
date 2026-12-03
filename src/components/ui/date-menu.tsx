@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from "lucide-react";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { formatDateMenu, formatMonthYear } from "@/lib/datetime";
+import { formatDateMenu, formatMonthYear, formatAuditWhen, londonDateTimeToUtc } from "@/lib/datetime";
 
 /**
  * R6 screen 08's own calendar, replacing native <input type="date">/type="month">
@@ -22,6 +22,19 @@ const WEEKDAY_HEADERS = ["M", "T", "W", "T", "F", "S", "S"];
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
+}
+
+/** As the user types digits into the 24-hour time field, insert the ":" after the hour. */
+function sanitizeTimeInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 4);
+  return digits.length <= 2 ? digits : `${digits.slice(0, 2)}:${digits.slice(2)}`;
+}
+
+/** On blur, clamp a typed "H:MM"/"HH:MM" to a valid 24-hour time, or fall back if it's not parseable. */
+function clampTime(raw: string, fallback: string): string {
+  const match = /^(\d{1,2}):(\d{1,2})$/.exec(raw);
+  if (!match) return fallback;
+  return `${pad2(Math.min(23, Number(match[1])))}:${pad2(Math.min(59, Number(match[2])))}`;
 }
 
 function daysInMonth(year: number, month: number): number {
@@ -113,6 +126,15 @@ type DateMenuProps = {
   required?: boolean;
   "aria-label"?: string;
   hasError?: boolean;
+  /**
+   * Round 8 fixes #2 (R8CallAdd): Add call notes' Date field is one control
+   * showing "Today, 10:30", not a separate date picker and time box --
+   * passing these two turns the trigger's label into that combined,
+   * London-pinned text and adds a time input inside the same popover.
+   * Every other DateMenu call site omits these and is unaffected.
+   */
+  time?: string;
+  onTimeChange?: (time: string) => void;
 };
 
 export function DateMenu({
@@ -128,6 +150,8 @@ export function DateMenu({
   required,
   "aria-label": ariaLabel,
   hasError,
+  time,
+  onTimeChange,
 }: DateMenuProps) {
   const isControlled = value !== undefined;
   const [uncontrolled, setUncontrolled] = useState<string>(defaultValue ?? "");
@@ -152,7 +176,9 @@ export function DateMenu({
   const display = parsed
     ? variant === "month"
       ? formatMonthYear(toUtcMidnight(parsed.year, parsed.month, 1))
-      : formatDateMenu(toUtcMidnight(parsed.year, parsed.month, parsed.day))
+      : onTimeChange
+        ? formatAuditWhen(londonDateTimeToUtc(formatDateValue(parsed), time ?? "00:00"))
+        : formatDateMenu(toUtcMidnight(parsed.year, parsed.month, parsed.day))
     : "";
 
   return (
@@ -193,6 +219,26 @@ export function DateMenu({
         ) : (
           <DayGrid cursor={cursor} selected={parsed} onNavigate={setCursor} onSelect={commit} />
         )}
+        {onTimeChange ? (
+          <div className="mt-3 flex items-center gap-2 border-t border-[var(--color-line)] pt-3">
+            <span className="text-[13px] text-[var(--color-ink2)]">Time</span>
+            <input
+              // Round 8 fixes #2: a native <input type="time"> renders in
+              // whatever 12/24-hour format the browser's own locale picks
+              // (en-US shows "05:46 PM"); the lang attribute doesn't
+              // override that, so this is a plain masked HH:mm field
+              // instead -- always 24-hour, on every machine.
+              type="text"
+              inputMode="numeric"
+              placeholder="17:46"
+              value={time ?? ""}
+              onChange={(e) => onTimeChange(sanitizeTimeInput(e.target.value))}
+              onBlur={(e) => onTimeChange(clampTime(e.target.value, time || "00:00"))}
+              aria-label="Time"
+              className="h-9 flex-1 rounded-md border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2 text-sm text-[var(--color-ink)]"
+            />
+          </div>
+        ) : null}
       </PopoverContent>
     </Popover>
   );

@@ -77,12 +77,15 @@ export function Sidebar({
   counts,
   defaultCollapsed,
   notificationBell,
+  openCallNotesCount = 0,
 }: {
   user: { firstName: string; lastName: string; role: string };
   counts: NavCounts;
   defaultCollapsed: boolean;
   /** NotificationBell, seeded with a server-computed initial unread count — see (app)/layout.tsx. Sits next to "+ New" (screen 05), not in the footer. */
   notificationBell: React.ReactNode;
+  /** Round 8 Part E: "While any rows are open, the sidebar shows 'Call notes' with a count under Tasks." */
+  openCallNotesCount?: number;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -174,6 +177,19 @@ export function Sidebar({
                 />
               ))}
             </ul>
+            {/* Round 8 Part E: a secondary "Call notes" line under Tasks, only while any rows are still open (not yet Saved) -- added here rather than restructuring NAV_GROUPS/NavItem.children, which is a different (parent-must-be-active) mechanism already reserved for something else. */}
+            {group.label === "Workspace" && openCallNotesCount > 0 && !collapsed ? (
+              <Link
+                href="/call-notes"
+                className={cn(
+                  "flex h-[30px] items-center gap-2 rounded-md px-2.5 pl-6 text-[13px] transition-colors",
+                  pathname.startsWith("/call-notes") ? "font-medium text-[var(--color-ink)]" : "text-[var(--color-ink2)] hover:text-[var(--color-ink)]",
+                )}
+              >
+                <span className="flex-1 truncate">Call notes</span>
+                <span className="text-xs text-[var(--color-muted)]">{openCallNotesCount}</span>
+              </Link>
+            ) : null}
           </div>
         ))}
       </nav>

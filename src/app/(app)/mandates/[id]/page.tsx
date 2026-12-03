@@ -37,6 +37,7 @@ import {
   mandateBoardColumn,
 } from "@/lib/rules";
 import { nextActionStatus } from "@/lib/next-action-status";
+import { isAiConfigured } from "@/lib/ai-config";
 
 function currentTitle(person: { headlineOverride: string | null; employmentHistories: { jobTitle: string }[] }) {
   return person.headlineOverride?.split(",")[0] ?? person.employmentHistories[0]?.jobTitle ?? null;
@@ -191,6 +192,15 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
     ...mandate.candidateProcesses.map((p) => ({ id: p.candidatePersonId, name: `${p.candidatePerson.firstName} ${p.candidatePerson.lastName}` })),
   ];
 
+  // Round 8 Part E "Add call notes": pre-filled "With" is the relevant people
+  // linked to the mandate (hiring manager + stakeholders, deduped).
+  const callNotesWithPeopleDefault = [
+    ...(mandate.hiringManagerPerson ? [{ id: mandate.hiringManagerPerson.id, firstName: mandate.hiringManagerPerson.firstName, lastName: mandate.hiringManagerPerson.lastName }] : []),
+    ...mandate.stakeholders.map((s) => ({ id: s.personId, firstName: s.person.firstName, lastName: s.person.lastName })),
+  ].filter((p, i, arr) => arr.findIndex((x) => x.id === p.id) === i);
+  const aiConfigured = isAiConfigured();
+  const allPeopleOptions = await prisma.person.findMany({ where: { workspaceId: user.workspaceId, archivedAt: null }, select: { id: true, firstName: true, lastName: true }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }], take: 500 });
+
   return (
     <div className="flex flex-col gap-6">
       <RecordViewTracker type="mandate" id={mandate.id} label={mandate.title} meta={mandate.hiringOrganization.name} href={`/mandates/${mandate.id}`} />
@@ -230,9 +240,6 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
                   <span>{p}</span>
                 </span>
               ))}
-              {mandate.priority !== "NORMAL" ? (
-                <Badge tone={mandate.priority === "CRITICAL" || mandate.priority === "HIGH" ? "warning" : "neutral"}>{label(mandate.priority)}</Badge>
-              ) : null}
             </div>
           </div>
           <div className="flex flex-wrap gap-2.5">
@@ -246,6 +253,9 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
               editHref={`/mandates/${mandate.id}/edit`}
               listHref="/mandates"
               isAdmin={user.role === "ADMIN"}
+              withPeopleDefault={callNotesWithPeopleDefault}
+              allPeople={allPeopleOptions}
+              aiConfigured={aiConfigured}
             />
           </div>
         </div>
@@ -255,13 +265,13 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
 
       <Tabs defaultValue={flowTab}>
         <TabsList>
-          <TabsTrigger value="activity-view">Timeline</TabsTrigger>
-          <span className="mb-3 h-[18px] w-px self-start bg-[var(--color-line)]" />
-          <TabsTrigger value="brief" className="gap-1.5">
-            {briefDone ? <DoneTick /> : null} Brief
-          </TabsTrigger>
+          {/* R8 Part A: Candidates now leads the tab bar (it's already the default tab, flowTab above). */}
           <TabsTrigger value="candidates" className="gap-1.5">
             {candidatesDone ? <DoneTick /> : null} Candidates
+          </TabsTrigger>
+          <TabsTrigger value="activity-view">Timeline</TabsTrigger>
+          <TabsTrigger value="brief" className="gap-1.5">
+            {briefDone ? <DoneTick /> : null} Brief
           </TabsTrigger>
           <TabsTrigger value="interviews" className="gap-1.5">
             {interviewsDone ? <DoneTick /> : null} Interviews
@@ -269,7 +279,6 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
           <TabsTrigger value="offer" className="gap-1.5">
             {offerDone ? <DoneTick /> : null} Offer
           </TabsTrigger>
-          <span className="mb-3 h-[18px] w-px self-start bg-[var(--color-line)]" />
           <TabsTrigger value="fees">Fees</TabsTrigger>
           <TabsTrigger value="documents">Documents</TabsTrigger>
           {canViewAuditLog(user.role) ? <TabsTrigger value="audit">Audit</TabsTrigger> : null}
@@ -385,6 +394,10 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
                 people={composerPeople}
                 documentLinkField="mandateId"
                 hasMailboxConnection={Boolean(mailboxConnection)}
+                callNotesContext={{ mandateId: mandate.id }}
+                callNotesWithPeopleDefault={callNotesWithPeopleDefault}
+                callNotesAllPeople={allPeopleOptions}
+                callNotesAiConfigured={aiConfigured}
               />
 
               <NextUpCard

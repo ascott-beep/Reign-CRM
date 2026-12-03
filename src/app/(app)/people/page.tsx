@@ -15,6 +15,8 @@ import { label } from "@/lib/labels";
 import { initials } from "@/lib/utils";
 import { candidatePlainStatus, isCandidateHidden, orgShortName, fitLabel } from "@/lib/rules";
 import { PersonDuplicateTag } from "./duplicate-tag";
+import { isAiConfigured } from "@/lib/ai-config";
+import { PeopleCvDropzone } from "./people-cv-dropzone";
 import type { Prisma, PersonType } from "@prisma/client";
 import type { Metadata } from "next";
 
@@ -110,6 +112,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
 
   const hasMore = people.length > take;
   const rows = people.slice(0, take);
+  const aiConfigured = isAiConfigured();
 
   const filterGroups = [
     {
@@ -139,6 +142,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   ];
 
   return (
+    <PeopleCvDropzone aiConfigured={aiConfigured}>
     <div className="flex flex-col gap-6">
       <PageHeader
         title="People"
@@ -154,7 +158,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
             ) : null}
             {canMutate(user.role) ? (
               <Button variant="secondary" asChild>
-                <Link href="/import/people">
+                <Link href="/import">
                   <Upload className="h-[14px] w-[14px]" /> Import
                 </Link>
               </Button>
@@ -281,6 +285,8 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
             Load more
           </Link>
         ) : null}
-      </div>    </div>
+      </div>
+    </div>
+    </PeopleCvDropzone>
   );
 }

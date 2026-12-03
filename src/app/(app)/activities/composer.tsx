@@ -13,9 +13,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { submitComposerAction, submitComposerNoteAction, type ComposerKind, type ComposerLinkContext } from "./composer-actions";
 import { uploadDocumentAction } from "../documents/actions";
+import { AddCallNotesDialog } from "../call-notes/add-call-notes-dialog";
+import type { PersonOption } from "../call-notes/with-picker";
+import type { RecordContextInput } from "../call-notes/actions";
 
+/** "CALL" is handled by its own "Call notes" button below (Round 8 Part E item 7), not this inline kind row any more. */
 const KIND_OPTIONS: { value: ComposerKind; label: string; icon: typeof Phone }[] = [
-  { value: "CALL", label: "Call", icon: Phone },
   { value: "MEETING", label: "Meeting", icon: MeetingIcon },
   { value: "TASK", label: "Task", icon: SquareCheck },
   { value: "EMAIL", label: "Email", icon: Mail },
@@ -48,6 +51,10 @@ export function Composer({
   people,
   documentLinkField,
   hasMailboxConnection = false,
+  callNotesContext,
+  callNotesWithPeopleDefault,
+  callNotesAllPeople,
+  callNotesAiConfigured,
 }: {
   linkContext: ComposerLinkContext;
   currentUserId: string;
@@ -56,10 +63,15 @@ export function Composer({
   documentLinkField?: "organizationId" | "personId" | "opportunityId" | "mandateId" | "candidateProcessId" | "intelligenceItemId";
   /** Round 2 section 7 — whether the current user has an active, email-sync-enabled mailbox connection, so the Email tab can say whether it will really send. */
   hasMailboxConnection?: boolean;
+  /** Round 8 Part E item 7: the first quick-log button is "Call notes", not "Call" -- these four feed its Add-call-notes pop-up. */
+  callNotesContext: RecordContextInput;
+  callNotesWithPeopleDefault: PersonOption[];
+  callNotesAllPeople: PersonOption[];
+  callNotesAiConfigured: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<ComposerTab>("activity");
-  const [kind, setKind] = useState<ComposerKind>("CALL");
+  const [kind, setKind] = useState<ComposerKind>("MEETING");
   const [withPersonId, setWithPersonId] = useState<string>(people[0]?.id ?? "");
   const [subject, setSubject] = useState("");
   const [subjectTouched, setSubjectTouched] = useState(false);
@@ -176,6 +188,18 @@ export function Composer({
           <div className="flex flex-col gap-3">
             {tab === "activity" ? (
               <div className="flex gap-2">
+                <AddCallNotesDialog
+                  recordContext={callNotesContext}
+                  withPeopleDefault={callNotesWithPeopleDefault}
+                  allPeople={callNotesAllPeople}
+                  aiConfigured={callNotesAiConfigured}
+                  trigger={
+                    <button type="button" className="flex h-8 items-center gap-1.5 rounded-md border border-[var(--color-line)] px-2.5 text-[12.5px] text-[var(--color-ink2)]">
+                      <Phone className="h-4 w-4" />
+                      Call notes
+                    </button>
+                  }
+                />
                 {KIND_OPTIONS.filter((k) => k.value !== "EMAIL").map((k) => (
                   <button
                     key={k.value}
@@ -333,8 +357,8 @@ function FileTab({
       if (!displayName && file instanceof File) formData.set("displayName", file.name);
       await uploadDocumentAction(formData);
       onDone();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed.");
+    } catch {
+      setError("Couldn't upload the file. Try again.");
     } finally {
       setPending(false);
     }

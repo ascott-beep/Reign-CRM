@@ -15,6 +15,8 @@ export type TimelineItem =
       actorName: string;
       private: boolean;
       canTogglePrivacy: boolean;
+      /** Round 8 Part E -- set only for a CALL activity that has a transcript attached. */
+      transcriptDocumentId: string | null;
     }
   | {
       kind: "task";
@@ -63,6 +65,7 @@ function mapActivity(activity: ActivityWithPeople, viewerId: string): TimelineIt
     actorName: `${activity.createdBy.firstName} ${activity.createdBy.lastName}`,
     private: activity.private,
     canTogglePrivacy,
+    transcriptDocumentId: activity.transcriptDocumentId,
   };
 }
 

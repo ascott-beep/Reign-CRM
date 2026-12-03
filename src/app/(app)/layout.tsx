@@ -33,10 +33,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await requireUser();
   const cookieStore = await cookies();
   const defaultCollapsed = cookieStore.get(SIDEBAR_COLLAPSED_COOKIE)?.value === "1";
-  const [counts, unreadNotifications, suggestedQuestions] = await Promise.all([
+  const [counts, unreadNotifications, suggestedQuestions, openCallNotesCount] = await Promise.all([
     getNavCounts(user.workspaceId, user.id),
     getUnreadNotificationCount(user.id),
     getSuggestedAskQuestions(user),
+    prisma.callNoteDraft.count({ where: { workspaceId: user.workspaceId, status: { not: "SAVED" } } }),
   ]);
 
   return (
@@ -49,6 +50,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             counts={counts}
             defaultCollapsed={defaultCollapsed}
             notificationBell={<NotificationBell initialUnreadCount={unreadNotifications} />}
+            openCallNotesCount={openCallNotesCount}
           />
           <div className="flex flex-1 flex-col overflow-hidden">
             {/* Round 3 item 7: no separate top header bar — search/ask, + New and

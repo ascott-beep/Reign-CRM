@@ -32,8 +32,8 @@ export function UploadDocumentDialog({
       await uploadDocumentAction(formData);
       setOpen(false);
       formRef.current?.reset();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed.");
+    } catch {
+      setError("Couldn't upload the file. Try again.");
     } finally {
       setPending(false);
     }
