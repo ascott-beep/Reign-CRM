@@ -79,8 +79,14 @@ async function taskRelatedLabel(taskId: string): Promise<string | null> {
  * Vantage Logistics CFO"), not the generic "New task: {title}" this used to
  * read. Looks the task's own links up itself, so every call site that
  * assigns a task gets this for free instead of repeating the lookup.
+ *
+ * Round 11: no notification when someone assigns a task to themselves --
+ * actorId is optional only so existing call sites that genuinely don't know
+ * who's acting (there are none left) don't break; every real caller passes
+ * it.
  */
-export async function notifyTaskAssigned(input: { taskId: string; assignedUserId: string; actorName: string; taskType: string; taskTitle: string }) {
+export async function notifyTaskAssigned(input: { taskId: string; assignedUserId: string; actorId?: string; actorName: string; taskType: string; taskTitle: string }) {
+  if (input.actorId && input.actorId === input.assignedUserId) return;
   const relatedLabel = await taskRelatedLabel(input.taskId);
 
   await createNotification({
