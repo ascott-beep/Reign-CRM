@@ -8,11 +8,9 @@ import { EmptyState } from "@/components/shell/states";
 import { FilterPopover } from "@/components/shell/filter-popover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { label } from "@/lib/labels";
 import { initials } from "@/lib/utils";
-import { formatRelativeToNow } from "@/lib/datetime";
 import { holdStageFromAcquisitionDate } from "@/lib/rules";
 import { OrganizationDuplicateTag } from "./duplicate-tag";
 import type { Prisma, OrganizationType, OrganizationStatus } from "@prisma/client";
@@ -27,6 +25,11 @@ const TABS: { key: string; label: string; type?: OrganizationType }[] = [
   { key: "other", label: "Other" },
 ];
 
+// B3 rule 3: hairline 0.5px #f0f2f5 dividers from Status onwards. Drawn in
+// the gap between grid columns (negative margin cancels the gap, padding
+// restores the original text position either side of it).
+const ORG_DIVIDER = "border-l-[0.5px] border-l-[#f0f2f5] -ml-4 pl-4";
+
 const HOLD_STAGE_LABEL: Record<string, string> = {
   NEWLY_ACQUIRED: "Newly acquired",
   EARLY_HOLD: "Early hold",
@@ -35,8 +38,6 @@ const HOLD_STAGE_LABEL: Record<string, string> = {
   EXIT_ANNOUNCED: "Exit announced",
   UNKNOWN: "Unknown",
 };
-
-const STALE_MS = 60 * 24 * 60 * 60 * 1000;
 
 function getMulti(sp: { [key: string]: string | string[] | undefined }, key: string): string[] {
   const v = sp[key];
@@ -55,7 +56,6 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
   const typeFilter = getMulti(sp, "type");
   const statusFilter = getMulti(sp, "status");
   const holdFilter = getMulti(sp, "hold");
-  const verifiedFilter = getMulti(sp, "verified");
 
   const where: Prisma.OrganizationWhereInput = { workspaceId: user.workspaceId, archivedAt: null };
   if (tab.type) where.type = tab.type;
@@ -69,10 +69,10 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
   const [allForCounts, duplicates, organizations] = await Promise.all([
     prisma.organization.findMany({
       where: { workspaceId: user.workspaceId, archivedAt: null },
-      select: { id: true, type: true, status: true, lastVerifiedAt: true, investmentStageOverride: true, relationshipsAsTarget: { select: { investmentDate: true }, where: { investmentStatus: { in: ["CURRENT", "ANNOUNCED", "PARTIALLY_EXITED"] } }, take: 1, orderBy: { investmentDate: "asc" } } },
+      select: { id: true, type: true, status: true, investmentStageOverride: true, relationshipsAsTarget: { select: { investmentDate: true }, where: { investmentStatus: { in: ["CURRENT", "ANNOUNCED", "PARTIALLY_EXITED"] } }, take: 1, orderBy: { investmentDate: "asc" } } },
     }),
     findAllOrganizationDuplicatePairs(user.workspaceId),
-    // Hold and Verified are calculated, not columns — filtered in JS below, after fetch.
+    // Hold is calculated, not a column — filtered in JS below, after fetch.
     prisma.organization.findMany({
       where,
       orderBy: { updatedAt: "desc" },
@@ -83,7 +83,6 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
         type: true,
         status: true,
         website: true,
-        lastVerifiedAt: true,
         investmentStageOverride: true,
         relationshipOwner: { select: { firstName: true, lastName: true } },
         sectors: { select: { sector: { select: { name: true } } }, take: 1 },
@@ -109,28 +108,18 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
   const typeCounts = { PE_FUND: 0, PORTFOLIO_COMPANY: 0, ADVISER: 0, LENDER: 0, OTHER_COMPANY: 0 } as Record<string, number>;
   const statusCounts = {} as Record<string, number>;
   const holdCounts = { NEWLY_ACQUIRED: 0, EARLY_HOLD: 0, MID_HOLD: 0, LATE_HOLD: 0 } as Record<string, number>;
-  let staleCount = 0;
-  let neverVerifiedCount = 0;
-  let upToDateCount = 0;
   for (const o of allForCounts) {
     typeCounts[o.type] = (typeCounts[o.type] ?? 0) + 1;
     statusCounts[o.status] = (statusCounts[o.status] ?? 0) + 1;
     const hold = holdOf(o);
     if (hold && hold in holdCounts) holdCounts[hold]!++;
-    if (!o.lastVerifiedAt) neverVerifiedCount++;
-    else if (Date.now() - o.lastVerifiedAt.getTime() > STALE_MS) staleCount++;
-    else upToDateCount++;
   }
 
   let rows = organizations.slice(0, take).map((org) => {
     const hold = org.investmentStageOverride ?? (org.relationshipsAsTarget[0]?.investmentDate ? holdStageFromAcquisitionDate(org.relationshipsAsTarget[0].investmentDate) : null);
-    const verified = !org.lastVerifiedAt ? "never" : Date.now() - org.lastVerifiedAt.getTime() > STALE_MS ? "stale" : "fresh";
-    return { org, hold, verified };
+    return { org, hold };
   });
   if (holdFilter.length > 0) rows = rows.filter((r) => r.hold && holdFilter.includes(r.hold));
-  if (verifiedFilter.length > 0) {
-    rows = rows.filter((r) => (verifiedFilter.includes("stale") && r.verified === "stale") || (verifiedFilter.includes("never") && r.verified === "never") || (verifiedFilter.includes("fresh") && r.verified === "fresh"));
-  }
   const hasMore = organizations.length > take;
 
   const filterGroups = [
@@ -159,15 +148,6 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
         { value: "MID_HOLD", label: "Mid hold", count: holdCounts.MID_HOLD ?? 0 },
         { value: "LATE_HOLD", label: "Late hold", count: holdCounts.LATE_HOLD ?? 0 },
       ].filter((o) => o.count > 0),
-    },
-    {
-      key: "verified",
-      label: "Verified",
-      options: [
-        { value: "stale", label: "Stale (60+ days)", count: staleCount },
-        { value: "never", label: "Never verified", count: neverVerifiedCount },
-        { value: "fresh", label: "Up to date", count: upToDateCount },
-      ],
     },
   ];
 
@@ -223,7 +203,7 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
           </form>
           <FilterPopover
             groups={filterGroups}
-            selected={{ type: typeFilter, status: statusFilter, hold: holdFilter, verified: verifiedFilter }}
+            selected={{ type: typeFilter, status: statusFilter, hold: holdFilter }}
             resultCount={rows.length}
             resultNoun="organisations"
           />
@@ -243,38 +223,45 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)]">
-          <div className="grid grid-cols-[minmax(0,2fr)_130px_minmax(0,1.3fr)_minmax(0,1.1fr)_120px_120px_110px] gap-4 border-b border-[var(--color-line)] px-5 py-2.5 text-xs text-[var(--color-muted)]">
+        <div className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)]">
+          <div className="sticky top-0 z-10 grid grid-cols-[minmax(0,2fr)_130px_minmax(0,1.2fr)_minmax(0,1.2fr)_120px_120px] gap-4 rounded-t-[6px] border-b border-[var(--color-line)] bg-[var(--color-card)] px-5 py-2.5 text-xs text-[var(--color-muted)]">
             <span>Organisation</span>
-            <span>Status</span>
-            <span>Sector / focus</span>
-            <span>Investor</span>
-            <span>Hold</span>
-            <span>Owner</span>
-            <span>Verified</span>
+            <span className={ORG_DIVIDER}>Status</span>
+            <span className={ORG_DIVIDER}>Sector</span>
+            <span className={ORG_DIVIDER}>Investor</span>
+            <span className={ORG_DIVIDER}>Hold</span>
+            <span className={ORG_DIVIDER}>Owner</span>
           </div>
-          {rows.map(({ org, hold, verified }) => {
+          {rows.map(({ org, hold }) => {
             const dup = duplicates.get(org.id);
+            const investors = org.relationshipsAsTarget.map((r) => r.sourceOrganization.name);
             return (
-              <div key={org.id} className="grid grid-cols-[minmax(0,2fr)_130px_minmax(0,1.3fr)_minmax(0,1.1fr)_120px_120px_110px] items-center gap-4 border-b border-[var(--color-line)] px-5 py-3 text-[13.5px] last:border-b-0">
-                <Link href={`/organisations/${org.id}`} className="flex min-w-0 items-center gap-3 text-[var(--color-ink)] no-underline">
+              <div key={org.id} className="grid grid-cols-[minmax(0,2fr)_130px_minmax(0,1.2fr)_minmax(0,1.2fr)_120px_120px] items-start gap-4 border-b border-[var(--color-line)] px-5 py-3 text-[13.5px] last:border-b-0">
+                <Link href={`/organisations/${org.id}`} className="flex min-w-0 items-start gap-3 text-[var(--color-ink)] no-underline">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-[var(--color-navy)] text-[11px] font-semibold text-[var(--color-navy-ink)]">
                     {initials(org.name.split(" ")[0] ?? org.name, org.name.split(" ")[1] ?? "")}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate">{org.name}</span>
-                    <span className="block truncate text-xs text-[var(--color-muted)]">{label(org.type)}</span>
+                    <span className="block">{org.name}</span>
+                    <span className="block text-xs text-[var(--color-muted)]">{label(org.type)}</span>
                   </span>
-                  {org.website ? <ExternalLink className="h-3 w-3 shrink-0 text-[var(--color-muted)]" /> : null}
+                  {org.website ? <ExternalLink className="mt-1 h-3 w-3 shrink-0 text-[var(--color-muted)]" /> : null}
                 </Link>
-                <span>{dup ? <OrganizationDuplicateTag organizationId={org.id} survivorId={dup.survivorId} survivorName={dup.survivorName} /> : <StatusBadge value={org.status} />}</span>
-                <span className="truncate text-[var(--color-ink2)]">
+                <span className={ORG_DIVIDER}>{dup ? <OrganizationDuplicateTag organizationId={org.id} survivorId={dup.survivorId} survivorName={dup.survivorName} /> : <StatusBadge value={org.status} />}</span>
+                <span className={`${ORG_DIVIDER} text-[var(--color-ink2)]`}>
                   {org.type === "PE_FUND" ? `${org._count.relationshipsAsSource} portfolio co${org._count.relationshipsAsSource === 1 ? "" : "s"}` : org.sectors[0]?.sector.name ?? ""}
                 </span>
-                <span className="truncate text-[var(--color-ink2)]">{org.relationshipsAsTarget.length > 0 ? org.relationshipsAsTarget.map((r) => r.sourceOrganization.name).join(", ") : ""}</span>
-                <span>{hold ? <Badge>{HOLD_STAGE_LABEL[hold]}</Badge> : ""}</span>
-                <span className="truncate text-[var(--color-ink2)]">{org.relationshipOwner ? `${org.relationshipOwner.firstName} ${org.relationshipOwner.lastName}` : ""}</span>
-                <span className="text-[var(--color-muted)]">{org.lastVerifiedAt ? formatRelativeToNow(org.lastVerifiedAt, { addSuffix: true }) : "Never"}</span>
+                <span className={`${ORG_DIVIDER} text-[var(--color-ink2)]`}>
+                  {investors[0] ? (
+                    <>
+                      <span className="block">{investors[0]}</span>
+                      {investors.length === 2 ? <span className="block">and {investors[1]}</span> : null}
+                      {investors.length > 2 ? <span className="block">and {investors.length - 1} more</span> : null}
+                    </>
+                  ) : null}
+                </span>
+                <span className={`${ORG_DIVIDER} text-[var(--color-ink2)]`}>{hold ? HOLD_STAGE_LABEL[hold] : ""}</span>
+                <span className={`${ORG_DIVIDER} truncate text-[var(--color-ink2)]`}>{org.relationshipOwner ? `${org.relationshipOwner.firstName} ${org.relationshipOwner.lastName}` : ""}</span>
               </div>
             );
           })}
