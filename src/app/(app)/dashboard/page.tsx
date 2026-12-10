@@ -86,6 +86,10 @@ export default async function DashboardPage() {
       where: {
         stage: { in: ["CONTACT_REQUIRED", "CONTACTED", "INTERESTED"] },
         mandate: { workspaceId: wid, archivedAt: null, ...mandateWhere },
+        // Round 10 item 9c: a deleted candidate must not show outside
+        // Recently deleted -- deleting a Person archives the Person, not
+        // their CandidateProcess rows, so this needs its own guard.
+        candidatePerson: { archivedAt: null },
       },
       select: {
         candidatePerson: { select: { firstName: true, lastName: true } },
@@ -113,7 +117,7 @@ export default async function DashboardPage() {
       where: {
         scheduledStart: { gte: now, lte: in7Days },
         outcome: "SCHEDULED",
-        candidateProcess: { mandate: { workspaceId: wid, archivedAt: null, ...mandateWhere } },
+        candidateProcess: { mandate: { workspaceId: wid, archivedAt: null, ...mandateWhere }, candidatePerson: { archivedAt: null } },
       },
       orderBy: { scheduledStart: "asc" },
       select: { scheduledStart: true, candidateProcess: { select: { candidatePerson: { select: { firstName: true, lastName: true } } } } },
