@@ -19,7 +19,7 @@ import {
   isCandidateInPlay,
   hasNoRecentActivity,
   orgShortName,
-  OUTSTANDING_OFFER_STATUSES,
+  OUTSTANDING_OFFER_STAGE,
 } from "@/lib/rules";
 import type { CandidateProcessStage } from "@prisma/client";
 import type { Metadata } from "next";
@@ -146,15 +146,13 @@ export default async function DashboardPage() {
         candidateProcesses: { select: { stage: true } },
       },
     }),
-    prisma.offer.findMany({
+    prisma.candidateProcess.findMany({
       where: {
-        status: { in: [...OUTSTANDING_OFFER_STATUSES] },
-        candidateProcess: { mandate: { workspaceId: wid, archivedAt: null, ...mandateWhere } },
+        stage: OUTSTANDING_OFFER_STAGE,
+        mandate: { workspaceId: wid, archivedAt: null, ...mandateWhere },
       },
-      orderBy: { updatedAt: "desc" },
-      select: {
-        candidateProcess: { select: { mandate: { select: { title: true, hiringOrganization: { select: { name: true } } } } } },
-      },
+      orderBy: { stageEnteredAt: "desc" },
+      select: { mandate: { select: { title: true, hiringOrganization: { select: { name: true } } } } },
     }),
     prisma.candidateProcess.findMany({
       where: {
@@ -265,7 +263,7 @@ export default async function DashboardPage() {
       title: "Offers outstanding",
       value: String(outstandingOffers.length),
       detail: offerWhich
-        ? `${orgShortName(offerWhich.candidateProcess.mandate.hiringOrganization.name)} · ${offerWhich.candidateProcess.mandate.title}`
+        ? `${orgShortName(offerWhich.mandate.hiringOrganization.name)} · ${offerWhich.mandate.title}`
         : "None outstanding",
       detailTone: "muted" as const,
       href: "/mandates",
