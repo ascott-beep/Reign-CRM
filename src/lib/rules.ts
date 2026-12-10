@@ -296,19 +296,6 @@ export function candidateNextStepFallback(stage: CandidateProcessStage, candidat
   }
 }
 
-/** True when the stage-based fallback next step (no linked task) is itself something to chase, shown in --warn. */
-export function candidateNextStepFallbackUrgent(stage: CandidateProcessStage): boolean {
-  return ["CONTACT_REQUIRED", "SUBMITTED", "CLIENT_REVIEW", "FIRST_INTERVIEW", "FURTHER_INTERVIEW", "FINAL_INTERVIEW"].includes(stage);
-}
-
-// ---------------------------------------------------------------------------
-// Next action / status dot (opportunities, mandates, candidate processes)
-// ---------------------------------------------------------------------------
-//
-// The dot itself lives in components/ui/next-action-dot.tsx and
-// lib/next-action-status.ts (built in Phase 1) — use nextActionStatus()
-// from there for status-dot tone, not a second copy of this rule here.
-
 /** Days at this stage = today minus the date of the latest stage change. */
 export function daysAtStage(stageEnteredAt: Date, now: Date = new Date()): number {
   const ms = now.getTime() - stageEnteredAt.getTime();
@@ -485,6 +472,27 @@ export const LIVE_MANDATE_STATUSES = [
 
 /** Closed statuses leave the board for the Closed tray (section 4.3). */
 export const CLOSED_MANDATE_STATUSES: MandateStatus[] = ["FILLED", "CANCELLED", "ON_HOLD"];
+
+/**
+ * Round 11 A9: Overview and Reports used to disagree on "Offers outstanding"
+ * -- Overview counted Offer rows by their own status, Reports counted
+ * CandidateProcess rows sitting at the OFFER pipeline stage. The first fix
+ * for this (made both read the Offer table) had it backwards: a candidate's
+ * stage is kept in step with reality by every stage-change action in this
+ * app (changeProcessStageAction, placeCandidateAction) and by
+ * syncMandateStatusFromCandidates, which recomputes the mandate's own board
+ * column from its candidates' stages on every change -- so the mandate
+ * board and this stage are always fresh by construction. The Offer row's
+ * own status is not: moving a candidate away from Offer (rejected,
+ * withdrawn, or just back to an earlier stage) never touches any Offer row
+ * tied to them, so a stale offer can sit at MADE/NEGOTIATING forever after
+ * the real outstanding offer has moved on to someone else, on a mandate
+ * the board already correctly shows past the Offer column. The candidate's
+ * current pipeline stage is the one signal both pages now share: an offer
+ * is outstanding exactly when a CandidateProcess is currently at this
+ * stage, not whatever an Offer row's own status last said.
+ */
+export const OUTSTANDING_OFFER_STAGE: CandidateProcessStage = "OFFER";
 
 /** The stage bar on a mandate record: 7 steps, Brief through Filled (section 3 "Stage bar"). */
 export const MANDATE_STAGE_BAR_STEPS = [

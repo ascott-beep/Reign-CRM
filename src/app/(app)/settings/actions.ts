@@ -82,6 +82,23 @@ export async function resendInviteAction(userId: string) {
   revalidatePath("/settings/users");
 }
 
+/**
+ * Round 11 A8 — "Copy invite link" on the ⋯ menu for an invited (not yet
+ * active) user: makes a fresh token the same way resendInviteAction does,
+ * but hands the URL back to the caller to put on the clipboard instead of
+ * emailing it. Useful while email isn't set up yet, or to send the link
+ * through Slack/WhatsApp instead.
+ */
+export async function getFreshInviteLinkAction(userId: string): Promise<string> {
+  const user = await requireUser();
+  requireAdmin(user.role);
+  const target = await prisma.user.findFirstOrThrow({ where: { id: userId, workspaceId: user.workspaceId } });
+  if (target.passwordHash) throw new Error("This user has already set a password.");
+
+  const token = await createPasswordToken(target.id, "INVITE");
+  return `${baseUrl()}/set-password?token=${token}&purpose=invite`;
+}
+
 /** Cancels a pending invite by removing the never-activated user — row menu action in screen 12. */
 export async function cancelInviteAction(userId: string) {
   const user = await requireUser();

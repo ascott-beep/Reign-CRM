@@ -82,7 +82,6 @@ function AcceptInviteForm({
   workspaceName,
   inviterName,
   roleLabel,
-  providers,
 }: {
   token: string;
   firstName: string;
@@ -91,10 +90,8 @@ function AcceptInviteForm({
   workspaceName: string;
   inviterName: string | null;
   roleLabel: string;
-  providers: { google: boolean; microsoft: boolean };
 }) {
   const [state, formAction, pending] = useActionState(setPasswordAction, initialState);
-  const showOAuth = providers.google || providers.microsoft;
 
   return (
     <div className="flex w-[400px] flex-col gap-4 rounded-[10px] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-8 shadow-[var(--shadow-md)]">
@@ -104,14 +101,12 @@ function AcceptInviteForm({
           {inviterName ? `${inviterName} invited you as a ${roleLabel}.` : `You were invited as a ${roleLabel}.`}
         </p>
       </div>
-      <OAuthButtonGroup providers={providers} />
-      {showOAuth ? (
-        <div className="flex items-center gap-3.5 text-[12.5px] text-[var(--color-ink-subtle)]">
-          <span className="h-px flex-1 bg-[var(--color-border-strong)]" />
-          or set a password
-          <span className="h-px flex-1 bg-[var(--color-border-strong)]" />
-        </div>
-      ) : null}
+      <OAuthButtonGroup />
+      <div className="flex items-center gap-3.5 text-[12.5px] text-[var(--color-ink-subtle)]">
+        <span className="h-px flex-1 bg-[var(--color-border-strong)]" />
+        or set a password
+        <span className="h-px flex-1 bg-[var(--color-border-strong)]" />
+      </div>
       <form action={formAction} className="flex flex-col gap-4">
         <input type="hidden" name="token" value={token} />
         <input type="hidden" name="purpose" value="invite" />
@@ -156,7 +151,6 @@ type SetPasswordFormProps =
       workspaceName: string;
       inviterName: string | null;
       roleLabel: string;
-      providers: { google: boolean; microsoft: boolean };
     };
 
 export function SetPasswordForm(props: SetPasswordFormProps) {
@@ -170,7 +164,6 @@ export function SetPasswordForm(props: SetPasswordFormProps) {
         workspaceName={props.workspaceName}
         inviterName={props.inviterName}
         roleLabel={props.roleLabel}
-        providers={props.providers}
       />
     );
   }

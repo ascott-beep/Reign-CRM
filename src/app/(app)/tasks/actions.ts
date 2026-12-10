@@ -76,7 +76,7 @@ export async function createTaskAction(_prev: TaskFormState, formData: FormData)
     },
   });
 
-  await notifyTaskAssigned({ taskId: task.id, assignedUserId: data.assignedUserId, actorName: user.firstName, taskType: task.type, taskTitle: task.title });
+  await notifyTaskAssigned({ taskId: task.id, assignedUserId: data.assignedUserId, actorId: user.id, actorName: user.firstName, taskType: task.type, taskTitle: task.title });
 
   await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Task", entityId: task.id, action: "CREATE" });
   await syncPrimaryNextTask({ opportunityId: data.opportunityId, mandateId: data.mandateId, candidateProcessId: data.candidateProcessId, intelligenceItemId: data.intelligenceItemId });
@@ -147,7 +147,7 @@ export async function quickAddTaskAction(input: { title: string; type: string; d
     matchedOrg ? prisma.taskOrganization.create({ data: { taskId: task.id, organizationId: matchedOrg.id } }) : null,
   ]);
 
-  await notifyTaskAssigned({ taskId: task.id, assignedUserId: data.assignedUserId, actorName: user.firstName, taskType: task.type, taskTitle: task.title });
+  await notifyTaskAssigned({ taskId: task.id, assignedUserId: data.assignedUserId, actorId: user.id, actorName: user.firstName, taskType: task.type, taskTitle: task.title });
   await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Task", entityId: task.id, action: "CREATE" });
   revalidatePath("/tasks");
 
@@ -266,7 +266,7 @@ export async function reassignTaskAction(taskId: string, assignedUserId: string)
   const user = await requireUser();
   if (!canMutate(user.role)) throw new PermissionError();
   const task = await prisma.task.update({ where: { id: taskId }, data: { assignedUserId } });
-  await notifyTaskAssigned({ taskId, assignedUserId, actorName: user.firstName, taskType: task.type, taskTitle: task.title });
+  await notifyTaskAssigned({ taskId, assignedUserId, actorId: user.id, actorName: user.firstName, taskType: task.type, taskTitle: task.title });
   revalidatePath("/tasks");
 }
 
@@ -353,7 +353,7 @@ export async function createNextStepTaskAction(input: {
     },
   });
 
-  await notifyTaskAssigned({ taskId: task.id, assignedUserId: input.assignedUserId, actorName: user.firstName, taskType: task.type, taskTitle: task.title });
+  await notifyTaskAssigned({ taskId: task.id, assignedUserId: input.assignedUserId, actorId: user.id, actorName: user.firstName, taskType: task.type, taskTitle: task.title });
   await syncPrimaryNextTask(input);
   revalidatePath("/tasks");
   if (input.opportunityId) revalidatePath(`/opportunities/${input.opportunityId}`);

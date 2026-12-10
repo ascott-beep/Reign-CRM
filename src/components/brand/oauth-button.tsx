@@ -21,12 +21,12 @@ export function OAuthButton({ provider, label }: { provider: "google" | "microso
   );
 }
 
-export function OAuthButtonGroup({ providers }: { providers: { google: boolean; microsoft: boolean } }) {
-  if (!providers.google && !providers.microsoft) return null;
+/** Round 11 A4: both buttons always show, configured or not -- clicking an unconfigured one returns to /login with a message (see signInWithProviderAction) instead of hiding the button. */
+export function OAuthButtonGroup() {
   return (
     <div className="flex flex-col gap-3">
-      {providers.google ? <OAuthButton provider="google" label="Continue with Google" /> : null}
-      {providers.microsoft ? <OAuthButton provider="microsoft-entra-id" label="Continue with Microsoft" /> : null}
+      <OAuthButton provider="google" label="Continue with Google" />
+      <OAuthButton provider="microsoft-entra-id" label="Continue with Microsoft" />
     </div>
   );
 }

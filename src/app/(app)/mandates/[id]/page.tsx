@@ -39,7 +39,6 @@ import {
   mandateBoardColumn,
   estimatedMandateFeeAmount,
 } from "@/lib/rules";
-import { nextActionStatus } from "@/lib/next-action-status";
 import { isAiConfigured } from "@/lib/ai-config";
 
 function currentTitle(person: { headlineOverride: string | null; employmentHistories: { jobTitle: string }[] }) {
@@ -132,7 +131,6 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
   const candidateRows: CandidateRow[] = mandate.candidateProcesses.map((p) => {
     const step = candidateStep(p.stage);
     const status = candidatePlainStatus(p.stage);
-    const dotStatus = nextActionStatus(p.primaryNextTask?.dueDate);
     const nextStepText = p.primaryNextTask?.title ?? candidateNextStepFallback(p.stage, p.candidatePerson.firstName);
     return {
       id: p.id,
@@ -146,8 +144,6 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
       fit: p.candidatePerson.candidateProfile ? fitLabel(p.candidatePerson.candidateProfile.rating) : null,
       nextStepText,
       nextStepDueDate: p.primaryNextTask?.dueDate ?? null,
-      // Round 3 item 10: only an actual overdue date turns red now, not the stage-based fallback heuristic.
-      nextStepUrgent: dotStatus === "overdue",
       hidden: isCandidateHidden(p.stage),
     };
   });
@@ -161,10 +157,9 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
     candidateTitle: currentTitle(p.candidatePerson),
     candidateCompany: currentCompany(p.candidatePerson),
     stage: p.stage,
-    // R7 03: same two expressions candidateRows above already uses for its
-    // dot/next-step text, so the board and the List view never disagree.
+    // R7 03: same expression candidateRows above already uses for its own
+    // next-step text, so the board and the List view never disagree.
     nextStepText: p.primaryNextTask?.title ?? candidateNextStepFallback(p.stage, p.candidatePerson.firstName),
-    nextActionStatus: nextActionStatus(p.primaryNextTask?.dueDate),
   }));
 
   const banner = mandateConsistencyCheck(

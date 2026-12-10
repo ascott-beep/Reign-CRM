@@ -61,10 +61,11 @@ function hrefForNotification(n: NotificationRow): string | null {
 
 /**
  * Round 4 Part B + screen 05: the bell sits next to "+ New" in the sidebar
- * (see sidebar.tsx), 36px, with an orange dot while anything is unread.
- * `initialUnreadCount` is server-rendered (see (app)/layout.tsx) so the dot
- * is correct on first paint without a client round trip; opening the panel
- * re-fetches the live list.
+ * (see sidebar.tsx), 36px. Round 11 A2 removed the unread dot; the aria
+ * label still announces the unread count for screen readers.
+ * `initialUnreadCount` is server-rendered (see (app)/layout.tsx) so the
+ * accessible label is correct on first paint without a client round trip;
+ * opening the panel re-fetches the live list.
  */
 export function NotificationBell({ initialUnreadCount }: { initialUnreadCount: number }) {
   const router = useRouter();
@@ -110,7 +111,6 @@ export function NotificationBell({ initialUnreadCount }: { initialUnreadCount: n
           className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[var(--color-line)] bg-[var(--color-card)] text-[var(--color-ink2)] transition-colors hover:bg-[var(--color-active)]"
         >
           <Bell className="h-[17px] w-[17px]" strokeWidth={1.6} />
-          {unreadCount > 0 ? <span className="absolute right-[7px] top-[7px] h-[7px] w-[7px] rounded-full bg-[var(--color-alert)]" /> : null}
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" sideOffset={8} className="w-[400px] p-0">
@@ -174,6 +174,7 @@ export function NotificationBell({ initialUnreadCount }: { initialUnreadCount: n
 function cnRow(unread: boolean) {
   return [
     "flex w-full items-start gap-3 border-t border-[var(--color-line)] px-4 py-3 text-left transition-colors first:border-t-0 hover:bg-[var(--color-active)]",
-    unread ? "bg-[var(--color-ai-bg)]" : "",
+    // Round 11 A6: unread uses the sidebar's own background, not the AI blue tint.
+    unread ? "bg-[var(--color-side)]" : "",
   ].join(" ");
 }

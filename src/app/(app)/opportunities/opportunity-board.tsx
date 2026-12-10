@@ -20,10 +20,8 @@ import { formatMoney, formatConvertedMoney, convertedLabel } from "@/lib/utils";
 import { convertedTotal } from "@/lib/currency";
 import { OPEN_OPPORTUNITY_STAGES, OPPORTUNITY_STAGE_SHORT_LABEL, OPPORTUNITY_STAGE_BAR_LABELS } from "@/lib/rules";
 import { OPPORTUNITY_STAGE_PROBABILITY } from "@/lib/labels";
-import { NextActionDot } from "@/components/ui/next-action-dot";
 import { BoardColumn } from "@/components/ui/board-column";
 import { BoardCard } from "@/components/ui/board-card";
-import type { NextActionStatus } from "@/lib/next-action-status";
 import { changeOpportunityStageAction } from "./actions";
 import { LostReasonDialog, type LostReasonResult } from "./lost-reason-dialog";
 import { CreateMandateDialog } from "./create-mandate-dialog";
@@ -41,7 +39,6 @@ export type BoardOpportunity = {
   weightedValue: number;
   contactName: string | null;
   contactRole: string | null;
-  nextActionStatus: NextActionStatus;
 };
 
 /** Round 6 Q4 (R6 screen 05): ⋯ menu on every card — Move to, Convert to mandate, Mark lost, Edit — so none of the three depends on a successful drag. */
@@ -133,12 +130,7 @@ function Card({ opp, onMove, onConvert, onMarkLost }: { opp: BoardOpportunity; o
       onClick={handleClick}
       isDragging={isDragging}
       draggingClassName="shadow-[0_10px_28px_rgba(0,0,0,0.18)]"
-      footer={
-        <>
-          <span className="truncate">{formatMoney(opp.estimatedFeeAmount, opp.estimatedFeeCurrency)}</span>
-          <NextActionDot status={opp.nextActionStatus} />
-        </>
-      }
+      footer={<span className="truncate">{formatMoney(opp.estimatedFeeAmount, opp.estimatedFeeCurrency)}</span>}
       footerClassName="text-sm"
     >
       <div className="flex items-start justify-between gap-2">

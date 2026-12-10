@@ -108,8 +108,10 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        "hidden shrink-0 flex-col gap-[18px] overflow-y-auto border-r border-[var(--color-line)] bg-[var(--color-side)] pb-[14px] pt-[18px] md:flex",
-        collapsed ? "w-[68px] px-2" : "w-[228px] px-3",
+        "hidden shrink-0 flex-col gap-[18px] overflow-y-auto border-r border-[var(--color-line)] bg-[var(--color-side)] pb-[14px] md:flex",
+        // Round 11 A3: expanded-only top padding 18px to 22px -- the
+        // collapsed sidebar keeps its own spacing untouched.
+        collapsed ? "w-[68px] px-2 pt-[18px]" : "w-[228px] px-3 pt-[22px]",
       )}
     >
       {collapsed ? (
@@ -148,16 +150,19 @@ export function Sidebar({
           <QuickCreate collapsed />
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
+        // Round 11 A3: logo-to-Ask-AI is the aside's own 18px gap plus this
+        // 6px extra = 24px; Ask-AI-to-New becomes 14px (gap-3.5); New-to-bell
+        // becomes 10px (gap-2.5).
+        <div className="mt-[6px] flex flex-col gap-3.5">
           <GlobalSearch />
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <QuickCreate />
             {notificationBell}
           </div>
         </div>
       )}
 
-      <nav className="flex flex-1 flex-col gap-[18px]">
+      <nav className={cn("flex flex-1 flex-col gap-[18px]", !collapsed && "mt-[8px]")}>
         {NAV_GROUPS.map((group) => (
           <div key={group.label} className="flex flex-col gap-px">
             {collapsed ? (

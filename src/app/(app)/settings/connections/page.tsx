@@ -137,13 +137,11 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
               icon={<Mail className="h-4 w-4 text-[var(--color-ink2)]" />}
               title="Google sign-in"
               status={googleConfigured ? "connected" : "not-connected"}
-              detail={googleConfigured ? undefined : "Not set up yet."}
             />
             <ConnectionRow
               icon={<Mail className="h-4 w-4 text-[var(--color-ink2)]" />}
               title="Microsoft sign-in"
               status={microsoftConfigured ? "connected" : "not-connected"}
-              detail={microsoftConfigured ? undefined : "Not set up yet."}
             />
           </div>
         </section>

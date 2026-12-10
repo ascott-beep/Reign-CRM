@@ -31,6 +31,7 @@ export function DeleteDialog({
   type,
   id,
   recordLabel,
+  toastNoun,
   listHref,
   onClose,
 }: {
@@ -38,6 +39,8 @@ export function DeleteDialog({
   id: string;
   /** The record's own display name/title, already known to the caller -- shown as the subtitle right away instead of waiting on the impact fetch. */
   recordLabel?: string;
+  /** Round 11 A7: for type ACTIVITY, the caller's own more specific noun ("note", "call", "email", "meeting") -- the toast says that, never "Activity deleted". */
+  toastNoun?: string;
   /** Where to send the browser after deleting, since the page it was on is now gone (a record's own page). Omit for something that isn't a page of its own, like an activity on a timeline -- the dialog just closes and the caller's own view refreshes. */
   listHref?: string;
   onClose: () => void;
@@ -71,9 +74,10 @@ export function DeleteDialog({
       if (listHref) router.push(listHref);
       else router.refresh();
       onClose();
+      const toastNounResolved = toastNoun ?? noun;
       showToast({
         kind: "undo",
-        title: `${noun.charAt(0).toUpperCase()}${noun.slice(1)} deleted`,
+        title: `${toastNounResolved.charAt(0).toUpperCase()}${toastNounResolved.slice(1)} deleted`,
         actionLabel: "Undo",
         onAction: () => {
           restoreRecordAction(type, id);

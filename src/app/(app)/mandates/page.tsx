@@ -4,7 +4,6 @@ import { requireUser, mandateVisibilityWhere } from "@/lib/permissions";
 import { mandateViewWhere } from "@/lib/saved-views";
 import { PageHeader } from "@/components/shell/page-header";
 import { FixBanner } from "@/components/shell/fix-banner";
-import { nextActionStatus } from "@/lib/next-action-status";
 import {
   LIVE_MANDATE_STATUSES,
   CLOSED_MANDATE_STATUSES,
@@ -124,7 +123,6 @@ export default async function MandatesPage({
       column: mandateBoardColumn(stages),
       organizationName: clientLabel(m),
       cardLine: mandateBoardCardLine(stages),
-      nextActionStatus: nextActionStatus(m.primaryNextTask?.dueDate),
     };
   });
 
@@ -139,7 +137,6 @@ export default async function MandatesPage({
     const visibleStages = m.candidateProcesses.map((p) => p.stage);
     const candidateCount = visibleStages.filter((s) => !isCandidateHidden(s)).length;
     const step = mandateStageBarStep(m.status);
-    const status = nextActionStatus(m.primaryNextTask?.dueDate);
     const targetDatePassed = Boolean(m.targetCompletionDate && m.targetCompletionDate < now && m.status !== "FILLED");
     return {
       id: m.id,
@@ -152,7 +149,6 @@ export default async function MandatesPage({
       candidateCount,
       candidateSummary: summariseCandidateProcesses(visibleStages),
       nextStepText: m.primaryNextTask?.title ?? null,
-      nextActionStatus: status,
       ownerName: `${m.owner.firstName} ${m.owner.lastName}`,
     };
   });

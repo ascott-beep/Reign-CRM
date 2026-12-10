@@ -10,7 +10,7 @@ import { label } from "@/lib/labels";
 import { formatMoney } from "@/lib/utils";
 import { normalizeExchangeRates, convertAmount } from "@/lib/currency";
 import { DESK_COOKIE } from "@/lib/desk-cookie";
-import { orgShortName, OPEN_OPPORTUNITY_STAGES, weightedOpportunityValue, mandateStatusLabel } from "@/lib/rules";
+import { orgShortName, OPEN_OPPORTUNITY_STAGES, weightedOpportunityValue, mandateStatusLabel, OUTSTANDING_OFFER_STAGE } from "@/lib/rules";
 import { Download } from "lucide-react";
 import { PeriodPicker } from "./period-picker";
 import type { Metadata } from "next";
@@ -138,7 +138,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const totalPlaced = processes.filter((p) => p.stage === "PLACED").length;
   const conversionPct = totalEntered > 0 ? Math.round((totalPlaced / totalEntered) * 100) : 0;
 
-  const offersOutstanding = processes.filter((p) => p.stage === "OFFER");
+  // Round 11 A9: shares OUTSTANDING_OFFER_STAGE (src/lib/rules.ts) with Home's
+  // own query -- a candidate's current pipeline stage, not an Offer row's own
+  // status, which can go stale once they're moved off Offer for any reason
+  // other than being placed (no action in this app updates the Offer row
+  // when that happens, so it can say "still outstanding" long after the
+  // mandate has moved on).
+  const offersOutstanding = processes.filter((p) => p.stage === OUTSTANDING_OFFER_STAGE);
   const firstOffer = offersOutstanding[0];
 
   const stageEverReached = (stage: string) => {

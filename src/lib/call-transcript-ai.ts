@@ -8,6 +8,16 @@ import type { ClientExtractedFields, ExtractedTask } from "@/lib/call-notes-sugg
 
 const MODEL = "claude-sonnet-5-5";
 const TIMEOUT_MS = 45_000;
+/**
+ * Round 11 A10: a real call -- summary, situation bullets for every heading
+ * said on the call, next steps, candidate/client updates, a brief, several
+ * tasks -- can genuinely need more than 2000 tokens of JSON. At 2000, a
+ * detailed call's response could get cut off mid-object, which made
+ * extractJsonObject fail below and silently hand back a blank summary with
+ * no error shown anywhere (the Meritas Health Diagnostics production bug).
+ * 4000 matches intelligence-claude-provider.ts, this codebase's other
+ * AI call that extracts a similarly-sized structured result.
+ */
 /** Round 8 fixes #2: read the first 30,000 words, not characters -- the
  * full transcript is always saved regardless, this only bounds what gets
  * sent to the model. No limit or message is ever shown to the user. */
@@ -29,15 +39,6 @@ export type CallReadResult = {
   stageMove: string | null;
   /** Names/emails the AI noticed as being on the call -- used by the batch page to auto-match "who was the call with". */
   mentionedPeople: { name: string; email: string | null }[];
-};
-
-const EMPTY_RESULT: CallReadResult = {
-  summary: { whatWasDiscussed: "", situationSections: [], nextSteps: [] },
-  candidateUpdates: null,
-  clientUpdates: null,
-  tasks: [],
-  stageMove: null,
-  mentionedPeople: [],
 };
 
 function todayLine(occurredAtIso: string): string {
@@ -237,7 +238,7 @@ export async function readCallTranscript(input: {
     const message = await client.messages.create(
       {
         model: MODEL,
-        max_tokens: 2000,
+        max_tokens: 4000,
         system: systemPrompt(input.kind, input.recordLabel, input.consultantName, input.occurredAtIso, input.summaryCurrency),
         messages: [{ role: "user", content: firstWords(userText, MAX_TRANSCRIPT_WORDS) }],
       },
@@ -252,7 +253,14 @@ export async function readCallTranscript(input: {
     logAiUsage("call-transcript", { inputTokens: message.usage?.input_tokens ?? 0, outputTokens: message.usage?.output_tokens ?? 0 });
 
     const parsed = extractJsonObject(text);
-    return parsed ? toResult(parsed, input.kind) : EMPTY_RESULT;
+    // Round 11 A10: this used to fall back to a blank result when the
+    // model's JSON didn't parse (e.g. a response cut off mid-object), which
+    // silently saved a call with no summary and no error shown anywhere.
+    // Throwing here instead surfaces the existing "Couldn't read the call.
+    // Try again." toast (add-call-notes-dialog.tsx), so a bad read is
+    // visible and retryable rather than quietly saved as blank.
+    if (!parsed) throw new Error("Could not read the call.");
+    return toResult(parsed, input.kind);
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
       throw new Error("Reading the call timed out. Try again, or save it as a note.");

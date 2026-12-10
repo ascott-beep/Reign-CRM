@@ -91,7 +91,9 @@ export function TimelineItemMenu({
           onClose={() => setEditOpen(false)}
         />
       ) : null}
-      {deleteOpen ? <DeleteDialog type="ACTIVITY" id={activityId} recordLabel={`this ${noun}`} onClose={() => setDeleteOpen(false)} /> : null}
+      {deleteOpen ? (
+        <DeleteDialog type="ACTIVITY" id={activityId} recordLabel={`this ${noun}`} toastNoun={noun} onClose={() => setDeleteOpen(false)} />
+      ) : null}
     </>
   );
 }
