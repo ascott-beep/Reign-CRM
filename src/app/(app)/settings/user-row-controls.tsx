@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { MoreHorizontal } from "lucide-react";
+import { Check, Copy, MoreHorizontal } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -52,15 +52,15 @@ export function UserRowMenu({
   const [, startTransition] = useTransition();
   const [reassignOpen, setReassignOpen] = useState(false);
   const [editNameOpen, setEditNameOpen] = useState(false);
+  const [copyLinkUrl, setCopyLinkUrl] = useState<string | null>(null);
   const { showToast } = useToast();
 
-  async function copyInviteLink() {
+  async function openCopyInviteLink() {
     try {
       const url = await getFreshInviteLinkAction(userId);
-      await navigator.clipboard.writeText(url);
-      showToast({ kind: "success", title: "Invite link copied" });
+      setCopyLinkUrl(url);
     } catch (e) {
-      showToast({ kind: "error", title: e instanceof Error ? e.message : "Could not copy the invite link." });
+      showToast({ kind: "error", title: e instanceof Error ? e.message : "Could not get an invite link." });
     }
   }
 
@@ -88,7 +88,14 @@ export function UserRowMenu({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => startTransition(() => resendInviteAction(userId))}>Resend invite</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => startTransition(copyInviteLink)}>Copy invite link</DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={(e) => {
+                e.preventDefault();
+                setTimeout(openCopyInviteLink, 0);
+              }}
+            >
+              Copy invite link
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => startTransition(() => cancelInviteAction(userId))} className="text-[var(--color-warn)]">
               Cancel invite
             </DropdownMenuItem>
@@ -119,7 +126,66 @@ export function UserRowMenu({
       </DropdownMenuContent>
       <EditUserDialog userId={userId} firstName={firstName} lastName={lastName} email={email} open={editNameOpen} onClose={() => setEditNameOpen(false)} />
       <ReassignWorkDialog userId={userId} open={reassignOpen} onOpenChange={setReassignOpen} otherActiveUsers={otherActiveUsers} />
+      <CopyInviteLinkDialog url={copyLinkUrl} onClose={() => setCopyLinkUrl(null)} />
     </DropdownMenu>
+  );
+}
+
+/**
+ * Round 11 A8 fix — a toast fired from inside a closing dropdown menu gave
+ * no confirmation (the clipboard write can lose the document focus it
+ * needs, right as the menu's own close animation runs). Same proven pattern
+ * as the "Invite created" dialog (settings-dialogs.tsx): the link sits in a
+ * selectable field either way, and "Copy link" turns into "Copied" for 2
+ * seconds, so there's always a visible result, clipboard access or not.
+ */
+function CopyInviteLinkDialog({ url, onClose }: { url: string | null; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copyLink() {
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard access can be blocked -- the link is still selectable in the field above.
+    }
+  }
+
+  return (
+    <Dialog
+      open={Boolean(url)}
+      onOpenChange={(v) => {
+        if (!v) {
+          setCopied(false);
+          onClose();
+        }
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Invite link</DialogTitle>
+        </DialogHeader>
+        <div className="flex items-center gap-2">
+          <Input readOnly value={url ?? ""} onFocus={(e) => e.currentTarget.select()} />
+          <Button type="button" variant="secondary" onClick={copyLink}>
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5" /> Copied
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" /> Copy link
+              </>
+            )}
+          </Button>
+        </div>
+        <DialogFooter>
+          <Button onClick={onClose}>Done</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
