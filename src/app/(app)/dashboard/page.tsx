@@ -19,6 +19,7 @@ import {
   isCandidateInPlay,
   hasNoRecentActivity,
   orgShortName,
+  OUTSTANDING_OFFER_STATUSES,
 } from "@/lib/rules";
 import type { CandidateProcessStage } from "@prisma/client";
 import type { Metadata } from "next";
@@ -147,7 +148,7 @@ export default async function DashboardPage() {
     }),
     prisma.offer.findMany({
       where: {
-        status: { in: ["PLANNED", "MADE", "NEGOTIATING"] },
+        status: { in: [...OUTSTANDING_OFFER_STATUSES] },
         candidateProcess: { mandate: { workspaceId: wid, archivedAt: null, ...mandateWhere } },
       },
       orderBy: { updatedAt: "desc" },

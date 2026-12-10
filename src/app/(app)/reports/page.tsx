@@ -10,7 +10,7 @@ import { label } from "@/lib/labels";
 import { formatMoney } from "@/lib/utils";
 import { normalizeExchangeRates, convertAmount } from "@/lib/currency";
 import { DESK_COOKIE } from "@/lib/desk-cookie";
-import { orgShortName, OPEN_OPPORTUNITY_STAGES, weightedOpportunityValue, mandateStatusLabel } from "@/lib/rules";
+import { orgShortName, OPEN_OPPORTUNITY_STAGES, weightedOpportunityValue, mandateStatusLabel, OUTSTANDING_OFFER_STATUSES } from "@/lib/rules";
 import { Download } from "lucide-react";
 import { PeriodPicker } from "./period-picker";
 import type { Metadata } from "next";
@@ -101,7 +101,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const ownerFilter = deskUserId ? { ownerId: deskUserId } : {};
   const periodFilter = since ? { gte: since } : undefined;
 
-  const [opportunities, mandates, processes, activities, placements, tasksMissing] = await Promise.all([
+  const [opportunities, mandates, processes, offersOutstanding, activities, placements, tasksMissing] = await Promise.all([
     prisma.opportunity.findMany({
       where: { workspaceId: wid, archivedAt: null, ...ownerFilter, ...(periodFilter ? { createdAt: periodFilter } : {}) },
       include: { owner: true },
@@ -113,6 +113,25 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     prisma.candidateProcess.findMany({
       where: { workspaceId: wid, mandate: { ...mandateWhere }, ...(deskUserId ? { ownerId: deskUserId } : {}), ...(periodFilter ? { createdAt: periodFilter } : {}) },
       include: { mandate: { select: { title: true, hiringOrganization: { select: { name: true } } } } },
+    }),
+    // Round 11 A9: this used to be processes.filter(p => p.stage === "OFFER"),
+    // which disagreed with Home's count because a candidate's pipeline stage
+    // doesn't move itself once their specific offer is actually accepted,
+    // declined or withdrawn -- the Offer row's own status is what's built to
+    // answer that, and OUTSTANDING_OFFER_STATUSES (src/lib/rules.ts) is the
+    // same list Home's query uses.
+    prisma.offer.findMany({
+      where: {
+        status: { in: [...OUTSTANDING_OFFER_STATUSES] },
+        candidateProcess: {
+          mandate: { workspaceId: wid, archivedAt: null, ...mandateWhere, ...(periodFilter ? { createdAt: periodFilter } : {}) },
+          ...(deskUserId ? { ownerId: deskUserId } : {}),
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+      select: {
+        candidateProcess: { select: { mandate: { select: { title: true, hiringOrganization: { select: { name: true } } } } } },
+      },
     }),
     prisma.activity.findMany({ where: { workspaceId: wid, ...(deskUserId ? { createdById: deskUserId } : {}), ...(periodFilter ? { occurredAt: periodFilter } : {}) }, include: { createdBy: true } }),
     prisma.placement.findMany({
@@ -138,7 +157,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const totalPlaced = processes.filter((p) => p.stage === "PLACED").length;
   const conversionPct = totalEntered > 0 ? Math.round((totalPlaced / totalEntered) * 100) : 0;
 
-  const offersOutstanding = processes.filter((p) => p.stage === "OFFER");
   const firstOffer = offersOutstanding[0];
 
   const stageEverReached = (stage: string) => {
@@ -210,7 +228,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <KpiCard
           label="Offers outstanding"
           value={String(offersOutstanding.length)}
-          description={firstOffer ? `${orgShortName(firstOffer.mandate.hiringOrganization.name)} · ${firstOffer.mandate.title}` : "None open"}
+          description={firstOffer ? `${orgShortName(firstOffer.candidateProcess.mandate.hiringOrganization.name)} · ${firstOffer.candidateProcess.mandate.title}` : "None open"}
         />
       </div>
 

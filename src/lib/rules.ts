@@ -473,6 +473,22 @@ export const LIVE_MANDATE_STATUSES = [
 /** Closed statuses leave the board for the Closed tray (section 4.3). */
 export const CLOSED_MANDATE_STATUSES: MandateStatus[] = ["FILLED", "CANCELLED", "ON_HOLD"];
 
+/**
+ * Round 11 A9: Overview and Reports used to disagree on "Offers outstanding"
+ * because Overview counted actual Offer rows by their own status, while
+ * Reports counted CandidateProcess rows sitting at the OFFER pipeline stage
+ * -- a label that doesn't move itself once an offer is actually accepted,
+ * declined or withdrawn elsewhere, so it can lag behind what really
+ * happened to the offer. The Offer record is the one built to answer "is
+ * this specific offer still waiting on a response": PLANNED means nothing
+ * has been extended yet, MADE/NEGOTIATING means it has and no answer is in
+ * yet (this is "outstanding"), and ACCEPTED/DECLINED/WITHDRAWN/LAPSED are
+ * all already resolved. Both pages now query Offer rows with this same
+ * status list, instead of one of them reading the candidate's pipeline
+ * stage as a proxy for it.
+ */
+export const OUTSTANDING_OFFER_STATUSES = ["MADE", "NEGOTIATING"] as const;
+
 /** The stage bar on a mandate record: 7 steps, Brief through Filled (section 3 "Stage bar"). */
 export const MANDATE_STAGE_BAR_STEPS = [
   "BRIEF_RECEIVED",
