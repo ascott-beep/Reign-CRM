@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { label, statusTone, OPPORTUNITY_STAGE_PROBABILITY } from "@/lib/labels";
+import { label, OPPORTUNITY_STAGE_PROBABILITY } from "@/lib/labels";
 
 describe("label", () => {
   it("shows full descriptive labels instead of raw enum names", () => {
@@ -15,20 +15,6 @@ describe("label", () => {
   it("returns blank for missing values", () => {
     expect(label(null)).toBe("");
     expect(label(undefined)).toBe("");
-  });
-});
-
-describe("statusTone", () => {
-  it("maps positive statuses to success", () => {
-    expect(statusTone("ACTIVE_CLIENT")).toBe("success");
-    expect(statusTone("WON")).toBe("success");
-  });
-  it("maps negative statuses to danger", () => {
-    expect(statusTone("LOST")).toBe("danger");
-    expect(statusTone("DO_NOT_CONTACT")).toBe("danger");
-  });
-  it("defaults to neutral for unknown values", () => {
-    expect(statusTone("SOMETHING_UNKNOWN")).toBe("neutral");
   });
 });
 

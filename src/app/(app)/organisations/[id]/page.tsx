@@ -332,7 +332,7 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
                               </TableCell>
                               <TableCell>{r.targetOrganization.sectors[0]?.sector.name ?? ""}</TableCell>
                               <TableCell>{r.investmentDate ? formatMonthYear(r.investmentDate) : ""}</TableCell>
-                              <TableCell>{work ? <Badge tone={work.live ? "info" : "neutral"}>{work.text}</Badge> : ""}</TableCell>
+                              <TableCell>{work ? <Badge>{work.text}</Badge> : ""}</TableCell>
                             </TableRow>
                           );
                         })}
@@ -434,7 +434,7 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
                             {d.document.displayName}
                           </a>
                           {d.document.restricted ? (
-                            <Badge tone="warning" className="ml-2">
+                            <Badge className="ml-2">
                               Restricted
                             </Badge>
                           ) : null}

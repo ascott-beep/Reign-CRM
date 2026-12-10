@@ -82,9 +82,9 @@ export function InteractiveStageBar({
         {pendingStep ? (
           <div className="flex flex-col gap-3.5 py-1">
             <div className="flex items-center gap-2">
-              <Badge tone="neutral">{fromStep?.label}</Badge>
+              <Badge>{fromStep?.label}</Badge>
               <span className="text-[var(--color-muted)]">→</span>
-              <Badge tone="info">{pendingStep.label}</Badge>
+              <Badge>{pendingStep.label}</Badge>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="stage-change-note">Note (optional)</Label>

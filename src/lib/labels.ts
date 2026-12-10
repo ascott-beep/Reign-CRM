@@ -239,28 +239,3 @@ export const OPPORTUNITY_STAGE_PROBABILITY: Record<string, number> = {
   ON_HOLD: 0,
 };
 
-export const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "info" | "neutral"> = {
-  ACTIVE_CLIENT: "success",
-  ACTIVE_RELATIONSHIP: "success",
-  WON: "success",
-  FILLED: "success",
-  PLACED: "success",
-  QUALIFIED: "success",
-  DO_NOT_CONTACT: "danger",
-  ARCHIVED: "neutral",
-  LOST: "danger",
-  CANCELLED: "danger",
-  REJECTED: "danger",
-  WITHDRAWN: "danger",
-  DORMANT: "neutral",
-  ON_HOLD: "warning",
-  PROSPECT: "info",
-  TARGET: "info",
-  RESEARCH: "neutral",
-  RESEARCH_ONLY: "neutral",
-};
-
-export function statusTone(value: string | null | undefined) {
-  if (!value) return "neutral" as const;
-  return STATUS_TONE[value] ?? ("neutral" as const);
-}

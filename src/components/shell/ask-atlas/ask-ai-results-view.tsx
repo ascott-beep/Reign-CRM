@@ -72,11 +72,11 @@ export function AskAiResultsView({
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium text-[var(--color-ink)]">{item.title}</span>
                         {item.subtitle ? (
-                          <span className={cn("block truncate text-xs", item.duplicate ? "text-[var(--color-status-warning-ink)]" : "text-[var(--color-ink-subtle)]")}>{item.subtitle}</span>
+                          <span className="block truncate text-xs text-[var(--color-ink-subtle)]">{item.subtitle}</span>
                         ) : null}
                       </span>
                       {item.duplicate ? (
-                        <Badge tone="warning" className="shrink-0">
+                        <Badge className="shrink-0">
                           Duplicate
                         </Badge>
                       ) : item.tag ? (

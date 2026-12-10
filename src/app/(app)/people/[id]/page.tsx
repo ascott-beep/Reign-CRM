@@ -105,22 +105,22 @@ function FactCard({ title, editHref, isEmpty, children }: { title: string; editH
 }
 
 /** Stage badge for a Searches row -- a process that's no longer live (rejected, withdrawn, or its mandate closed) reads "Not progressed", not its old internal stage name. */
-function searchStatus(stage: string, mandateStatus: string): { label: string; tone: "warning" | "success" | "neutral" } {
+function searchStatus(stage: string, mandateStatus: string): { label: string } {
   if (stage === "REJECTED" || stage === "WITHDRAWN" || !(LIVE_MANDATE_STATUSES as readonly string[]).includes(mandateStatus)) {
-    return { label: "Not progressed", tone: "neutral" };
+    return { label: "Not progressed" };
   }
-  if (stage === "PLACED") return { label: "Placed", tone: "success" };
-  if (stage === "CONTACT_REQUIRED") return { label: "Not contacted yet", tone: "warning" };
-  if (stage === "SOURCED" || stage === "LONGLISTED") return { label: "Longlist", tone: "neutral" };
-  if (stage === "CONTACTED") return { label: "Approached", tone: "neutral" };
-  if (stage === "INTERESTED") return { label: "Interested", tone: "neutral" };
-  if (stage === "QUALIFIED") return { label: "Qualified", tone: "neutral" };
-  if (stage === "SUBMITTED") return { label: "Submitted", tone: "neutral" };
+  if (stage === "PLACED") return { label: "Placed" };
+  if (stage === "CONTACT_REQUIRED") return { label: "Not contacted yet" };
+  if (stage === "SOURCED" || stage === "LONGLISTED") return { label: "Longlist" };
+  if (stage === "CONTACTED") return { label: "Approached" };
+  if (stage === "INTERESTED") return { label: "Interested" };
+  if (stage === "QUALIFIED") return { label: "Qualified" };
+  if (stage === "SUBMITTED") return { label: "Submitted" };
   if (stage === "CLIENT_REVIEW" || stage === "FIRST_INTERVIEW" || stage === "FURTHER_INTERVIEW" || stage === "FINAL_INTERVIEW") {
-    return { label: "Client interviews", tone: "neutral" };
+    return { label: "Client interviews" };
   }
-  if (stage === "OFFER") return { label: "Offer out", tone: "neutral" };
-  return { label: "On hold", tone: "neutral" };
+  if (stage === "OFFER") return { label: "Offer out" };
+  return { label: "On hold" };
 }
 
 export default async function PersonDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -295,7 +295,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
                   </Link>
                 </TableCell>
                 <TableCell>
-                  <Badge tone={r.status.tone}>{r.status.label}</Badge>
+                  <Badge>{r.status.label}</Badge>
                 </TableCell>
                 <TableCell>{r.nextStepText}</TableCell>
               </TableRow>
@@ -422,7 +422,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
                 </TableCell>
                 <TableCell>{label(d.document.category)}</TableCell>
                 <TableCell>
-                  v{d.document.versionNumber} {d.document.isCurrentVersion ? <Badge tone="success">Current</Badge> : null}
+                  v{d.document.versionNumber} {d.document.isCurrentVersion ? <Badge>Current</Badge> : null}
                 </TableCell>
               </TableRow>
             ))}
@@ -602,7 +602,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
               {person.firstName} {person.lastName}
             </h1>
             <Badge tone="outline">{isCandidate ? "Candidate" : isClientContact ? "Client contact" : "Other"}</Badge>
-            {person.doNotContact ? <Badge tone="danger">Do Not Contact</Badge> : null}
+            {person.doNotContact ? <Badge>Do Not Contact</Badge> : null}
             {person.archivedAt ? <Badge tone="neutral">Archived</Badge> : null}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-[var(--color-ink2)]">

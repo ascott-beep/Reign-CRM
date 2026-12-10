@@ -272,9 +272,9 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
                   {org.type === "PE_FUND" ? `${org._count.relationshipsAsSource} portfolio co${org._count.relationshipsAsSource === 1 ? "" : "s"}` : org.sectors[0]?.sector.name ?? ""}
                 </span>
                 <span className="truncate text-[var(--color-ink2)]">{org.relationshipsAsTarget.length > 0 ? org.relationshipsAsTarget.map((r) => r.sourceOrganization.name).join(", ") : ""}</span>
-                <span>{hold ? <Badge tone={hold === "NEWLY_ACQUIRED" ? "info" : "neutral"}>{HOLD_STAGE_LABEL[hold]}</Badge> : ""}</span>
+                <span>{hold ? <Badge>{HOLD_STAGE_LABEL[hold]}</Badge> : ""}</span>
                 <span className="truncate text-[var(--color-ink2)]">{org.relationshipOwner ? `${org.relationshipOwner.firstName} ${org.relationshipOwner.lastName}` : ""}</span>
-                <span className={verified === "stale" ? "text-[var(--color-warn)]" : "text-[var(--color-muted)]"}>{org.lastVerifiedAt ? formatRelativeToNow(org.lastVerifiedAt, { addSuffix: true }) : "Never"}</span>
+                <span className="text-[var(--color-muted)]">{org.lastVerifiedAt ? formatRelativeToNow(org.lastVerifiedAt, { addSuffix: true }) : "Never"}</span>
               </div>
             );
           })}

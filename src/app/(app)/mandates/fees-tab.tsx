@@ -23,19 +23,19 @@ export type FeeInstalmentRow = {
 };
 
 function statusBadge(row: FeeInstalmentRow) {
-  if (row.paidAt) return <Badge tone="success">Paid {formatShortDate(row.paidAt)}</Badge>;
-  if (row.invoicedAt && row.dueDate && row.dueDate.getTime() < Date.now()) return <Badge tone="danger">Overdue</Badge>;
-  if (row.invoicedAt) return <Badge tone="info">Invoiced</Badge>;
-  return <Badge tone="neutral">Ready to invoice</Badge>;
+  if (row.paidAt) return <Badge>Paid {formatShortDate(row.paidAt)}</Badge>;
+  if (row.invoicedAt && row.dueDate && row.dueDate.getTime() < Date.now()) return <Badge>Overdue</Badge>;
+  if (row.invoicedAt) return <Badge>Invoiced</Badge>;
+  return <Badge>Ready to invoice</Badge>;
 }
 
-function SummaryBox({ title, amount, currency, detail, detailTone }: { title: string; amount: number; currency: string; detail: string; detailTone?: "warn" }) {
+function SummaryBox({ title, amount, currency, detail }: { title: string; amount: number; currency: string; detail: string }) {
   return (
     <Card>
       <CardContent className="flex flex-col gap-1 p-4">
         <span className="text-[13px] text-[var(--color-muted)]">{title}</span>
         <span className="text-[22px] font-light leading-tight">{formatMoney(amount, currency) || "£0"}</span>
-        <span className={`text-xs ${detailTone === "warn" ? "text-[var(--color-warn)]" : "text-[var(--color-muted)]"}`}>{detail}</span>
+        <span className="text-xs text-[var(--color-muted)]">{detail}</span>
       </CardContent>
     </Card>
   );
@@ -97,7 +97,6 @@ export function FeesTab({
           amount={outstanding}
           currency={currency}
           detail={nextOutstanding ? `${nextOutstanding.label} invoice${nextOutstanding.dueDate ? ` · due ${formatShortDate(nextOutstanding.dueDate)}` : ""}` : ""}
-          detailTone={outstanding > 0 ? "warn" : undefined}
         />
       </div>
 

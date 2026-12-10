@@ -16,7 +16,6 @@ export type CandidateRow = {
   candidateName: string;
   candidateTitle: string | null;
   statusLabel: string;
-  statusTone: "warning" | "success" | "neutral";
   step: number; // 1-6
   fit: string | null;
   nextStepText: string | null;
@@ -35,7 +34,7 @@ function Row({ r, onOpenDetail, onExit }: { r: CandidateRow; onOpenDetail: (id: 
         <span className="mt-0.5 block truncate text-[13px] text-[var(--color-muted)]">{r.candidateTitle ?? ""}</span>
       </button>
       <span>
-        <Badge tone={r.statusTone}>{r.statusLabel}</Badge>
+        <Badge>{r.statusLabel}</Badge>
       </span>
       <span title={`Step ${r.step} of ${CANDIDATE_STEP_COUNT}`} className="flex flex-col gap-1.5">
         <span className="flex gap-[3px]">

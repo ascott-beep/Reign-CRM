@@ -146,21 +146,21 @@ export function ProcessDetailDialog({
                   </SelectContent>
                 </Select>
               ) : (
-                <Badge tone="neutral">{stageLabel(detail.stage)}</Badge>
+                <Badge>{stageLabel(detail.stage)}</Badge>
               )}
-              {detail.candidateRating ? <Badge tone="info">{label(detail.candidateRating)}</Badge> : null}
+              {detail.candidateRating ? <Badge>{label(detail.candidateRating)}</Badge> : null}
             </div>
             <p className="text-xs text-[var(--color-ink-subtle)]">
               {detail.mandateReference} · {detail.mandateTitle} · {detail.organizationName}
             </p>
 
             {detail.rejectionReason ? (
-              <p className="rounded-md bg-[var(--color-status-danger-bg)] px-3 py-2 text-sm text-[var(--color-status-danger-ink)]">
+              <p className="rounded-md bg-[var(--color-status-neutral-bg)] px-3 py-2 text-sm text-[var(--color-status-neutral-ink)]">
                 Rejected: {label(detail.rejectionReason)} {detail.rejectionExplanation ? `· ${detail.rejectionExplanation}` : ""}
               </p>
             ) : null}
             {detail.withdrawalReason ? (
-              <p className="rounded-md bg-[var(--color-status-warning-bg)] px-3 py-2 text-sm text-[var(--color-status-warning-ink)]">
+              <p className="rounded-md bg-[var(--color-status-neutral-bg)] px-3 py-2 text-sm text-[var(--color-status-neutral-ink)]">
                 Withdrawn: {label(detail.withdrawalReason)} {detail.withdrawalExplanation ? `· ${detail.withdrawalExplanation}` : ""}
               </p>
             ) : null}
@@ -230,7 +230,7 @@ export function ProcessDetailDialog({
                   {detail.offers.map((o) => (
                     <li key={o.id} className="flex items-center justify-between text-sm">
                       <span>{o.baseAmount ? `${o.baseCurrency} ${o.baseAmount}` : ""}</span>
-                      <Badge tone="info">{label(o.status)}</Badge>
+                      <Badge>{label(o.status)}</Badge>
                     </li>
                   ))}
                 </ul>

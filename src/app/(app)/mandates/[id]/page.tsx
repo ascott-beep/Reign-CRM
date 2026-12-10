@@ -139,7 +139,6 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
       candidateName: `${p.candidatePerson.firstName} ${p.candidatePerson.lastName}`,
       candidateTitle: currentTitle(p.candidatePerson),
       statusLabel: status.label,
-      statusTone: status.tone,
       step: step?.step ?? 1,
       fit: p.candidatePerson.candidateProfile ? fitLabel(p.candidatePerson.candidateProfile.rating) : null,
       nextStepText,

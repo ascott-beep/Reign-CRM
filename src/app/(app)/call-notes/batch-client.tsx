@@ -167,7 +167,7 @@ export function CallNotesBatchClient({ initialRows, allPeople, aiConfigured }: {
 
               <div className="w-[110px] shrink-0 text-right">
                 {row.status === "SAVED" ? (
-                  <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-status-success-ink)]">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-ink-subtle)]">
                     <CheckCircle2 className="h-4 w-4" /> Saved
                   </span>
                 ) : row.status === "READING" ? (

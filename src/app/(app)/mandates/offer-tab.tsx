@@ -65,7 +65,7 @@ function CandidateOfferCard({ row }: { row: CandidateRow }) {
               <p className="text-xs text-[var(--color-ink-subtle)]">{offer ? label(offer.status).toLowerCase() : "offer in progress"}</p>
             </div>
           </div>
-          {placed ? <Badge tone="success">Placed</Badge> : declined ? <Badge tone="neutral">{label(offer!.status)}</Badge> : null}
+          {placed ? <Badge>Placed</Badge> : declined ? <Badge>{label(offer!.status)}</Badge> : null}
         </div>
         {declined && offer?.declineOrWithdrawalReason ? <p className="text-sm text-[var(--color-ink-subtle)]">{offer.declineOrWithdrawalReason}</p> : null}
         <div className="flex gap-4">

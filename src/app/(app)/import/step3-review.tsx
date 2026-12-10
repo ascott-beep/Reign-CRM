@@ -329,7 +329,7 @@ function RowLine({
 
       <div className="flex items-center justify-end gap-2">
         {row.status === "ready" ? (
-          <Badge tone="success">Ready</Badge>
+          <Badge>Ready</Badge>
         ) : row.status === "duplicate" ? (
           <>
             <Select value={duplicateChoice} onValueChange={(v) => onDuplicateChoiceChange(v as DuplicateChoice)}>
@@ -349,7 +349,7 @@ function RowLine({
         ) : (
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             {row.errors.map((e) => (
-              <Badge key={e.fieldKey} tone="danger">
+              <Badge key={e.fieldKey}>
                 {findField(entityType, e.fieldKey)?.label ? `Fix ${findField(entityType, e.fieldKey)!.label.toLowerCase()}` : "Fix"}
               </Badge>
             ))}

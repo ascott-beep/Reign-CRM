@@ -3,11 +3,11 @@ import { Badge } from "@/components/ui/badge";
 
 type Status = "connected" | "not-connected" | "coming-soon" | "needs-attention";
 
-const STATUS_BADGE: Record<Status, { label: string; tone: "success" | "neutral" | "warning" }> = {
-  connected: { label: "Connected", tone: "success" },
-  "not-connected": { label: "Not connected", tone: "neutral" },
-  "coming-soon": { label: "Coming soon", tone: "neutral" },
-  "needs-attention": { label: "Needs attention", tone: "warning" },
+const STATUS_BADGE: Record<Status, { label: string }> = {
+  connected: { label: "Connected" },
+  "not-connected": { label: "Not connected" },
+  "coming-soon": { label: "Coming soon" },
+  "needs-attention": { label: "Needs attention" },
 };
 
 /** Round 4 screen 33 (R4SetConnections) — one row: icon, name + status, one line of detail, one control. */
@@ -38,7 +38,7 @@ export function ConnectionRow({
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-medium text-[var(--color-ink)]">{title}</h3>
-            <Badge tone={badge.tone}>{badge.label}</Badge>
+            <Badge>{badge.label}</Badge>
           </div>
           {detail ? <p className="mt-0.5 text-xs text-[var(--color-muted)]">{detail}</p> : null}
         </div>

@@ -258,7 +258,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             {dataQuality.map((d, i) => (
               <div key={d.label} className={`flex items-center justify-between gap-3 py-2.5 ${i > 0 ? "border-t border-[var(--color-line)]" : ""}`}>
                 <span className="flex items-center gap-3">
-                  <span className={`w-6 text-[15px] font-medium ${d.count > 0 ? "text-[var(--color-warn)]" : "text-[var(--color-ink)]"}`}>{d.count}</span>
+                  <span className="w-6 text-[15px] font-medium text-[var(--color-ink)]">{d.count}</span>
                   <span className="text-[13px] text-[var(--color-ink2)]">{d.label}</span>
                 </span>
                 {d.count > 0 ? (
@@ -266,7 +266,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                     <Link href={d.href}>Fix</Link>
                   </Button>
                 ) : (
-                  <Badge tone="success">All good</Badge>
+                  <Badge>All good</Badge>
                 )}
               </div>
             ))}

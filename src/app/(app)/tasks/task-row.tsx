@@ -68,12 +68,12 @@ export function TaskRow({ t, completed, onToggle }: { t: TaskWithLinks; complete
           ) : null}
         </div>
       </div>
-      <div className={`w-32 shrink-0 text-right text-[13px] ${overdue ? "text-[var(--color-warn)]" : "text-[var(--color-muted)]"}`}>
+      <div className="w-32 shrink-0 text-right text-[13px] text-[var(--color-muted)]">
         {overdue ? "Overdue · " : ""}
         {formatShortDate(t.dueDate)}
       </div>
       <div className="w-20 shrink-0 text-right">
-        {showPriority ? <Badge tone={t.priority === "URGENT" ? "warning" : "neutral"}>{label(t.priority)}</Badge> : null}
+        {showPriority ? <Badge>{label(t.priority)}</Badge> : null}
       </div>
     </div>
   );

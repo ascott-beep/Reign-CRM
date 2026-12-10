@@ -51,39 +51,39 @@ export function isCandidateInPlay(stage: CandidateProcessStage): boolean {
 }
 
 /** Plain-English "Where they are" status shown on the Candidates tab. */
-export function candidatePlainStatus(stage: CandidateProcessStage): { label: string; tone: "warning" | "success" | "neutral" } {
+export function candidatePlainStatus(stage: CandidateProcessStage): { label: string } {
   switch (stage) {
     case "CONTACT_REQUIRED":
-      return { label: "Not contacted yet", tone: "warning" };
+      return { label: "Not contacted yet" };
     case "CONTACTED":
-      return { label: "Awaiting reply", tone: "neutral" };
+      return { label: "Awaiting reply" };
     case "INTERESTED":
-      return { label: "Interested", tone: "neutral" };
+      return { label: "Interested" };
     case "FIRST_INTERVIEW":
-      return { label: "First interview", tone: "neutral" };
+      return { label: "First interview" };
     case "FURTHER_INTERVIEW":
-      return { label: "Second interview", tone: "neutral" };
+      return { label: "Second interview" };
     case "FINAL_INTERVIEW":
-      return { label: "Final interview", tone: "neutral" };
+      return { label: "Final interview" };
     case "PLACED":
-      return { label: "Placed", tone: "success" };
+      return { label: "Placed" };
     case "SOURCED":
     case "LONGLISTED":
-      return { label: "Longlist", tone: "neutral" };
+      return { label: "Longlist" };
     case "QUALIFIED":
-      return { label: "Qualified", tone: "neutral" };
+      return { label: "Qualified" };
     case "SUBMITTED":
-      return { label: "Submitted", tone: "neutral" };
+      return { label: "Submitted" };
     case "CLIENT_REVIEW":
-      return { label: "Awaiting client feedback", tone: "neutral" };
+      return { label: "Awaiting client feedback" };
     case "OFFER":
-      return { label: "Offer out", tone: "neutral" };
+      return { label: "Offer out" };
     case "ON_HOLD":
-      return { label: "On hold", tone: "neutral" };
+      return { label: "On hold" };
     case "REJECTED":
-      return { label: "Rejected", tone: "neutral" };
+      return { label: "Rejected" };
     case "WITHDRAWN":
-      return { label: "Withdrawn", tone: "neutral" };
+      return { label: "Withdrawn" };
   }
 }
 

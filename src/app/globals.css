@@ -46,6 +46,10 @@ body {
   --color-chip-strong-ink: #0c2139;
   --color-pos: #24704a;
   --color-pos-bg: #e2f2e9;
+  /* Round 11 Pack B item 1: the Overview figures are the one place besides
+     the Market signals tag that's still allowed colour -- its own fixed
+     green, not --color-pos (a status colour, used for "paid"/"placed" etc). */
+  --color-kpi-pos: #1f6b45;
   --color-warn: #b3300f;
   --color-warn-bg: #fdebe5;
   --color-neg: #a1260c;
@@ -148,6 +152,7 @@ body {
     --color-chip-strong-ink: #0c2139;
     --color-pos: #24704a;
     --color-pos-bg: #e2f2e9;
+    --color-kpi-pos: #1f6b45;
     --color-warn: #b3300f;
     --color-warn-bg: #fdebe5;
     --color-neg: #a1260c;
@@ -215,6 +220,7 @@ body {
     --color-chip-strong-ink: #bae1ff;
     --color-pos: #6fcf97;
     --color-pos-bg: #11301f;
+    --color-kpi-pos: #6fcf97;
     --color-warn: #ff8a66;
     --color-warn-bg: #3a1a10;
     --color-neg: #ff8a66;
@@ -256,6 +262,7 @@ body {
       --color-chip-strong-ink: #bae1ff;
       --color-pos: #6fcf97;
       --color-pos-bg: #11301f;
+      --color-kpi-pos: #6fcf97;
       --color-warn: #ff8a66;
       --color-warn-bg: #3a1a10;
       --color-neg: #ff8a66;

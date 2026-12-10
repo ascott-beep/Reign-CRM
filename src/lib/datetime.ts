@@ -15,24 +15,24 @@ export function formatInLondon(date: Date | string | number, pattern: string): s
   return formatInTimeZone(date, LONDON, pattern);
 }
 
-/** "27 Nov 2026" */
+/** "27th Nov 2026" */
 export function formatDate(date: Date | string | number): string {
-  return formatInLondon(date, "d MMM yyyy");
+  return formatInLondon(date, "do MMM yyyy");
 }
 
-/** "27 Nov" */
+/** "27th Nov" */
 export function formatShortDate(date: Date | string | number): string {
-  return formatInLondon(date, "d MMM");
+  return formatInLondon(date, "do MMM");
 }
 
-/** "27 November 2026" */
+/** "27th November 2026" */
 export function formatLongDate(date: Date | string | number): string {
-  return formatInLondon(date, "d MMMM yyyy");
+  return formatInLondon(date, "do MMMM yyyy");
 }
 
-/** "Mon 11 Jan 2027" — the date menu's own text input display (R6 screen 08). */
+/** "Mon 11th Jan 2027" — the date menu's own text input display (R6 screen 08). */
 export function formatDateMenu(date: Date | string | number): string {
-  return formatInLondon(date, "EEE d MMM yyyy");
+  return formatInLondon(date, "EEE do MMM yyyy");
 }
 
 /** "Nov 2026" */
@@ -40,9 +40,9 @@ export function formatMonthYear(date: Date | string | number): string {
   return formatInLondon(date, "MMM yyyy");
 }
 
-/** "Sun 29 Nov" -- Tasks quick add's "Task added for ..." toast (R6 T2). */
+/** "Sun 29th Nov" -- Tasks quick add's "Task added for ..." toast (R6 T2). */
 export function formatShortWeekdayDate(date: Date | string | number): string {
-  return formatInLondon(date, "EEE d MMM");
+  return formatInLondon(date, "EEE do MMM");
 }
 
 /** "14:05" */
@@ -50,14 +50,14 @@ export function formatTime(date: Date | string | number): string {
   return formatInLondon(date, "HH:mm");
 }
 
-/** "27 Nov 2026 14:05" */
+/** "27th Nov 2026 14:05" */
 export function formatDateTime(date: Date | string | number): string {
-  return formatInLondon(date, "d MMM yyyy HH:mm");
+  return formatInLondon(date, "do MMM yyyy HH:mm");
 }
 
-/** "27 Nov 2026, 14:05" */
+/** "27th Nov 2026, 14:05" */
 export function formatDateTimeComma(date: Date | string | number): string {
-  return formatInLondon(date, "d MMM yyyy, HH:mm");
+  return formatInLondon(date, "do MMM yyyy, HH:mm");
 }
 
 /** "Friday" */
@@ -65,9 +65,14 @@ export function formatWeekday(date: Date | string | number): string {
   return formatInLondon(date, "EEEE");
 }
 
-/** "Friday 27 November" */
+/** "Fri 11th" -- Overview's "Your week" box (B1), day column for anything other than today. */
+export function formatShortWeekdayOrdinal(date: Date | string | number): string {
+  return formatInLondon(date, "EEE do");
+}
+
+/** "Friday 27th November" */
 export function formatWeekdayDate(date: Date | string | number): string {
-  return formatInLondon(date, "EEEE d MMMM");
+  return formatInLondon(date, "EEEE do MMMM");
 }
 
 function londonDayKey(date: Date | string | number): string {
@@ -142,11 +147,11 @@ export function currentHourInLondon(): number {
   return Number(formatInLondon(new Date(), "H"));
 }
 
-/** "Today, 11:20" / "Yesterday, 16:02" / "24 Nov, 15:02" -- the Audit tab's "When" column (screen 17). */
+/** "Today, 11:20" / "Yesterday, 16:02" / "24th Nov, 15:02" -- the Audit tab's "When" column (screen 17). */
 export function formatAuditWhen(date: Date | string | number): string {
   if (isTodayInLondon(date)) return `Today, ${formatTime(date)}`;
   if (isYesterdayInLondon(date)) return `Yesterday, ${formatTime(date)}`;
-  return formatInLondon(date, "d MMM, HH:mm");
+  return formatInLondon(date, "do MMM, HH:mm");
 }
 
 /** "Today" / "Yesterday" / "3 days ago" / falls back to "27 Nov" past a week -- R6 screen 01 "With us" card's "Last contact". */

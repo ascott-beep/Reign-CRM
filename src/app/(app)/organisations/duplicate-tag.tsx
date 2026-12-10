@@ -9,7 +9,7 @@ export function OrganizationDuplicateTag({ organizationId, survivorId, survivorN
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}>
-        <Badge tone="warning">Duplicate · merge</Badge>
+        <Badge>Duplicate · merge</Badge>
       </button>
       {open ? <MergeOrganizationDialog survivorId={survivorId} duplicateId={organizationId} duplicateName={survivorName} onClose={() => setOpen(false)} /> : null}
     </>
