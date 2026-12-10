@@ -174,6 +174,7 @@ export function NotificationBell({ initialUnreadCount }: { initialUnreadCount: n
 function cnRow(unread: boolean) {
   return [
     "flex w-full items-start gap-3 border-t border-[var(--color-line)] px-4 py-3 text-left transition-colors first:border-t-0 hover:bg-[var(--color-active)]",
-    unread ? "bg-[var(--color-ai-bg)]" : "",
+    // Round 11 A6: unread uses the sidebar's own background, not the AI blue tint.
+    unread ? "bg-[var(--color-side)]" : "",
   ].join(" ");
 }
