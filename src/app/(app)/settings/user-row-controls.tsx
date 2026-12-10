@@ -50,10 +50,26 @@ export function UserRowMenu({
   otherActiveUsers: OtherUser[];
 }) {
   const [, startTransition] = useTransition();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
   const [editNameOpen, setEditNameOpen] = useState(false);
   const [copyLinkUrl, setCopyLinkUrl] = useState<string | null>(null);
   const { showToast } = useToast();
+
+  /**
+   * Round 11 A8 fix -- preventDefault (to stop Radix auto-closing the menu
+   * before the deferred setTimeout ran) left the DropdownMenu's own open
+   * state true while a dialog opened on top of it, and the two portals'
+   * stacking order put the still-open menu ON TOP of the dialog, silently
+   * swallowing clicks meant for it ("nothing happens, menu stays open").
+   * Closing the menu here, in the same handler, instead of leaving Radix to
+   * do it implicitly, is what every item below now does before opening
+   * anything else.
+   */
+  function openAfterMenuCloses(action: () => void) {
+    setMenuOpen(false);
+    setTimeout(action, 0);
+  }
 
   async function openCopyInviteLink() {
     try {
@@ -65,7 +81,7 @@ export function UserRowMenu({
   }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -79,7 +95,7 @@ export function UserRowMenu({
         <DropdownMenuItem
           onSelect={(e) => {
             e.preventDefault();
-            setTimeout(() => setEditNameOpen(true), 0);
+            openAfterMenuCloses(() => setEditNameOpen(true));
           }}
         >
           Edit
@@ -91,7 +107,7 @@ export function UserRowMenu({
             <DropdownMenuItem
               onSelect={(e) => {
                 e.preventDefault();
-                setTimeout(openCopyInviteLink, 0);
+                openAfterMenuCloses(openCopyInviteLink);
               }}
             >
               Copy invite link
@@ -116,7 +132,7 @@ export function UserRowMenu({
               disabled={otherActiveUsers.length === 0}
               onSelect={(e) => {
                 e.preventDefault();
-                setTimeout(() => setReassignOpen(true), 0);
+                openAfterMenuCloses(() => setReassignOpen(true));
               }}
             >
               Reassign open work
