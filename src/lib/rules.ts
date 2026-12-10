@@ -296,19 +296,6 @@ export function candidateNextStepFallback(stage: CandidateProcessStage, candidat
   }
 }
 
-/** True when the stage-based fallback next step (no linked task) is itself something to chase, shown in --warn. */
-export function candidateNextStepFallbackUrgent(stage: CandidateProcessStage): boolean {
-  return ["CONTACT_REQUIRED", "SUBMITTED", "CLIENT_REVIEW", "FIRST_INTERVIEW", "FURTHER_INTERVIEW", "FINAL_INTERVIEW"].includes(stage);
-}
-
-// ---------------------------------------------------------------------------
-// Next action / status dot (opportunities, mandates, candidate processes)
-// ---------------------------------------------------------------------------
-//
-// The dot itself lives in components/ui/next-action-dot.tsx and
-// lib/next-action-status.ts (built in Phase 1) — use nextActionStatus()
-// from there for status-dot tone, not a second copy of this rule here.
-
 /** Days at this stage = today minus the date of the latest stage change. */
 export function daysAtStage(stageEnteredAt: Date, now: Date = new Date()): number {
   const ms = now.getTime() - stageEnteredAt.getTime();

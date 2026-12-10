@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
-import { NextActionDot } from "@/components/ui/next-action-dot";
 import { TaskRowActions } from "@/app/(app)/tasks/task-row-actions";
-import { nextActionStatus } from "@/lib/next-action-status";
 import { formatDate } from "@/lib/datetime";
 
 export type NextUpTask = { id: string; title: string; dueDate: Date; status: string; assigneeName: string };
@@ -31,10 +29,8 @@ export function NextUpCard({ tasks, newTaskHref }: { tasks: NextUpTask[]; newTas
           <p className="pb-2 text-sm text-[var(--color-ink-subtle)]">No next action scheduled.</p>
         ) : (
           tasks.map((task) => {
-            const status = nextActionStatus(task.dueDate);
             return (
               <div key={task.id} className="flex items-center gap-3 border-t border-[var(--color-line)] py-2.5 first:border-t-0 first:pt-0">
-                <NextActionDot status={status} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-[var(--color-ink)]">{task.title}</p>
                   <p className="text-xs text-[var(--color-ink-subtle)]">

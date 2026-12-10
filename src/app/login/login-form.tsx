@@ -11,11 +11,10 @@ import { loginErrorMessage } from "./error-message";
 
 const initialState: LoginState = {};
 
-/** Round 4 screen 46 note: on Sign in, Google/Microsoft stay BELOW the email/password form (the opposite order to Accept invite, where there's no password yet). */
-export function LoginForm({ providers, error }: { providers: { google: boolean; microsoft: boolean }; error?: string }) {
+/** Round 4 screen 46 note: on Sign in, Google/Microsoft stay BELOW the email/password form (the opposite order to Accept invite, where there's no password yet). Round 11 A4: both buttons always show, configured or not. */
+export function LoginForm({ error }: { error?: string }) {
   const [state, formAction, pending] = useActionState(loginAction, initialState);
   const errorMessage = state.error ?? loginErrorMessage(error);
-  const showOAuth = providers.google || providers.microsoft;
 
   return (
     <div className="flex w-[400px] flex-col gap-4 rounded-[10px] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-8 shadow-[var(--shadow-md)]">
@@ -42,14 +41,12 @@ export function LoginForm({ providers, error }: { providers: { google: boolean; 
           {pending ? "Signing in…" : "Sign in"}
         </Button>
       </form>
-      {showOAuth ? (
-        <div className="flex items-center gap-3.5 text-[12.5px] text-[var(--color-ink-subtle)]">
-          <span className="h-px flex-1 bg-[var(--color-border-strong)]" />
-          or
-          <span className="h-px flex-1 bg-[var(--color-border-strong)]" />
-        </div>
-      ) : null}
-      <OAuthButtonGroup providers={providers} />
+      <div className="flex items-center gap-3.5 text-[12.5px] text-[var(--color-ink-subtle)]">
+        <span className="h-px flex-1 bg-[var(--color-border-strong)]" />
+        or
+        <span className="h-px flex-1 bg-[var(--color-border-strong)]" />
+      </div>
+      <OAuthButtonGroup />
     </div>
   );
 }

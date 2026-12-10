@@ -18,8 +18,7 @@ import { formatMoney } from "@/lib/utils";
 import { noticePeriodDisplayLabel } from "@/lib/notice-period";
 import { getPersonTimeline } from "@/lib/timeline";
 import { formatDateTime } from "@/lib/datetime";
-import { candidateNextStepFallback, candidateNextStepFallbackUrgent, LIVE_MANDATE_STATUSES, mandateStatusLabel } from "@/lib/rules";
-import { nextActionStatus } from "@/lib/next-action-status";
+import { candidateNextStepFallback, LIVE_MANDATE_STATUSES, mandateStatusLabel } from "@/lib/rules";
 import { MergeButton } from "../merge-button";
 import { AddToMandateDialog, type MandateOption } from "../add-to-mandate-dialog";
 import { PersonOverflowMenu } from "./person-overflow-menu";
@@ -221,10 +220,8 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
   const searchRows = processes.map((p) => {
     const status = searchStatus(p.stage, p.mandate.status);
     const notProgressed = status.label === "Not progressed";
-    const dotStatus = nextActionStatus(p.primaryNextTask?.dueDate ?? null);
     const nextStepText = notProgressed ? "" : (p.primaryNextTask?.title ?? candidateNextStepFallback(p.stage, person.firstName) ?? "");
-    const nextStepUrgent = !notProgressed && (dotStatus === "overdue" || (!p.primaryNextTask && candidateNextStepFallbackUrgent(p.stage)));
-    return { process: p, status, nextStepText, nextStepUrgent };
+    return { process: p, status, nextStepText };
   });
 
   const company = currentCompany(person);
@@ -300,7 +297,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
                 <TableCell>
                   <Badge tone={r.status.tone}>{r.status.label}</Badge>
                 </TableCell>
-                <TableCell className={r.nextStepUrgent ? "text-[var(--color-warn)]" : undefined}>{r.nextStepText}</TableCell>
+                <TableCell>{r.nextStepText}</TableCell>
               </TableRow>
             ))}
           </TableBody>

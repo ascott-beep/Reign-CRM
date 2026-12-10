@@ -65,9 +65,15 @@ export function QuickCreate({ collapsed = false }: { collapsed?: boolean }) {
             <Plus className="h-[14px] w-[14px]" />
           </Button>
         ) : (
-          <Button className="flex-1 justify-start">
-            <Plus className="h-[14px] w-[14px]" />
-            New
+          // Round 11 A3: pl-[10px] (no border here, so no +1px needed),
+          // icon centred in an 18px box, 11px gap, word line height 18px --
+          // overriding the Button default [&_svg]:size-[14px] on this one
+          // button only, not the shared component.
+          <Button className="flex-1 justify-start gap-[11px] pl-[10px] [&_svg]:size-4">
+            <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center">
+              <Plus />
+            </span>
+            <span className="leading-[18px]">New</span>
           </Button>
         )}
       </DropdownMenuTrigger>

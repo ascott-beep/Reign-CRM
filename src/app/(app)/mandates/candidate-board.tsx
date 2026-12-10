@@ -14,12 +14,10 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
-import { NextActionDot } from "@/components/ui/next-action-dot";
 import { BoardColumn } from "@/components/ui/board-column";
 import { BoardCard } from "@/components/ui/board-card";
 import { CANDIDATE_BOARD_COLUMNS, candidateBoardColumn, candidatePlainStatus, type CandidateBoardColumn } from "@/lib/rules";
 import { cn } from "@/lib/utils";
-import type { NextActionStatus } from "@/lib/next-action-status";
 import { changeProcessStageAction } from "./candidate-process-actions";
 import { ProcessStageDialog, type ProcessStageDialogResult } from "./process-stage-dialog";
 import { ProcessDetailDialog } from "./process-detail-dialog";
@@ -33,7 +31,6 @@ export type BoardCandidate = {
   candidateCompany: string | null;
   stage: CandidateProcessStage;
   nextStepText: string | null;
-  nextActionStatus: NextActionStatus;
 };
 
 /** The raw stage used when a candidate is dropped into (or moved to) a column that groups several stored stages. */
@@ -78,12 +75,7 @@ function Card({ c, onOpenDetail }: { c: BoardCandidate; onOpenDetail: (id: strin
       onClick={handleClick}
       isDragging={isDragging}
       draggingClassName="opacity-40"
-      footer={
-        <>
-          <span className="truncate">{c.nextStepText ?? "No next step"}</span>
-          <NextActionDot status={c.nextActionStatus} />
-        </>
-      }
+      footer={<span className="truncate">{c.nextStepText ?? "No next step"}</span>}
       footerClassName="text-xs text-[var(--color-ink2)]"
     >
       <div className="flex items-start justify-between gap-2">

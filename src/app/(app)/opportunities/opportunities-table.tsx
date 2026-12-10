@@ -1,7 +1,5 @@
 import Link from "next/link";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { NextActionDot } from "@/components/ui/next-action-dot";
-import type { NextActionStatus } from "@/lib/next-action-status";
 import { formatMoney, cn } from "@/lib/utils";
 
 export type OpportunityListRow = {
@@ -15,7 +13,6 @@ export type OpportunityListRow = {
   ownerName: string;
   daysAtStage: number;
   nextStepText: string | null;
-  nextActionStatus: NextActionStatus;
 };
 
 const GRID = "grid grid-cols-[minmax(0,1.6fr)_140px_120px_120px_120px_110px_minmax(0,1.3fr)] items-center gap-5";
@@ -59,12 +56,7 @@ export function OpportunitiesTable({ rows }: { rows: OpportunityListRow[] }) {
             {r.daysAtStage} day{r.daysAtStage === 1 ? "" : "s"}
           </span>
           <span className="truncate text-[13.5px] text-[var(--color-ink2)]">{r.ownerName}</span>
-          <span className="flex items-center gap-2">
-            <NextActionDot status={r.nextActionStatus} />
-            <span className={cn("truncate text-[13.5px]", r.nextActionStatus === "overdue" || !r.nextStepText ? "text-[var(--color-warn)]" : "text-[var(--color-ink2)]")}>
-              {r.nextStepText ?? "No next step set"}
-            </span>
-          </span>
+          <span className="truncate text-[13.5px] text-[var(--color-ink2)]">{r.nextStepText ?? "No next step set"}</span>
         </Link>
       ))}
     </div>

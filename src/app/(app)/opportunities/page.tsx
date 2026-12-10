@@ -4,7 +4,6 @@ import { requireUser } from "@/lib/permissions";
 import { opportunityViewWhere } from "@/lib/saved-views";
 import { PageHeader } from "@/components/shell/page-header";
 import { FixBanner } from "@/components/shell/fix-banner";
-import { nextActionStatus } from "@/lib/next-action-status";
 import { formatConvertedMoney, convertedLabel } from "@/lib/utils";
 import { label } from "@/lib/labels";
 import { normalizeExchangeRates, convertedTotal } from "@/lib/currency";
@@ -116,7 +115,6 @@ export default async function OpportunitiesPage({
     weightedValue: weightedOpportunityValue(o),
     contactName: o.leadContactPerson ? `${o.leadContactPerson.firstName} ${o.leadContactPerson.lastName}` : null,
     contactRole: o.leadContactPerson?.clientContactProfile?.roleAtFirm ? label(o.leadContactPerson.clientContactProfile.roleAtFirm) : null,
-    nextActionStatus: nextActionStatus(o.primaryNextTask?.dueDate),
   }));
 
   const closedOpportunities: ClosedOpportunity[] = closedOpportunitiesRaw.map((o) => ({
@@ -141,7 +139,6 @@ export default async function OpportunitiesPage({
     ownerName: `${o.owner.firstName} ${o.owner.lastName}`,
     daysAtStage: daysAtStage(o.stageEnteredAt),
     nextStepText: o.primaryNextTask?.title ?? null,
-    nextActionStatus: nextActionStatus(o.primaryNextTask?.dueDate),
   }));
 
   return (

@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { configuredOAuthProviders } from "@/lib/oauth-providers";
 import { AuthShell } from "@/components/brand/auth-shell";
 import { findValidPasswordToken, findPasswordTokenRecord } from "@/lib/password-tokens";
 import { getInviter } from "@/lib/invites";
@@ -23,10 +22,9 @@ export default async function SetPasswordPage({
 
   if (record && token) {
     if (purpose === "invite") {
-      const [workspace, inviter, providers] = await Promise.all([
+      const [workspace, inviter] = await Promise.all([
         prisma.workspace.findUniqueOrThrow({ where: { id: record.user.workspaceId }, select: { name: true } }),
         getInviter(record.userId),
-        Promise.resolve(configuredOAuthProviders()),
       ]);
       return (
         <AuthShell>
@@ -39,7 +37,6 @@ export default async function SetPasswordPage({
             workspaceName={workspace.name}
             inviterName={inviter ? `${inviter.firstName} ${inviter.lastName}` : null}
             roleLabel={ROLE_SHORT_LABEL[record.user.role] ?? record.user.role}
-            providers={providers}
           />
         </AuthShell>
       );

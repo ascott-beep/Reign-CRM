@@ -20,9 +20,7 @@ export type CandidateRow = {
   step: number; // 1-6
   fit: string | null;
   nextStepText: string | null;
-  /** The actual due date behind nextStepText, when there's a real task — only this gets coloured red when overdue. */
   nextStepDueDate: Date | null;
-  nextStepUrgent: boolean;
   /** Rejected / withdrawn / on hold — hidden behind "Show" by default. */
   hidden: boolean;
 };
@@ -56,7 +54,7 @@ function Row({ r, onOpenDetail, onExit }: { r: CandidateRow; onOpenDetail: (id: 
           {r.nextStepDueDate ? (
             <>
               {" · "}
-              <span className={r.nextStepUrgent ? "text-[var(--color-warn)]" : "text-[var(--color-ink-subtle)]"}>{formatShortDate(r.nextStepDueDate)}</span>
+              <span className="text-[var(--color-ink-subtle)]">{formatShortDate(r.nextStepDueDate)}</span>
             </>
           ) : null}
         </span>

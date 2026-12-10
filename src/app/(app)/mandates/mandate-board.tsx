@@ -5,10 +5,8 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { MoreHorizontal, Pencil } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { NextActionDot } from "@/components/ui/next-action-dot";
 import { BoardColumn } from "@/components/ui/board-column";
 import { BoardCard } from "@/components/ui/board-card";
-import type { NextActionStatus } from "@/lib/next-action-status";
 import { MANDATE_LIVE_BOARD_COLUMNS, type MandateLiveBoardColumn } from "@/lib/rules";
 
 export type BoardMandate = {
@@ -18,7 +16,6 @@ export type BoardMandate = {
   column: MandateLiveBoardColumn;
   organizationName: string;
   cardLine: string;
-  nextActionStatus: NextActionStatus;
 };
 
 /**
@@ -61,12 +58,7 @@ function Card({ m }: { m: BoardMandate }) {
   return (
     <BoardCard
       onClick={() => router.push(`/mandates/${m.id}`)}
-      footer={
-        <>
-          <span className="truncate">{m.cardLine}</span>
-          <NextActionDot status={m.nextActionStatus} />
-        </>
-      }
+      footer={<span className="truncate">{m.cardLine}</span>}
       footerClassName="text-[13.5px] text-[var(--color-ink2)]"
     >
       <div className="flex items-start justify-between gap-2">

@@ -1,6 +1,4 @@
 import Link from "next/link";
-import { NextActionDot } from "@/components/ui/next-action-dot";
-import type { NextActionStatus } from "@/lib/next-action-status";
 import { cn } from "@/lib/utils";
 
 export type MandateListRow = {
@@ -14,7 +12,6 @@ export type MandateListRow = {
   candidateCount: number;
   candidateSummary: string;
   nextStepText: string | null;
-  nextActionStatus: NextActionStatus;
   ownerName: string;
 };
 
@@ -52,20 +49,13 @@ export function MandatesList({ rows }: { rows: MandateListRow[] }) {
           </span>
           <span>
             <span className="block text-[13.5px]">{r.stageLabel}</span>
-            <span className={cn("mt-0.5 block text-xs", r.targetDatePassed ? "text-[var(--color-warn)]" : "text-[var(--color-muted)]")}>
-              {r.targetDatePassed ? "Target date passed" : r.stepLabel}
-            </span>
+            <span className="mt-0.5 block text-xs text-[var(--color-muted)]">{r.targetDatePassed ? "Target date passed" : r.stepLabel}</span>
           </span>
           <span className="truncate text-[13.5px] text-[var(--color-ink2)]">
             {r.candidateCount} candidate{r.candidateCount === 1 ? "" : "s"}
             {r.candidateSummary ? ` · ${r.candidateSummary}` : ""}
           </span>
-          <span className="flex items-center gap-2">
-            <NextActionDot status={r.nextActionStatus} />
-            <span className={cn("truncate text-[13.5px]", r.nextActionStatus === "overdue" || !r.nextStepText ? "text-[var(--color-warn)]" : "text-[var(--color-ink2)]")}>
-              {r.nextStepText ?? "No next step set"}
-            </span>
-          </span>
+          <span className="truncate text-[13.5px] text-[var(--color-ink2)]">{r.nextStepText ?? "No next step set"}</span>
           <span className="truncate text-[13.5px] text-[var(--color-ink2)]">{r.ownerName}</span>
         </Link>
       ))}
