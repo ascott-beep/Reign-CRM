@@ -16,7 +16,13 @@ Work on a branch called round-10. Open a pull request. Don't merge to main witho
 7. Stonebridge Travel Group's Leadership tab says "No people linked", but Nadia Hassan (Chief Executive Officer) is at Stonebridge. Check every organisation: the Leadership tab must list the people linked to it.
 8. People list in a narrow window (about 670px wide): the Name and Organisation columns collapse, names disappear and the column headings overlap ("NameOrganisationType"). Below the width where every column fits, hide Fit, Live processes and Owner first, and never squash Name below 160px.
 
-## 3. New address: atlas.reign.partners
+## 3. Users
+
+9a. Atlas has two users and only two: Adam Scott and Yagmur Demir. Change their sign-in emails on production: adam@reign.partners becomes ascott@reign.partners, and yagmur@reign.partners becomes yozkan@reign.partners. Both stay Admin. Keep their records, ownership and history. Take a Neon backup first. Adam has approved this.
+9b. Settings, Users: let an admin change a user's name and email (a ⋯ menu on each row with Edit). Settings, My profile: remove the line "Your sign-in. Ask an admin to change it."
+9c. Overview still lists the deleted "Adam Scott" candidate under "Candidates waiting on you". Deleted records must not show anywhere outside Recently deleted.
+
+## 3b. New address: atlas.reign.partners
 
 9. atlas.reign.partners is added to the Vercel project and pointed at GoDaddy. Set NEXT_PUBLIC_APP_URL to https://atlas.reign.partners for Production. Make crm.reign.partners send people to atlas.reign.partners (permanent redirect, keep the rest of the address). Check emails, invite links and password reset links all use the new address.
 
