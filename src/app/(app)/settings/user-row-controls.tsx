@@ -24,6 +24,7 @@ import {
   sendPasswordResetToUserAction,
   reassignOpenWorkAction,
   updateUserAction,
+  getFreshInviteLinkAction,
 } from "./actions";
 
 type OtherUser = { id: string; firstName: string; lastName: string };
@@ -51,6 +52,17 @@ export function UserRowMenu({
   const [, startTransition] = useTransition();
   const [reassignOpen, setReassignOpen] = useState(false);
   const [editNameOpen, setEditNameOpen] = useState(false);
+  const { showToast } = useToast();
+
+  async function copyInviteLink() {
+    try {
+      const url = await getFreshInviteLinkAction(userId);
+      await navigator.clipboard.writeText(url);
+      showToast({ kind: "success", title: "Invite link copied" });
+    } catch (e) {
+      showToast({ kind: "error", title: e instanceof Error ? e.message : "Could not copy the invite link." });
+    }
+  }
 
   return (
     <DropdownMenu>
@@ -76,6 +88,7 @@ export function UserRowMenu({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => startTransition(() => resendInviteAction(userId))}>Resend invite</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => startTransition(copyInviteLink)}>Copy invite link</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => startTransition(() => cancelInviteAction(userId))} className="text-[var(--color-warn)]">
               Cancel invite
             </DropdownMenuItem>
