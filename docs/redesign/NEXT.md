@@ -12,3 +12,13 @@
 - Gmail connector.
 - Calendar connector.
 - Change the address from crm.reign.partners to atlas.reign.partners, so it no longer says crm.
+
+# Later (agreed, not in Round 11)
+- Hidden candidates sourcing per mandate (Round 11 list item 72).
+- CSV import template with exact columns for Adam's partner (item 35).
+- More Intelligence automations: UK, Germany.
+- Real-time Gmail push (GMAIL_PUBSUB_TOPIC) if the 5-minute sync isn't enough.
+- Connect Microsoft sign-in (button goes live in Round 11, connection later).
+- Paywalled sources (FD, full Unquote) only if Reign subscribes.
+- Adam to turn on two-factor sign-in for Vercel.
+- Wipe demo data before full live use (Adam's call).
