@@ -28,18 +28,6 @@ function statusOf(u: { passwordHash: string | null; active: boolean }): UserStat
   return u.active ? "ACTIVE" : "DEACTIVATED";
 }
 
-const STATUS_DOT: Record<UserStatus, string> = {
-  ACTIVE: "bg-[var(--color-pos)]",
-  INVITED: "bg-[var(--color-warn)]",
-  DEACTIVATED: "bg-[var(--color-muted)]",
-};
-
-const STATUS_TEXT: Record<UserStatus, string> = {
-  ACTIVE: "text-[var(--color-ink)]",
-  INVITED: "text-[var(--color-warn)]",
-  DEACTIVATED: "text-[var(--color-muted)]",
-};
-
 function statusText(u: { passwordHash: string | null; lastLoginAt: Date | null; createdAt: Date }, status: UserStatus): string {
   if (status === "INVITED") return `Invited ${formatRelativeToNowStrict(u.createdAt, { addSuffix: true })}`;
   if (status === "DEACTIVATED") return "Deactivated";
@@ -103,10 +91,7 @@ export default async function SettingsUsersPage() {
               <span className="@max-[380px]:hidden">
                 <UserRoleSelect userId={u.id} role={u.role} disabled={!u.active} />
               </span>
-              <span className={cn("@max-[550px]:hidden flex items-center gap-1.5", STATUS_TEXT[status])}>
-                <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", STATUS_DOT[status])} />
-                {statusText(u, status)}
-              </span>
+              <span className="@max-[550px]:hidden text-[var(--color-ink2)]">{statusText(u, status)}</span>
               <span className="@max-[750px]:hidden truncate text-[var(--color-ink2)]">{lastSignedInText(u, emailConfigured)}</span>
               <UserRowMenu
                 userId={u.id}

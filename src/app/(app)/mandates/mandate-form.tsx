@@ -494,9 +494,7 @@ export function MandateForm({
 
       <div className="mx-auto flex w-full max-w-[760px] items-center justify-between gap-2">
         {isEdit && unsavedCount > 0 ? (
-          <p className="flex items-center gap-1.5 text-[13px] text-[var(--color-ink-subtle)]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-warn)]" /> {unsavedCount} unsaved change{unsavedCount === 1 ? "" : "s"}
-          </p>
+          <p className="text-[13px] text-[var(--color-ink-subtle)]">{unsavedCount} unsaved change{unsavedCount === 1 ? "" : "s"}</p>
         ) : (
           <span />
         )}
