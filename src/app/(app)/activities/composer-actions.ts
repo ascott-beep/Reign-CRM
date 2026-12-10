@@ -159,6 +159,39 @@ export async function toggleActivityPrivateAction(activityId: string) {
   activity.mandates.forEach((m) => revalidatePath(`/mandates/${m.mandateId}`));
 }
 
+/** Round 10 item 5 "Edit" on a timeline note/email/call/meeting -- subject, when it happened, and its notes text. A CALL with a structured AI summary keeps that summary untouched here (only subject/when are editable); its own text comes from `plainSummary`/`notes` for every other type, including a plain-text CALL. */
+export async function updateActivityAction(activityId: string, input: { subject?: string | null; occurredAt?: string; summary?: string | null }) {
+  const user = await requireUser();
+  if (!canMutate(user.role)) throw new PermissionError();
+
+  const activity = await prisma.activity.findFirstOrThrow({
+    where: { id: activityId, workspaceId: user.workspaceId },
+    select: {
+      type: true,
+      people: { select: { personId: true } },
+      organizations: { select: { organizationId: true } },
+      opportunities: { select: { opportunityId: true } },
+      mandates: { select: { mandateId: true } },
+    },
+  });
+
+  await prisma.activity.update({
+    where: { id: activityId },
+    data: {
+      ...(input.subject !== undefined ? { subject: input.subject || null } : {}),
+      ...(input.occurredAt !== undefined ? { occurredAt: new Date(input.occurredAt) } : {}),
+      ...(input.summary !== undefined
+        ? { summary: input.summary || null, ...(activity.type === "NOTE" ? { fullNotes: input.summary || null } : {}) }
+        : {}),
+    },
+  });
+
+  activity.people.forEach((p) => revalidatePath(`/people/${p.personId}`));
+  activity.organizations.forEach((o) => revalidatePath(`/organisations/${o.organizationId}`));
+  activity.opportunities.forEach((o) => revalidatePath(`/opportunities/${o.opportunityId}`));
+  activity.mandates.forEach((m) => revalidatePath(`/mandates/${m.mandateId}`));
+}
+
 export async function submitComposerNoteAction(input: { notes: string; assignedUserId: string; link: ComposerLinkContext }) {
   const user = await requireUser();
   if (!canMutate(user.role)) throw new PermissionError();

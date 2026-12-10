@@ -24,8 +24,12 @@ import { formatTime, formatDateTimeComma, isTodayInLondon, isYesterdayInLondon }
 import { cn } from "@/lib/utils";
 import { label } from "@/lib/labels";
 import { ActivityPrivacyToggle } from "@/components/ui/activity-privacy-toggle";
+import { TimelineItemMenu } from "@/components/ui/timeline-item-menu";
 import { CvFullscreenPreviewDialog } from "@/app/(app)/people/[id]/cv-preview-dialog";
 import type { TimelineItem } from "@/lib/timeline";
+
+/** Round 10 item 5 -- the ⋯ menu (Edit/Delete) applies to the activity types the brief names: note, email, call, meeting. Other activity types (e.g. a synced calendar update) aren't user-authored the same way, so they're left alone. */
+const MENU_ACTIVITY_TYPES = new Set(["NOTE", "EMAIL", "CALL", "MEETING"]);
 
 const ACTIVITY_ICONS: Record<string, LucideIcon> = {
   CALL: Phone,
@@ -182,7 +186,21 @@ function TimelineRow({ item }: { item: TimelineItem }) {
                 item.canTogglePrivacy ? <ActivityPrivacyToggle activityId={item.id} isPrivate={item.private} /> : <Lock className="h-3 w-3 text-[var(--color-ink-subtle)]" />
               ) : null}
             </p>
-            <span className="shrink-0 text-xs text-[var(--color-ink-subtle)]">{friendlyDate(item.date)}</span>
+            <span className="flex shrink-0 items-center gap-1 text-xs text-[var(--color-ink-subtle)]">
+              {friendlyDate(item.date)}
+              {MENU_ACTIVITY_TYPES.has(item.activityType) ? (
+                <TimelineItemMenu
+                  activityId={item.id}
+                  activityType={item.activityType}
+                  subject={item.subject}
+                  summary={item.summary}
+                  date={item.date}
+                  hasStructuredSummary={callSummary !== null && !callSummary.raw}
+                  canEdit={item.canEdit}
+                  canDelete={item.canDelete}
+                />
+              ) : null}
+            </span>
           </div>
           {item.activityType === "CALL" && item.summary ? (
             <CallActivityRow item={item} parsed={callSummary} plainSummary={item.summary} />

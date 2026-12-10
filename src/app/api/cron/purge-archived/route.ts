@@ -28,6 +28,7 @@ const PURGE_MODELS = [
   { type: "PERSON", model: prisma.person, entityType: "Person" },
   { type: "MANDATE", model: prisma.mandate, entityType: "Mandate" },
   { type: "OPPORTUNITY", model: prisma.opportunity, entityType: "Opportunity" },
+  { type: "ACTIVITY", model: prisma.activity, entityType: "Activity" },
 ] as const;
 
 /**

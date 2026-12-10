@@ -1,8 +1,9 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@prisma/client";
+import type { Prisma, UserRole } from "@prisma/client";
 import { label } from "@/lib/labels";
 import { candidateStageLabel, mandateStatusLabel } from "@/lib/rules";
+import { canMutate } from "@/lib/permission-rules";
 
 export type TimelineItem =
   | {
@@ -19,6 +20,9 @@ export type TimelineItem =
       canTogglePrivacy: boolean;
       /** Round 8 Part E -- set only for a CALL activity that has a transcript attached. */
       transcriptDocumentId: string | null;
+      /** Round 10 item 5 -- the ⋯ menu's Edit/Delete, gated the same way as the record ⋯ menus (canMutate / admin-only). */
+      canEdit: boolean;
+      canDelete: boolean;
     }
   | {
       kind: "task";
@@ -53,7 +57,7 @@ const ACTIVITY_INCLUDE = { createdBy: true, people: { include: { person: true } 
 type ActivityWithPeople = Prisma.ActivityGetPayload<{ include: typeof ACTIVITY_INCLUDE }>;
 
 /** Round 2 section 7 "Private flag per email: other users see 'Email with <name>' without the content." */
-function mapActivity(activity: ActivityWithPeople, viewerId: string): TimelineItem {
+function mapActivity(activity: ActivityWithPeople, viewerId: string, viewerRole: UserRole): TimelineItem {
   const canTogglePrivacy = viewerId === activity.assignedOwnerId || viewerId === activity.createdById;
   const redact = activity.type === "EMAIL" && activity.private && !canTogglePrivacy;
   const withNames = activity.people.map((p) => `${p.person.firstName} ${p.person.lastName}`).join(", ");
@@ -71,14 +75,16 @@ function mapActivity(activity: ActivityWithPeople, viewerId: string): TimelineIt
     private: activity.private,
     canTogglePrivacy,
     transcriptDocumentId: activity.transcriptDocumentId,
+    canEdit: canMutate(viewerRole),
+    canDelete: viewerRole === "ADMIN",
   };
 }
 
 /** Opportunity-specific for now — extend with mandate/person/org variants as those pages adopt the same timeline. */
-export async function getOpportunityTimeline(opportunityId: string, viewerId: string): Promise<TimelineItem[]> {
+export async function getOpportunityTimeline(opportunityId: string, viewerId: string, viewerRole: UserRole): Promise<TimelineItem[]> {
   const [activityLinks, taskLinks, stageHistory, documentLinks] = await Promise.all([
     prisma.activityOpportunity.findMany({
-      where: { opportunityId },
+      where: { opportunityId, activity: { archivedAt: null } },
       include: { activity: { include: ACTIVITY_INCLUDE } },
     }),
     // Round 3 item 4: History is for what's done — an open task belongs only in Focus
@@ -98,7 +104,7 @@ export async function getOpportunityTimeline(opportunityId: string, viewerId: st
   ]);
 
   const items: TimelineItem[] = [
-    ...activityLinks.map((l) => mapActivity(l.activity, viewerId)),
+    ...activityLinks.map((l) => mapActivity(l.activity, viewerId, viewerRole)),
     ...taskLinks.map((l): TimelineItem => ({
       kind: "task",
       id: l.task.id,
@@ -129,10 +135,10 @@ export async function getOpportunityTimeline(opportunityId: string, viewerId: st
   return items.sort((a, b) => b.date.getTime() - a.date.getTime());
 }
 
-export async function getPersonTimeline(personId: string, viewerId: string): Promise<TimelineItem[]> {
+export async function getPersonTimeline(personId: string, viewerId: string, viewerRole: UserRole): Promise<TimelineItem[]> {
   const [activityLinks, taskLinks, candidateStageHistory] = await Promise.all([
     prisma.activityPerson.findMany({
-      where: { personId },
+      where: { personId, activity: { archivedAt: null } },
       include: { activity: { include: ACTIVITY_INCLUDE } },
       take: 50,
     }),
@@ -153,7 +159,7 @@ export async function getPersonTimeline(personId: string, viewerId: string): Pro
   ]);
 
   const items: TimelineItem[] = [
-    ...activityLinks.map((l) => mapActivity(l.activity, viewerId)),
+    ...activityLinks.map((l) => mapActivity(l.activity, viewerId, viewerRole)),
     ...taskLinks.map((l): TimelineItem => ({
       kind: "task",
       id: l.task.id,
@@ -177,10 +183,10 @@ export async function getPersonTimeline(personId: string, viewerId: string): Pro
   return items.sort((a, b) => b.date.getTime() - a.date.getTime());
 }
 
-export async function getOrganizationTimeline(organizationId: string, viewerId: string): Promise<TimelineItem[]> {
+export async function getOrganizationTimeline(organizationId: string, viewerId: string, viewerRole: UserRole): Promise<TimelineItem[]> {
   const [activityLinks, taskLinks] = await Promise.all([
     prisma.activityOrganization.findMany({
-      where: { organizationId },
+      where: { organizationId, activity: { archivedAt: null } },
       include: { activity: { include: ACTIVITY_INCLUDE } },
       take: 50,
     }),
@@ -192,7 +198,7 @@ export async function getOrganizationTimeline(organizationId: string, viewerId: 
   ]);
 
   const items: TimelineItem[] = [
-    ...activityLinks.map((l) => mapActivity(l.activity, viewerId)),
+    ...activityLinks.map((l) => mapActivity(l.activity, viewerId, viewerRole)),
     ...taskLinks.map((l): TimelineItem => ({
       kind: "task",
       id: l.task.id,
@@ -207,10 +213,10 @@ export async function getOrganizationTimeline(organizationId: string, viewerId: 
   return items.sort((a, b) => b.date.getTime() - a.date.getTime());
 }
 
-export async function getMandateTimeline(mandateId: string, viewerId: string): Promise<TimelineItem[]> {
+export async function getMandateTimeline(mandateId: string, viewerId: string, viewerRole: UserRole): Promise<TimelineItem[]> {
   const [activityLinks, taskLinks, statusHistory, documentLinks] = await Promise.all([
     prisma.activityMandate.findMany({
-      where: { mandateId },
+      where: { mandateId, activity: { archivedAt: null } },
       include: { activity: { include: ACTIVITY_INCLUDE } },
     }),
     // Round 3 item 4: History shows only completed/cancelled tasks — open ones live in Focus only.
@@ -229,7 +235,7 @@ export async function getMandateTimeline(mandateId: string, viewerId: string): P
   ]);
 
   const items: TimelineItem[] = [
-    ...activityLinks.map((l) => mapActivity(l.activity, viewerId)),
+    ...activityLinks.map((l) => mapActivity(l.activity, viewerId, viewerRole)),
     ...taskLinks.map((l): TimelineItem => ({
       kind: "task",
       id: l.task.id,

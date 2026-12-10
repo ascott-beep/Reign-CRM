@@ -93,7 +93,7 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
   await ensureMandateFeeInstalments(mandate.id);
 
   const [timeline, interviews, documents, auditLogs, allCandidatesRaw, openTasks, feeInstalments] = await Promise.all([
-    getMandateTimeline(mandate.id, user.id),
+    getMandateTimeline(mandate.id, user.id, user.role),
     prisma.interview.findMany({
       where: { candidateProcess: { mandateId: mandate.id } },
       include: {

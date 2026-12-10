@@ -11,6 +11,7 @@ const MODEL = {
   PERSON: prisma.person,
   MANDATE: prisma.mandate,
   OPPORTUNITY: prisma.opportunity,
+  ACTIVITY: prisma.activity,
 } as const;
 
 const ENTITY_TYPE: Record<DeletableType, string> = {
@@ -18,9 +19,11 @@ const ENTITY_TYPE: Record<DeletableType, string> = {
   PERSON: "Person",
   MANDATE: "Mandate",
   OPPORTUNITY: "Opportunity",
+  ACTIVITY: "Activity",
 };
 
-const LIST_PATH: Record<DeletableType, string> = {
+/** No entry for ACTIVITY -- a note/email/call/meeting has no list page of its own, only the record page(s) it's logged against, which the caller already re-renders with router.refresh(). */
+const LIST_PATH: Partial<Record<DeletableType, string>> = {
   ORGANIZATION: "/organisations",
   PERSON: "/people",
   MANDATE: "/mandates",
@@ -44,8 +47,11 @@ export async function deleteRecordAction(type: DeletableType, id: string, reason
     changedFields: reason ? { archiveReason: reason } : undefined,
   });
 
-  revalidatePath(LIST_PATH[type]);
-  revalidatePath(`${LIST_PATH[type]}/${id}`);
+  const listPath = LIST_PATH[type];
+  if (listPath) {
+    revalidatePath(listPath);
+    revalidatePath(`${listPath}/${id}`);
+  }
   revalidatePath("/settings/recently-deleted");
 }
 
@@ -58,7 +64,10 @@ export async function restoreRecordAction(type: DeletableType, id: string) {
   await model.update({ where: { id }, data: { archivedAt: null, archivedById: null, archiveReason: null } });
   await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: ENTITY_TYPE[type], entityId: id, action: "RESTORE" });
 
-  revalidatePath(LIST_PATH[type]);
-  revalidatePath(`${LIST_PATH[type]}/${id}`);
+  const listPath = LIST_PATH[type];
+  if (listPath) {
+    revalidatePath(listPath);
+    revalidatePath(`${listPath}/${id}`);
+  }
   revalidatePath("/settings/recently-deleted");
 }

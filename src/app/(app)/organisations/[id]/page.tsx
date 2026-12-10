@@ -153,7 +153,7 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
   const ratesToGbp = normalizeExchangeRates(workspace.exchangeRatesToGbp);
 
   const [timeline, opportunities, mandates, documents, auditLogs, users, currentEmployees] = await Promise.all([
-    getOrganizationTimeline(org.id, user.id),
+    getOrganizationTimeline(org.id, user.id, user.role),
     prisma.opportunity.findMany({ where: { hiringOrganizationId: org.id, archivedAt: null }, orderBy: { updatedAt: "desc" } }),
     prisma.mandate.findMany({ where: { hiringOrganizationId: org.id, archivedAt: null }, orderBy: { updatedAt: "desc" } }),
     prisma.documentOrganization.findMany({ where: { organizationId: org.id }, include: { document: true } }),

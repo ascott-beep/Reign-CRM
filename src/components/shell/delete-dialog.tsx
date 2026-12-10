@@ -16,7 +16,7 @@ const REASONS = [
   { value: "Other", label: "Other" },
 ] as const;
 
-const TYPE_NOUN: Record<DeletableType, string> = { ORGANIZATION: "organisation", PERSON: "person", MANDATE: "mandate", OPPORTUNITY: "opportunity" };
+const TYPE_NOUN: Record<DeletableType, string> = { ORGANIZATION: "organisation", PERSON: "person", MANDATE: "mandate", OPPORTUNITY: "opportunity", ACTIVITY: "activity" };
 
 /** Matches the cron job's own retention window (src/app/api/cron/purge-archived/route.ts), not a workspace preference yet. */
 const RESTORE_WINDOW_DAYS = 30;
@@ -38,7 +38,8 @@ export function DeleteDialog({
   id: string;
   /** The record's own display name/title, already known to the caller -- shown as the subtitle right away instead of waiting on the impact fetch. */
   recordLabel?: string;
-  listHref: string;
+  /** Where to send the browser after deleting, since the page it was on is now gone (a record's own page). Omit for something that isn't a page of its own, like an activity on a timeline -- the dialog just closes and the caller's own view refreshes. */
+  listHref?: string;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -67,7 +68,8 @@ export function DeleteDialog({
     setError(null);
     try {
       await deleteRecordAction(type, id, reason || undefined);
-      router.push(listHref);
+      if (listHref) router.push(listHref);
+      else router.refresh();
       onClose();
       showToast({
         kind: "undo",
