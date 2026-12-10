@@ -112,6 +112,7 @@ export default async function SettingsUsersPage() {
                 userId={u.id}
                 firstName={u.firstName}
                 lastName={u.lastName}
+                email={u.email}
                 active={u.active}
                 isSelf={u.id === user.id}
                 hasPassword={Boolean(u.passwordHash)}
