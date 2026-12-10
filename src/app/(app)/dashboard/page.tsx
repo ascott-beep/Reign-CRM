@@ -97,17 +97,22 @@ export default async function DashboardPage() {
         activities: { select: { activity: { select: { occurredAt: true } } } },
       },
     }),
-    prisma.offer.findMany({
+    // Round 11: shares OUTSTANDING_OFFER_STAGE with "Offers outstanding" below,
+    // for the same reason -- a candidate's own stage is what's kept fresh by
+    // this app, not an Offer row's status/dates, which nothing updates once
+    // the candidate moves off Offer for any reason other than being placed.
+    // stageEnteredAt already can't be more recent than a real response: once
+    // one comes in, the candidate moves to a different stage (placed,
+    // rejected, withdrawn), so "still at Offer after 3+ days" already means
+    // "no answer yet" without a separate response-date check.
+    prisma.candidateProcess.findMany({
       where: {
-        status: { in: ["MADE", "NEGOTIATING"] },
-        candidateResponseDate: null,
-        offerDate: { lte: threeDaysAgo },
-        candidateProcess: { mandate: { workspaceId: wid, archivedAt: null, ...mandateWhere } },
+        stage: OUTSTANDING_OFFER_STAGE,
+        stageEnteredAt: { lte: threeDaysAgo },
+        mandate: { workspaceId: wid, archivedAt: null, ...mandateWhere },
       },
-      orderBy: { offerDate: "asc" },
-      select: {
-        candidateProcess: { select: { mandate: { select: { title: true, hiringOrganization: { select: { name: true } } } } } },
-      },
+      orderBy: { stageEnteredAt: "asc" },
+      select: { mandate: { select: { title: true, hiringOrganization: { select: { name: true } } } } },
     }),
     prisma.opportunity.findMany({
       where: { workspaceId: wid, archivedAt: null, stage: { notIn: ["WON", "LOST"] }, primaryNextTaskId: null },
@@ -199,7 +204,7 @@ export default async function DashboardPage() {
 
   const offerToChase = offersToChase[0];
   const offerDetail = offerToChase
-    ? `${orgShortName(offerToChase.candidateProcess.mandate.hiringOrganization.name)} · ${offerToChase.candidateProcess.mandate.title}`
+    ? `${orgShortName(offerToChase.mandate.hiringOrganization.name)} · ${offerToChase.mandate.title}`
     : "";
 
   const interviewDetail = (() => {
