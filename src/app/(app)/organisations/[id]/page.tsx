@@ -161,8 +161,17 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
       ? prisma.auditLog.findMany({ where: { entityType: "Organization", entityId: org.id }, include: { actor: true }, orderBy: { timestamp: "desc" }, take: 50 })
       : Promise.resolve([]),
     prisma.user.findMany({ where: { workspaceId: user.workspaceId, active: true }, select: { id: true, firstName: true, lastName: true } }),
+    // Round 10 item 7: "Nadia Hassan is at Stonebridge" but didn't show -- her
+    // employment was logged with the employer typed as free text
+    // (employerNameFallback) rather than picked from the CRM, so the old
+    // organizationId-only match missed her. Matching the free text against
+    // this organisation's own name as a fallback catches that without
+    // touching any data.
     prisma.employmentHistory.findMany({
-      where: { organizationId: org.id, isCurrent: true },
+      where: {
+        isCurrent: true,
+        OR: [{ organizationId: org.id }, { employerNameFallback: { equals: org.name, mode: "insensitive" } }],
+      },
       include: { person: true },
       orderBy: { startDate: "asc" },
     }),
