@@ -1,39 +1,42 @@
 # Round 10
 
-Work on a branch called round-10. Open a pull request. Don't merge to main without Adam's approval. The preview uses its own Neon branch.
+Do part 1 on production first, straight away, and report back. Do parts 2 to 5 on a branch called round-10, open a pull request and send Adam the preview link. Don't merge round-10 to main without Adam's approval. The preview uses its own Neon branch.
 
-## 1. Leftovers from Round 9
+## 1. Users and address (production, now)
 
-1. Record ⋯ menu (Edit, Ask AI, Record consent, Download data, Delete): the icons touch the text. Add an 8px gap. Do the same in every ⋯ menu on boards and lists.
-2. Settings, Connections: remove the two explanation lines ("Subject and first lines show on the record…" and "Only you can read them…").
-3. Settings, Pipeline stages: remove the line "Ends with Filled or Cancelled. Those can't be renamed."
-4. Notifications: build screens/round9/R9Notifications exactly. Each row reads like "Yagmur assigned you a call", with the record name on the line below and the time on the right. Not "New task: Meeting". Remove the filter tabs and the red dots.
+Take a Neon backup branch of production first (7 day auto-delete). Adam has approved every change in this part.
 
-## 2. Bugs found on the live site
+1. Atlas has exactly two users, both Admin:
+   - Adam Scott: change his sign-in email from adam@reign.partners to ascott@reign.partners. Keep his password, records, ownership, history and his Gmail and Calendar connection.
+   - yozkan@reign.partners: add as a new Admin and send her an invite. If the invite email can't be sent, give Adam the invite link to send her himself.
+   - Remove the user Yagmur Demir (yagmur@reign.partners). Move everything she owns or is assigned to Adam. Remove no other records.
+   - No other users.
+2. "Continue with Google" on the login page shows "Server error, There is a problem with the server configuration". Fix it. Google sign-in must work for ascott@reign.partners and yozkan@reign.partners, and an email with no Atlas user must show the normal "not set up" message, not an error.
+3. Address: atlas.reign.partners is live and NEXT_PUBLIC_APP_URL is already set to https://atlas.reign.partners on Production. Make crm.reign.partners redirect permanently to atlas.reign.partners, keeping the rest of the address. Check invite, password reset and notification emails all use atlas.reign.partners.
+4. Gmail and Calendar: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and MAILBOX_TOKEN_ENCRYPTION_KEY are set on Production, and Adam's Gmail and Calendar are connected (Settings, Connections shows "ascott@reign.partners · not synced yet"). Check the mailbox sync cron runs on Vercel, then confirm emails and meetings are logged against the right people. Tell Adam whether real-time Gmail push (GMAIL_PUBSUB_TOPIC) is worth setting up and what it would take. Don't change any of these environment variables.
 
-5. Notes can't be deleted. Give every note, email, call and meeting on a timeline the same ⋯ menu the records use, with Edit and Delete. Delete opens the same delete pop-up as records (R9Delete) and the item goes to Recently deleted for 30 days.
-6. Then delete the test note "hdhhdjdj" (28 Nov 2026, by Adam Scott) on Stonebridge Travel Group and on Nadia Hassan. Adam has approved this.
-7. Stonebridge Travel Group's Leadership tab says "No people linked", but Nadia Hassan (Chief Executive Officer) is at Stonebridge. Check every organisation: the Leadership tab must list the people linked to it.
-8. People list in a narrow window (about 670px wide): the Name and Organisation columns collapse, names disappear and the column headings overlap ("NameOrganisationType"). Below the width where every column fits, hide Fit, Live processes and Owner first, and never squash Name below 160px.
+Report back with: the backup branch name, the two users as they now stand, whether the invite went, whether Google sign-in works, and whether Gmail has synced.
 
-## 3. Users
+## 2. Leftovers from Round 9
 
-9a. Atlas should have exactly two users, both Admin: ascott@reign.partners (Adam Scott) and yozkan@reign.partners. On production, after a Neon backup: change Adam's sign-in email from adam@reign.partners to ascott@reign.partners (keep his records, ownership, history and the Gmail connection), add yozkan@reign.partners as a new Admin and send her an invite, and remove the user Yagmur Demir (yagmur@reign.partners), moving anything she owns to Adam. No other users. Adam has approved this.
-9b. Settings, Users: let an admin change a user's name and email (a ⋯ menu on each row with Edit). Settings, My profile: remove the line "Your sign-in. Ask an admin to change it."
-9c. Overview still lists the deleted "Adam Scott" candidate under "Candidates waiting on you". Deleted records must not show anywhere outside Recently deleted.
+5. Every ⋯ menu (records, boards, lists): the icons touch the text. Add an 8px gap.
+6. Settings, Connections: remove the explanation lines "Subject and first lines show on the record…", "Only you can read them…", "Connect your own mailbox below.", "From Google", "Needs the Microsoft app set up first." and "Not set up yet.".
+7. Settings, Pipeline stages: remove the line "Ends with Filled or Cancelled. Those can't be renamed."
+8. Settings, My profile: remove the line "Your sign-in. Ask an admin to change it."
+9. Notifications: build screens/round9/R9Notifications exactly. Each row reads like "Yagmur assigned you a call", with the record name on the line below and the time on the right. Not "New task: Meeting". Remove the filter tabs and the red dots.
 
-## 3b. New address: atlas.reign.partners
+## 3. Bugs found on the live site
 
-9. atlas.reign.partners is added to the Vercel project and pointed at GoDaddy. Set NEXT_PUBLIC_APP_URL to https://atlas.reign.partners for Production. Make crm.reign.partners send people to atlas.reign.partners (permanent redirect, keep the rest of the address). Check emails, invite links and password reset links all use the new address.
+10. Notes can't be deleted. Give every note, email, call and meeting on a timeline the same ⋯ menu the records use, with Edit and Delete. Delete opens the same delete pop-up as records (R9Delete) and the item goes to Recently deleted for 30 days.
+11. Then, on production, delete the test note "hdhhdjdj" (28 Nov 2026, by Adam Scott) on Stonebridge Travel Group and Nadia Hassan. Adam has approved this.
+12. Stonebridge Travel Group's Leadership tab says "No people linked", but Nadia Hassan (Chief Executive Officer) is at Stonebridge. The Leadership tab must list every person linked to the organisation. Check all organisations.
+13. Overview still lists the deleted "Adam Scott" candidate under "Candidates waiting on you". Deleted records must not show anywhere outside Recently deleted.
+14. People list in a narrow window (about 670px wide): names disappear and the column headings overlap ("NameOrganisationType"). When the columns don't fit, hide Fit, Live processes and Owner first, and never squash Name below 160px. Check every list page the same way.
 
-## 4. Gmail and Google Calendar
+## 4. Users page
 
-10. Done on production: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, MAILBOX_TOKEN_ENCRYPTION_KEY and NEXT_PUBLIC_APP_URL=https://atlas.reign.partners are set, and Adam's Gmail and Calendar (ascott@reign.partners) are connected. Still to check:
-    - the mailbox sync cron runs on Vercel and logs emails and meetings against the right people (Connections currently says "not synced yet")
-    - "Continue with Google" on the login page gives a "Server error, Configuration" page. Fix it, and once Adam's Atlas email is ascott@reign.partners make sure Google sign-in works for ascott@ and yozkan@
-    - the Gmail row's "Connect your own mailbox below." and the Calendar row's "From Google" are explainer lines: remove them
-    - tell Adam if Gmail push needs GMAIL_PUBSUB_TOPIC, and what it would take
+15. Settings, Users: give each row the same ⋯ menu the records use, with Edit (name, email and role) and Remove. Use the existing edit and delete pop-ups; no new design.
 
 ## Rules
 
-Plain English. No dashes in any text. No explanation lines under headings. Sentence case. Don't put back anything Adam has removed. Leave the archive purge DRY_RUN and the demo-data script alone.
+Plain English. No dashes in any text. No explanation lines under headings. Sentence case. Don't put back anything Adam has removed. Leave the archive purge DRY_RUN and the demo-data script alone. Never paste secrets into code, commits or messages.
