@@ -44,7 +44,6 @@ export default async function ProfilePage() {
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="email">Email</Label>
               <Input id="email" value={record.email} disabled />
-              <p className="text-xs text-[var(--color-ink-subtle)]">Your sign-in. Ask an admin to change it.</p>
             </div>
 
             <div className="flex flex-col gap-1.5">

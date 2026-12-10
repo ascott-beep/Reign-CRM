@@ -48,8 +48,7 @@ export default async function SettingsPipelineStagesPage() {
 
       <Card>
         <CardContent className="pt-4">
-          <h3 className="text-sm font-semibold">Mandates</h3>
-          <p className="mb-2 text-xs text-[var(--color-ink-subtle)]">Ends with Filled or Cancelled. Those can&apos;t be renamed.</p>
+          <h3 className="mb-2 text-sm font-semibold">Mandates</h3>
           <div className="flex flex-col">
             {LIVE_MANDATE_STATUSES.map((status, i) => (
               <div key={status} className={i > 0 ? "flex items-center gap-3 border-t border-[var(--color-line)] py-2.5" : "flex items-center gap-3 py-2.5"}>

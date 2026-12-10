@@ -32,7 +32,7 @@ export function MailboxConnectionCard({
 
   const detail = !connection
     ? configured
-      ? "Connect your own mailbox below."
+      ? undefined
       : `Needs the ${providerName} app set up first.`
     : `${connection.emailAddress}${connection.lastSyncAt ? ` · last synced ${formatRelativeToNowStrict(connection.lastSyncAt, { addSuffix: true })}` : " · not synced yet"}${
         connection.status === "ERROR" && connection.lastErrorMessage ? ` · ${connection.lastErrorMessage}` : ""

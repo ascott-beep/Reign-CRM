@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
+import { z } from "zod";
 import { unstable_update } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { requireUser, requireAdmin } from "@/lib/permissions";
@@ -127,25 +128,36 @@ export async function setUserRoleAction(userId: string, role: string) {
 }
 
 /**
- * Round 6 U2 — "Edit name" on a user's ⋯ menu in Users; previously only role
+ * Round 6 U2 — "Edit" on a user's ⋯ menu in Users; previously only role
  * could be changed there, name could only be changed by the person themselves
- * in My profile. Throws on a bad save so the caller's try/catch can show it
- * through FormErrorBanner, same pattern as upsertCandidateProfileAction etc.
+ * in My profile. Round 10 item 9b extends this to email, which no one could
+ * change anywhere before -- My profile shows it read-only on purpose ("Ask
+ * an admin to change it"), and this is that admin path. Throws on a bad save
+ * so the caller's try/catch can show it through FormErrorBanner, same
+ * pattern as upsertCandidateProfileAction etc.
  */
-export async function updateUserNameAction(userId: string, formData: FormData) {
+export async function updateUserAction(userId: string, formData: FormData) {
   const user = await requireUser();
   requireAdmin(user.role);
 
   const firstName = String(formData.get("firstName") ?? "").trim();
   const lastName = String(formData.get("lastName") ?? "").trim();
+  const emailParsed = z.string().trim().toLowerCase().email().safeParse(formData.get("email"));
   if (!firstName || !lastName) throw new Error("First and last name are required.");
+  if (!emailParsed.success) throw new Error("Enter a valid email address.");
+  const email = emailParsed.data;
 
-  await prisma.user.update({ where: { id: userId }, data: { firstName, lastName } });
-  await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "User", entityId: userId, action: "UPDATE", changedFields: { firstName, lastName } });
-  // U1's fix applies here too when an admin edits their own name through this
-  // dialog rather than My profile -- otherwise the session keeps the old name.
-  if (userId === user.id) await unstable_update({ user: { firstName, lastName } });
+  const clashing = await prisma.user.findFirst({ where: { workspaceId: user.workspaceId, email, id: { not: userId } } });
+  if (clashing) throw new Error("Another user already has this email.");
+
+  await prisma.user.update({ where: { id: userId }, data: { firstName, lastName, email } });
+  await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "User", entityId: userId, action: "UPDATE", changedFields: { firstName, lastName, email } });
+  // U1's fix applies here too when an admin edits their own name or email
+  // through this dialog rather than My profile -- otherwise the session
+  // keeps the old values.
+  if (userId === user.id) await unstable_update({ user: { firstName, lastName, email } });
   revalidatePath("/settings/users");
+  revalidatePath("/settings/profile");
 }
 
 /** Moves every open opportunity, mandate, task and candidate process owned by one user onto another — row menu action in screen 12. */

@@ -8,6 +8,19 @@ import { InviteUserDialog } from "../settings-dialogs";
 import { UserRowMenu } from "../user-row-controls";
 import { UserRoleSelect } from "./user-role-select";
 
+/**
+ * Round 10 item 9a's narrow-window fix, built the same way as the People
+ * list: Last signed in drops off first as the table narrows, then Status,
+ * then Role, each via its own @max container breakpoint -- Name keeps a
+ * 160px floor and the ⋯ menu's own 36px column is never dropped, so neither
+ * ever gets squashed or pushed past the edge.
+ */
+const USERS_GRID_COLS =
+  "grid grid-cols-[minmax(160px,2fr)_150px_160px_150px_36px] " +
+  "@max-[750px]:grid-cols-[minmax(160px,2fr)_150px_160px_36px] " +
+  "@max-[550px]:grid-cols-[minmax(160px,2fr)_150px_36px] " +
+  "@max-[380px]:grid-cols-[minmax(160px,1fr)_36px]";
+
 type UserStatus = "ACTIVE" | "INVITED" | "DEACTIVATED";
 
 function statusOf(u: { passwordHash: string | null; active: boolean }): UserStatus {
@@ -61,21 +74,18 @@ export default async function SettingsUsersPage() {
         <InviteUserDialog />
       </div>
 
-      <section className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-5 pb-1">
-        <div className="grid grid-cols-[minmax(0,2fr)_150px_160px_150px_36px] items-center gap-4 py-2.5 text-[12.5px] text-[var(--color-muted)]">
+      <section className="@container rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-5 pb-1">
+        <div className={USERS_GRID_COLS + " items-center gap-4 py-2.5 text-[12.5px] text-[var(--color-muted)]"}>
           <span>Name</span>
-          <span>Role</span>
-          <span>Status</span>
-          <span>Last signed in</span>
+          <span className="@max-[380px]:hidden">Role</span>
+          <span className="@max-[550px]:hidden">Status</span>
+          <span className="@max-[750px]:hidden">Last signed in</span>
           <span />
         </div>
         {users.map((u) => {
           const status = statusOf(u);
           return (
-            <div
-              key={u.id}
-              className="grid min-h-[58px] grid-cols-[minmax(0,2fr)_150px_160px_150px_36px] items-center gap-4 border-t border-[var(--color-line)] text-[13.5px]"
-            >
+            <div key={u.id} className={USERS_GRID_COLS + " min-h-[58px] items-center gap-4 border-t border-[var(--color-line)] text-[13.5px]"}>
               <span className="flex min-w-0 items-center gap-3">
                 <span
                   className={cn(
@@ -90,18 +100,19 @@ export default async function SettingsUsersPage() {
                   <span className="block truncate text-[12.5px] text-[var(--color-muted)]">{u.email}</span>
                 </span>
               </span>
-              <span>
+              <span className="@max-[380px]:hidden">
                 <UserRoleSelect userId={u.id} role={u.role} disabled={!u.active} />
               </span>
-              <span className={cn("flex items-center gap-1.5", STATUS_TEXT[status])}>
+              <span className={cn("@max-[550px]:hidden flex items-center gap-1.5", STATUS_TEXT[status])}>
                 <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", STATUS_DOT[status])} />
                 {statusText(u, status)}
               </span>
-              <span className="truncate text-[var(--color-ink2)]">{lastSignedInText(u, emailConfigured)}</span>
+              <span className="@max-[750px]:hidden truncate text-[var(--color-ink2)]">{lastSignedInText(u, emailConfigured)}</span>
               <UserRowMenu
                 userId={u.id}
                 firstName={u.firstName}
                 lastName={u.lastName}
+                email={u.email}
                 active={u.active}
                 isSelf={u.id === user.id}
                 hasPassword={Boolean(u.passwordHash)}

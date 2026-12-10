@@ -27,17 +27,11 @@ export function WhatGetsLoggedCard({ addresses, hasAnyConnection }: { addresses:
   return (
     <div className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] divide-y divide-[var(--color-line)]">
       <div className="flex items-center justify-between gap-4 px-5 py-4">
-        <div>
-          <p className="text-sm text-[var(--color-ink)]">Log emails with contacts and candidates</p>
-          <p className="mt-0.5 text-xs text-[var(--color-ink-subtle)]">Subject and first lines show on the record. Full email opens in Outlook or Gmail.</p>
-        </div>
+        <p className="text-sm text-[var(--color-ink)]">Log emails with contacts and candidates</p>
         <Switch checked disabled />
       </div>
       <div className="flex items-center justify-between gap-4 px-5 py-4">
-        <div>
-          <p className="text-sm text-[var(--color-ink)]">Mark logged emails private by default</p>
-          <p className="mt-0.5 text-xs text-[var(--color-ink-subtle)]">Only you can read them. Others see that an email happened. Can be set per email too.</p>
-        </div>
+        <p className="text-sm text-[var(--color-ink)]">Mark logged emails private by default</p>
         <Switch disabled />
       </div>
       <div className="px-5 py-4">

@@ -23,6 +23,20 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "People" };
 
+/**
+ * Round 10 item 8: below ~920px the row no longer fits all seven columns.
+ * Fit, Live processes and Owner drop off in that order as the window
+ * narrows (each via its own @max container breakpoint on the cell itself),
+ * and the grid's own track sizes narrow to match so the row never leaves a
+ * gap where a hidden column was -- Name keeps a 160px floor throughout so it
+ * can never be squashed away, matching the fix already shipped for boards.
+ */
+const PEOPLE_GRID_COLS =
+  "grid grid-cols-[minmax(160px,1.7fr)_minmax(100px,1.1fr)_110px_120px_90px_minmax(0,1.2fr)_110px] " +
+  "@max-[920px]:grid-cols-[minmax(160px,1.7fr)_minmax(100px,1.1fr)_110px_120px_minmax(0,1.2fr)_110px] " +
+  "@max-[780px]:grid-cols-[minmax(160px,1.7fr)_minmax(100px,1.1fr)_110px_120px_110px] " +
+  "@max-[640px]:grid-cols-[minmax(160px,1.6fr)_minmax(100px,1fr)_110px_120px]";
+
 const TABS: { key: string; label: string; personType?: PersonType }[] = [
   { key: "all", label: "All" },
   { key: "candidates", label: "Candidates", personType: "CANDIDATE" },
@@ -308,15 +322,15 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
           })}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)]">
-          <div className="grid grid-cols-[minmax(0,1.7fr)_minmax(0,1.1fr)_110px_120px_90px_minmax(0,1.2fr)_110px] gap-4 border-b border-[var(--color-line)] px-5 py-2.5 text-xs text-[var(--color-muted)]">
+        <div className="@container overflow-hidden rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)]">
+          <div className={PEOPLE_GRID_COLS + " gap-4 border-b border-[var(--color-line)] px-5 py-2.5 text-xs text-[var(--color-muted)]"}>
             <span>Name</span>
             <span>Organisation</span>
             <span>Type</span>
             <span>Status</span>
-            <span>Fit</span>
-            <span>Live processes</span>
-            <span>Owner</span>
+            <span className="@max-[920px]:hidden">Fit</span>
+            <span className="@max-[780px]:hidden">Live processes</span>
+            <span className="@max-[640px]:hidden">Owner</span>
           </div>
           {rows.map((p) => {
             const isCandidate = p.personTypes.includes("CANDIDATE");
@@ -347,7 +361,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
             }
 
             return (
-              <div key={p.id} className="grid grid-cols-[minmax(0,1.7fr)_minmax(0,1.1fr)_110px_120px_90px_minmax(0,1.2fr)_110px] items-center gap-4 border-b border-[var(--color-line)] px-5 py-3 text-[13.5px] last:border-b-0">
+              <div key={p.id} className={PEOPLE_GRID_COLS + " items-center gap-4 border-b border-[var(--color-line)] px-5 py-3 text-[13.5px] last:border-b-0"}>
                 <Link href={`/people/${p.id}`} className="flex min-w-0 items-center gap-3 text-[var(--color-ink)] no-underline">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-chip)] text-[11px] font-semibold text-[var(--color-ink2)]">
                     {initials(p.firstName, p.lastName)}
@@ -364,9 +378,9 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                   <Badge tone="neutral">{isCandidate ? "Candidate" : "Client contact"}</Badge>
                 </span>
                 <span>{dup ? <PersonDuplicateTag personId={p.id} survivorId={dup.survivorId} survivorName={dup.survivorName} /> : <StatusBadge value={p.relationshipStatus} />}</span>
-                <span className="text-[var(--color-ink2)]">{fit ?? ""}</span>
-                <span className="truncate text-[var(--color-ink2)]">{liveProcessesText}</span>
-                <span className="truncate text-[var(--color-ink2)]">{p.relationshipOwner ? `${p.relationshipOwner.firstName} ${p.relationshipOwner.lastName}` : "Unowned"}</span>
+                <span className="@max-[920px]:hidden text-[var(--color-ink2)]">{fit ?? ""}</span>
+                <span className="@max-[780px]:hidden truncate text-[var(--color-ink2)]">{liveProcessesText}</span>
+                <span className="@max-[640px]:hidden truncate text-[var(--color-ink2)]">{p.relationshipOwner ? `${p.relationshipOwner.firstName} ${p.relationshipOwner.lastName}` : "Unowned"}</span>
               </div>
             );
           })}

@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { Bell, Sparkles, Calendar, SquareCheck, Mail, UserPlus } from "lucide-react";
 import type { ComponentType } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { SegmentedToggle } from "@/components/ui/segmented-toggle";
 import { formatInLondon, isTodayInLondon, isYesterdayInLondon } from "@/lib/datetime";
 import { markNotificationReadAction, markAllNotificationsReadAction } from "./notification-actions";
 
@@ -19,8 +18,6 @@ type NotificationRow = {
   readAt: string | null;
   createdAt: string;
 };
-
-type Filter = "all" | "unread" | "mine";
 
 const TYPE_ICON: Record<string, ComponentType<{ className?: string }>> = {
   INTELLIGENCE_HIGH_PRIORITY: Sparkles,
@@ -74,19 +71,18 @@ export function NotificationBell({ initialUnreadCount }: { initialUnreadCount: n
   const [open, setOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
   const [items, setItems] = useState<NotificationRow[] | null>(null);
-  const [filter, setFilter] = useState<Filter>("all");
   const [, startTransition] = useTransition();
 
   useEffect(() => {
     if (!open) return;
-    fetch(`/api/notifications?filter=${filter}`)
+    fetch("/api/notifications")
       .then((res) => res.json())
       .then((data) => {
         setItems(data.notifications);
         setUnreadCount(data.unreadCount);
       })
       .catch(() => setItems([]));
-  }, [open, filter]);
+  }, [open]);
 
   function openRow(n: NotificationRow) {
     setOpen(false);
@@ -118,25 +114,13 @@ export function NotificationBell({ initialUnreadCount }: { initialUnreadCount: n
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" sideOffset={8} className="w-[400px] p-0">
-        <div className="flex items-center justify-between px-4 pt-3.5">
+        <div className="flex items-center justify-between px-4 pb-3 pt-3.5">
           <h3 className="text-[15px] font-medium text-[var(--color-ink)]">Notifications</h3>
           {unreadCount > 0 ? (
             <button type="button" onClick={markAllRead} className="text-[12.5px] text-[var(--color-ink2)] hover:text-[var(--color-ink)]">
               Mark all as read
             </button>
           ) : null}
-        </div>
-        <div className="px-4 pb-3 pt-3">
-          <SegmentedToggle
-            name="Notification filter"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: "all", label: "All" },
-              { value: "unread", label: `Unread${unreadCount > 0 ? ` · ${unreadCount}` : ""}` },
-              { value: "mine", label: "Assigned to me" },
-            ]}
-          />
         </div>
         <div className="max-h-[400px] overflow-y-auto">
           {items === null ? (
@@ -171,10 +155,7 @@ export function NotificationBell({ initialUnreadCount }: { initialUnreadCount: n
                     <span className="block text-[13.5px] leading-snug text-[var(--color-ink)]">{n.title}</span>
                     {n.body ? <span className="mt-0.5 block truncate text-xs text-[var(--color-ink-subtle)]">{n.body}</span> : null}
                   </span>
-                  <span className="mt-0.5 flex shrink-0 items-center gap-1.5 text-xs text-[var(--color-ink-subtle)]">
-                    {friendlyNotificationTime(n.createdAt)}
-                    {unread ? <span className="h-[7px] w-[7px] rounded-full bg-[var(--color-alert)]" /> : null}
-                  </span>
+                  <span className="mt-0.5 shrink-0 text-xs text-[var(--color-ink-subtle)]">{friendlyNotificationTime(n.createdAt)}</span>
                 </button>
               );
             })

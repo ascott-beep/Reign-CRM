@@ -145,7 +145,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
   if (!person) notFound();
 
   const [timeline, processes, documents, auditLogs, users, liveMandatesRaw, contactMandates, contactOpportunities] = await Promise.all([
-    getPersonTimeline(person.id, user.id),
+    getPersonTimeline(person.id, user.id, user.role),
     prisma.candidateProcess.findMany({
       where: { candidatePersonId: person.id },
       include: { mandate: { include: { hiringOrganization: true } }, primaryNextTask: true },

@@ -806,6 +806,7 @@ model User {
   verifiedIntelligence    IntelligenceItem[]             @relation("IntelligenceVerifiedBy")
   createdActivities       Activity[]                     @relation("ActivityCreatedBy")
   assignedActivities      Activity[]                     @relation("ActivityAssignedOwner")
+  archivedActivities      Activity[]                     @relation("ActivityArchivedBy")
   assignedTasks           Task[]                         @relation("TaskAssignedUser")
   createdTasks            Task[]                         @relation("TaskCreatedBy")
   uploadedDocuments       Document[]                     @relation("DocumentUploadedBy")
@@ -2145,6 +2146,14 @@ model Activity {
   followUpTask     Task?             @relation("ActivityFollowUpTask", fields: [followUpTaskId], references: [id])
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
+
+  /// Round 10 item 5 "Notes can't be deleted" -- same soft-delete shape as
+  /// Organization/Person/Mandate/Opportunity, so a deleted note/email/call/
+  /// meeting goes through the same Recently deleted (30-day) pipeline.
+  archivedAt    DateTime?
+  archivedById  String?
+  archivedBy    User?     @relation("ActivityArchivedBy", fields: [archivedById], references: [id])
+  archiveReason String?
 
   /// Section 7 "Private flag per email: other users see 'Email with <name>'
   /// without the content." Only meaningful for type=EMAIL; the owner

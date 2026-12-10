@@ -23,7 +23,7 @@ import {
   cancelInviteAction,
   sendPasswordResetToUserAction,
   reassignOpenWorkAction,
-  updateUserNameAction,
+  updateUserAction,
 } from "./actions";
 
 type OtherUser = { id: string; firstName: string; lastName: string };
@@ -33,6 +33,7 @@ export function UserRowMenu({
   userId,
   firstName,
   lastName,
+  email,
   active,
   isSelf,
   hasPassword,
@@ -41,6 +42,7 @@ export function UserRowMenu({
   userId: string;
   firstName: string;
   lastName: string;
+  email: string;
   active: boolean;
   isSelf: boolean;
   hasPassword: boolean;
@@ -68,7 +70,7 @@ export function UserRowMenu({
             setTimeout(() => setEditNameOpen(true), 0);
           }}
         >
-          Edit name
+          Edit
         </DropdownMenuItem>
         {!hasPassword ? (
           <>
@@ -102,23 +104,25 @@ export function UserRowMenu({
           </>
         )}
       </DropdownMenuContent>
-      <EditUserNameDialog userId={userId} firstName={firstName} lastName={lastName} open={editNameOpen} onClose={() => setEditNameOpen(false)} />
+      <EditUserDialog userId={userId} firstName={firstName} lastName={lastName} email={email} open={editNameOpen} onClose={() => setEditNameOpen(false)} />
       <ReassignWorkDialog userId={userId} open={reassignOpen} onOpenChange={setReassignOpen} otherActiveUsers={otherActiveUsers} />
     </DropdownMenu>
   );
 }
 
-/** Round 6 U2 — "Admins can't change another user's name in Users." Same try/catch + FormErrorBanner pattern as every other small save dialog on this branch (e.g. CandidateProfileDialog). */
-function EditUserNameDialog({
+/** Round 6 U2 — "Admins can't change another user's name in Users," extended in Round 10 item 9b to email too (My profile shows email read-only, "ask an admin"). Same try/catch + FormErrorBanner pattern as every other small save dialog on this branch (e.g. CandidateProfileDialog). */
+function EditUserDialog({
   userId,
   firstName,
   lastName,
+  email,
   open,
   onClose,
 }: {
   userId: string;
   firstName: string;
   lastName: string;
+  email: string;
   open: boolean;
   onClose: () => void;
 }) {
@@ -131,7 +135,7 @@ function EditUserNameDialog({
     setPending(true);
     setError(null);
     try {
-      await updateUserNameAction(userId, formData);
+      await updateUserAction(userId, formData);
       onClose();
       // Same gap as U1's fix on My profile: revalidatePath alone doesn't update
       // this already-rendered list, and when this is a self-edit, the session
@@ -150,7 +154,7 @@ function EditUserNameDialog({
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Edit name</DialogTitle>
+          <DialogTitle>Edit user</DialogTitle>
         </DialogHeader>
         <form action={handleSubmit} className="flex flex-col gap-4">
           <FormErrorBanner message={error ?? undefined} />
@@ -163,6 +167,10 @@ function EditUserNameDialog({
               <Label htmlFor="editLastName">Last name</Label>
               <Input id="editLastName" name="lastName" defaultValue={lastName} required />
             </div>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="editEmail">Email</Label>
+            <Input id="editEmail" name="email" type="email" defaultValue={email} required />
           </div>
           <DialogFooter>
             <Button type="button" variant="secondary" onClick={onClose}>

@@ -98,7 +98,6 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
                 icon={<Calendar className="h-4 w-4 text-[var(--color-ink2)]" />}
                 title="Calendar"
                 status="connected"
-                detail="From Outlook"
                 control={
                   <a href="/settings/connections" className="inline-flex h-8 items-center rounded-md border border-[var(--color-line)] px-3 text-sm">
                     Settings
@@ -110,7 +109,6 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
                 icon={<Calendar className="h-4 w-4 text-[var(--color-ink2)]" />}
                 title="Calendar"
                 status="connected"
-                detail="From Google"
                 control={
                   <a href="/settings/connections" className="inline-flex h-8 items-center rounded-md border border-[var(--color-line)] px-3 text-sm">
                     Settings

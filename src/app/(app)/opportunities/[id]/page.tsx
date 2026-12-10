@@ -60,7 +60,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
   if (!opportunity) notFound();
 
   const [timeline, documents, auditLogs, stageHistory, openTasks] = await Promise.all([
-    getOpportunityTimeline(opportunity.id, user.id),
+    getOpportunityTimeline(opportunity.id, user.id, user.role),
     prisma.documentOpportunity.findMany({ where: { opportunityId: opportunity.id }, include: { document: true } }),
     canViewAuditLog(user.role)
       ? prisma.auditLog.findMany({ where: { entityType: "Opportunity", entityId: opportunity.id }, include: { actor: true }, orderBy: { timestamp: "desc" } })

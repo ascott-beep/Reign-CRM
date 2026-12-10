@@ -95,10 +95,12 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
       }
       // Round 6 Part A item 7 (U1) — lets a server action refresh the name
       // in the session right after saving My profile, via unstable_update(),
-      // instead of it only showing up again at next sign-in.
+      // instead of it only showing up again at next sign-in. Round 10 item
+      // 9b extends this to email, now that an admin can change it too.
       if (trigger === "update" && session?.user) {
         if (typeof session.user.firstName === "string") token.firstName = session.user.firstName;
         if (typeof session.user.lastName === "string") token.lastName = session.user.lastName;
+        if (typeof session.user.email === "string") token.email = session.user.email;
       }
       return token;
     },
@@ -109,6 +111,7 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
         session.user.workspaceId = token.workspaceId as string;
         session.user.firstName = token.firstName as string;
         session.user.lastName = token.lastName as string;
+        if (typeof token.email === "string") session.user.email = token.email;
       }
       return session;
     },
