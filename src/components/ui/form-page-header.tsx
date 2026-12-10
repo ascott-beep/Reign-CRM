@@ -18,11 +18,14 @@ export function FormPageHeader({
   title,
   submitLabel,
   onCancel,
+  maxWidthClassName = "max-w-[960px]",
 }: {
   section: string;
   title: string;
   submitLabel: string;
   onCancel: () => void;
+  /** Must match the form's own content width below, so the header lines up with its edges. */
+  maxWidthClassName?: string;
 }) {
   return (
     // Round 11 A1: a sticky element can never rest above the PADDING edge of
@@ -36,16 +39,20 @@ export function FormPageHeader({
     // y=0 with nothing able to render above it; -mx-10 still bleeds it
     // sideways to match (horizontal position isn't sticky-constrained, so a
     // plain negative margin works there).
-    <div className="sticky -top-8 z-10 -mx-10 mb-5 flex items-center justify-between border-b border-[var(--color-line)] bg-[var(--color-bg)] px-10 pb-4 pt-2.5">
-      <div>
-        <div className="text-[13px] text-[var(--color-ink-subtle)]">{section}</div>
-        <h1 className="m-0 text-[22px] font-light leading-tight tracking-[-0.01em] text-[var(--color-ink)]">{title}</h1>
-      </div>
-      <div className="flex items-center gap-2">
-        <Button type="button" variant="secondary" onClick={onCancel}>
-          Cancel
-        </Button>
-        <SubmitButton submitLabel={submitLabel} />
+    <div className="sticky -top-8 z-10 -mx-10 mb-5 border-b border-[var(--color-line)] bg-[var(--color-bg)] px-10 pb-4 pt-2.5">
+      {/* Round 11 B4 rule 1: the breadcrumb, title and buttons line up with
+          the form grid below, not with main's own full-width gutters. */}
+      <div className={`mx-auto flex w-full ${maxWidthClassName} items-center justify-between`}>
+        <div>
+          <div className="text-[13px] text-[var(--color-ink-subtle)]">{section}</div>
+          <h1 className="m-0 text-[22px] font-light leading-tight tracking-[-0.01em] text-[var(--color-ink)]">{title}</h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="secondary" onClick={onCancel}>
+            Cancel
+          </Button>
+          <SubmitButton submitLabel={submitLabel} />
+        </div>
       </div>
     </div>
   );

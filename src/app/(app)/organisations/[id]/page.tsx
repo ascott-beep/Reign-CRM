@@ -36,8 +36,8 @@ const REGION_LABEL: Record<string, string> = {
   UNITED_KINGDOM: "United Kingdom",
   DACH: "DACH",
   BENELUX: "Benelux",
-  NORDICS: "Nordics",
-  MIDDLE_EAST: "Middle East",
+  REST_OF_EUROPE: "Rest of Europe",
+  OUTSIDE_EUROPE: "Outside Europe",
 };
 
 function monthsSince(date: Date) {
@@ -483,15 +483,9 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
               <>
                 <FactRow label="Strategy" value={org.investorStrategies.map((s) => curatedStrategyLabel(s.strategy.name)).join(", ")} />
                 <FactRow label="Assets" value={formatMoneyCompact(org.aumAmount, org.aumCurrency)} />
-                <FactRow
-                  label="Current fund"
-                  value={[org.currentFundName, org.fundVintageYear ? String(org.fundVintageYear) : ""].filter(Boolean).join(" · ")}
-                />
-                <FactRow label="Fund size" value={formatMoneyCompact(org.fundSizeAmount, org.fundSizeCurrency)} />
                 <FactRow label="Equity cheque" value={moneyRange(org.typicalMinEquityChequeAmount, org.typicalMaxEquityChequeAmount, org.typicalMinEquityChequeCurrency ?? org.typicalMaxEquityChequeCurrency)} />
                 <FactRow label="Invests in" value={org.investmentRegions.map((r) => REGION_LABEL[r] ?? label(r)).join(", ")} />
                 <FactRow label="Offices" value={org.countriesOfOperation.map((c) => countryName(c)).join(", ")} />
-                <FactRow label="Sectors" value={org.sectors.map((s) => s.sector.name).join(", ")} />
               </>
             ) : (
               <>
