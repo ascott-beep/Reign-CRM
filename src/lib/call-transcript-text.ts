@@ -113,6 +113,20 @@ export function wordCount(text: string): number {
 }
 
 /**
+ * Round 11 A10: a real call transcript almost always runs to well over this
+ * many words, even a short call, once every back-and-forth turn is written
+ * out -- a person's own quick write-up of a call is normally a paragraph or
+ * two. This guard is what keeps a genuine transcript in a format the speaker
+ * check below doesn't recognise (no colon after each name, timestamps
+ * before each turn, a diarised export with a different layout) from being
+ * misread as "already a prepared summary" and skipped past the AI
+ * entirely -- which is what produced the two bad call summaries on
+ * production (Meritas Health Diagnostics, 10 Dec): one got the raw pasted
+ * transcript dumped straight into the summary field, unsummarised.
+ */
+const PREPARED_SUMMARY_MAX_WORDS = 400;
+
+/**
  * Round 8 Part E item 2 / Round 8 fixes item 1: "If the pasted text already
  * reads as a prepared summary rather than a raw transcript, keep the user's
  * own text as the summary and only run extraction for the suggestions."
@@ -125,6 +139,7 @@ export function wordCount(text: string): number {
 export function looksLikePreparedSummary(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
+  if (wordCount(trimmed) > PREPARED_SUMMARY_MAX_WORDS) return false;
   const hasSpeakerTurn = /(?:^|[.!?]\s+|\r?\n)\s*[A-Z][\w.' -]{0,40}:\s+\S/.test(trimmed);
   return !hasSpeakerTurn;
 }
