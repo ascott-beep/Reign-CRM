@@ -76,11 +76,7 @@ export async function createPersonAction(_prev: PersonFormState, formData: FormD
   // Round 5 Part D: personCategory is now the primary "Who are they" choice,
   // but personTypes (the older multi-select) is kept in sync too so existing
   // list-page tab counts and filters built on it keep working.
-  const personTypes = data.personCategory
-    ? data.personCategory === "OTHER"
-      ? ["OTHER" as const]
-      : [data.personCategory]
-    : data.personTypes;
+  const personTypes = data.personCategory ? [data.personCategory] : data.personTypes;
 
   const isCandidate = data.personCategory === "CANDIDATE" || (!data.personCategory && data.personTypes.includes("CANDIDATE"));
   const isClientContact = data.personCategory === "CLIENT_CONTACT" || (!data.personCategory && data.personTypes.includes("CLIENT_CONTACT"));
@@ -195,11 +191,7 @@ export async function updatePersonAction(personId: string, _prev: PersonFormStat
   // Same personCategory/personTypes derivation as createPersonAction, so
   // editing an existing person can change "Who are they" too, not just the
   // fields the original category happened to show.
-  const personTypes = data.personCategory
-    ? data.personCategory === "OTHER"
-      ? ["OTHER" as const]
-      : [data.personCategory]
-    : data.personTypes;
+  const personTypes = data.personCategory ? [data.personCategory] : data.personTypes;
   const isCandidate = data.personCategory === "CANDIDATE" || (!data.personCategory && data.personTypes.includes("CANDIDATE"));
   const isClientContact = data.personCategory === "CLIENT_CONTACT" || (!data.personCategory && data.personTypes.includes("CLIENT_CONTACT"));
 

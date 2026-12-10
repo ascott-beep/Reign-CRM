@@ -252,7 +252,8 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
       candidateProfile.noticePeriodValue === null &&
       candidateProfile.openTo.length === 0 &&
       !candidateProfile.lookingStatus &&
-      candidateProfile.preferredCountries.length === 0);
+      candidateProfile.preferredCountries.length === 0 &&
+      person.languages.length === 0);
 
   const peEmpty =
     !candidateProfile ||
@@ -513,8 +514,9 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
             <FactRow label="Equity" value={candidateProfile?.equityType ? label(candidateProfile.equityType) : ""} />
             <FactRow label="Notice" value={noticePeriodDisplayLabel(candidateProfile?.noticePeriodValue ?? null, candidateProfile?.noticePeriodUnit ?? null)} />
             <FactRow label="Open to" value={candidateProfile?.openTo.map((o) => label(o)).join(", ") ?? ""} />
-            <FactRow label="Status" value={candidateProfile?.lookingStatus ? label(candidateProfile.lookingStatus) : ""} />
+            <FactRow label="Availability" value={candidateProfile?.lookingStatus ? label(candidateProfile.lookingStatus) : ""} />
             <FactRow label="Will work in" value={candidateProfile?.preferredCountries.map((c) => countryName(c)).join(", ") ?? ""} />
+            <FactRow label="Languages" value={person.languages.join(", ")} />
           </FactCard>
 
           <FactCard title="PE experience" editHref={`/people/${person.id}/edit`} isEmpty={peEmpty}>

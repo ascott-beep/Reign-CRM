@@ -18,6 +18,8 @@ import { TagBox } from "@/components/ui/tag-box";
 import { OrganisationCombobox } from "@/components/ui/organisation-combobox";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { FormPageHeader } from "@/components/ui/form-page-header";
+import { FormSection, SectionDivider } from "@/components/ui/form-section";
+import { TypeToggle } from "@/components/ui/type-toggle";
 import { label } from "@/lib/labels";
 import { COUNTRIES } from "@/lib/iso";
 import { PRACTICES, PRACTICE_LABEL } from "@/lib/practices";
@@ -66,55 +68,6 @@ function FilledByAi() {
   );
 }
 
-/**
- * Round 11 B4 rule 2: a plain bordered row of text buttons, not a pill
- * toggle -- a thin divider sits between two options that are both
- * unselected, and disappears on either side of whichever one is selected
- * (so the selected block reads as one unbroken shape).
- */
-function TypeToggle({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return (
-    <div role="radiogroup" aria-label="Type" className="inline-flex self-start overflow-hidden rounded-md border border-[var(--color-line)]">
-      {WHAT_IS_IT.map((o, i) => {
-        const selected = value === o.value;
-        const next = WHAT_IS_IT[i + 1];
-        const nextSelected = next ? value === next.value : false;
-        const showDivider = i < WHAT_IS_IT.length - 1 && !selected && !nextSelected;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            onClick={() => onChange(o.value)}
-            className={cn(
-              "h-10 px-5 text-[13.5px] transition-colors",
-              selected ? "bg-[var(--color-navy)] text-[var(--color-navy-ink)]" : "bg-[var(--color-card)] text-[var(--color-ink)]",
-              showDivider && "border-r border-[var(--color-line)]",
-            )}
-          >
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Round 11 B4 rule 1: the form's own 920px grid -- a 200px title column, a 40px gap, then the two equal field columns with their own 20px gap. */
-function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="grid grid-cols-[200px_1fr] gap-x-10">
-      <h2 className="pt-2 text-[15px] font-medium">{title}</h2>
-      <div className="grid grid-cols-2 gap-x-5 gap-y-4">{children}</div>
-    </div>
-  );
-}
-
-/** A hairline rule with 28px above and below, separating one section from the next. */
-function SectionDivider() {
-  return <div className="my-7 border-t border-[var(--color-line)]" />;
-}
 
 export function OrganizationForm({
   action,
@@ -259,7 +212,7 @@ export function OrganizationForm({
           <FormSection title="What is it">
             <div className="col-span-2 flex flex-col gap-1.5">
               <Label>Type</Label>
-              <TypeToggle value={type} onChange={setType} />
+              <TypeToggle options={WHAT_IS_IT} value={type} onChange={setType} />
             </div>
           </FormSection>
 

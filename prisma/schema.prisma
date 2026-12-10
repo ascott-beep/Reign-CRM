@@ -190,7 +190,6 @@ enum CandidateRating {
 enum PersonCategory {
   CANDIDATE
   CLIENT_CONTACT
-  OTHER
 }
 
 enum RoleAtFirm {

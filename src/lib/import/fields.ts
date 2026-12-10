@@ -66,7 +66,7 @@ const PERSON_FIELDS: ImportFieldDef[] = [
   { key: "city", label: "City", kind: "text" },
   { key: "region", label: "Region", kind: "text" },
   { key: "countryCode", label: "Location", kind: "text" },
-  { key: "personCategory", label: "Type", kind: "select", options: enumOptions(["CANDIDATE", "CLIENT_CONTACT", "OTHER"]) },
+  { key: "personCategory", label: "Type", kind: "select", options: enumOptions(["CANDIDATE", "CLIENT_CONTACT"]) },
   { key: "currentTitle", label: "Current title", kind: "text" },
   { key: "currentOrganizationOverrideId", label: "Current company", kind: "organization" },
   { key: "seniority", label: "Seniority", kind: "select", options: enumOptions(Object.values(Seniority)) },

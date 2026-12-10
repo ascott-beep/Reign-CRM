@@ -21,8 +21,7 @@ const prisma = new PrismaClient();
 
 function categoryFromTypes(types: string[]): PersonCategory {
   if (types.includes("CANDIDATE")) return "CANDIDATE";
-  if (types.includes("CLIENT_CONTACT")) return "CLIENT_CONTACT";
-  return "OTHER";
+  return "CLIENT_CONTACT";
 }
 
 async function main() {

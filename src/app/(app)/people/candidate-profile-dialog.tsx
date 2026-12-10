@@ -29,6 +29,9 @@ export type SerializedCandidateProfile = {
   legalBasis: string;
 };
 
+// B6 rule 3: the person-level Fit rating is no longer shown or editable here --
+// its value stays in the database untouched (carried through by the hidden
+// input below rather than an input that's simply missing from the submit).
 const STATUSES = [
   "PROSPECT",
   "OUTREACH_PLANNED",
@@ -43,7 +46,6 @@ const STATUSES = [
   "DO_NOT_CONTACT",
   "ARCHIVED",
 ];
-const RATINGS = ["A_STRONG", "B_RELEVANT", "C_UNQUALIFIED", "D_NOT_RELEVANT", "NOT_RATED"];
 const CONSENT_STATUSES = ["NOT_REQUESTED", "REQUESTED", "GRANTED", "WITHDRAWN", "EXPIRED", "NOT_REQUIRED"];
 const LEGAL_BASES = ["CONSENT", "LEGITIMATE_INTEREST", "CONTRACT", "LEGAL_OBLIGATION", "NOT_SET"];
 
@@ -92,37 +94,21 @@ export function CandidateProfileDialog({
         <form action={handleSubmit} className="flex flex-col gap-4">
           <FormErrorBanner message={error ?? undefined} />
           <input type="hidden" name="personId" value={personId} />
-          <div className="grid grid-cols-2 gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="status">Status</Label>
-              <Select name="status" defaultValue={profile?.status ?? "PROSPECT"}>
-                <SelectTrigger id="status">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {STATUSES.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {label(s)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="rating">Rating</Label>
-              <Select name="rating" defaultValue={profile?.rating ?? "NOT_RATED"}>
-                <SelectTrigger id="rating">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {RATINGS.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {label(s)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          <input type="hidden" name="rating" value={profile?.rating ?? "NOT_RATED"} />
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="status">Status</Label>
+            <Select name="status" defaultValue={profile?.status ?? "PROSPECT"}>
+              <SelectTrigger id="status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUSES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {label(s)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
