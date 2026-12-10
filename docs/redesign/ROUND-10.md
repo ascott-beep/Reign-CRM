@@ -18,7 +18,7 @@ Work on a branch called round-10. Open a pull request. Don't merge to main witho
 
 ## 3. Users
 
-9a. Atlas has two users and only two: Adam Scott and Yagmur Demir. Change their sign-in emails on production: adam@reign.partners becomes ascott@reign.partners, and yagmur@reign.partners becomes yozkan@reign.partners. Both stay Admin. Keep their records, ownership and history. Take a Neon backup first. Adam has approved this.
+9a. Atlas should have exactly two users, both Admin: ascott@reign.partners (Adam Scott) and yozkan@reign.partners. On production, after a Neon backup: change Adam's sign-in email from adam@reign.partners to ascott@reign.partners (keep his records, ownership, history and the Gmail connection), add yozkan@reign.partners as a new Admin and send her an invite, and remove the user Yagmur Demir (yagmur@reign.partners), moving anything she owns to Adam. No other users. Adam has approved this.
 9b. Settings, Users: let an admin change a user's name and email (a ⋯ menu on each row with Edit). Settings, My profile: remove the line "Your sign-in. Ask an admin to change it."
 9c. Overview still lists the deleted "Adam Scott" candidate under "Candidates waiting on you". Deleted records must not show anywhere outside Recently deleted.
 
@@ -28,10 +28,10 @@ Work on a branch called round-10. Open a pull request. Don't merge to main witho
 
 ## 4. Gmail and Google Calendar
 
-10. The code for Gmail and Google Calendar is already there (Settings, Connections, Gmail). It needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, which Adam is adding in Vercel. Once they're in:
-    - check Connect on Settings, Connections, Gmail goes to Google and back to Atlas, using https://atlas.reign.partners/api/connections/google/callback
-    - check the mailbox sync cron runs on Vercel and logs emails and meetings against the right people
-    - check "Sign in with Google" works if it is switched on, using https://atlas.reign.partners/api/auth/callback/google
+10. Done on production: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, MAILBOX_TOKEN_ENCRYPTION_KEY and NEXT_PUBLIC_APP_URL=https://atlas.reign.partners are set, and Adam's Gmail and Calendar (ascott@reign.partners) are connected. Still to check:
+    - the mailbox sync cron runs on Vercel and logs emails and meetings against the right people (Connections currently says "not synced yet")
+    - "Continue with Google" on the login page gives a "Server error, Configuration" page. Fix it, and once Adam's Atlas email is ascott@reign.partners make sure Google sign-in works for ascott@ and yozkan@
+    - the Gmail row's "Connect your own mailbox below." and the Calendar row's "From Google" are explainer lines: remove them
     - tell Adam if Gmail push needs GMAIL_PUBSUB_TOPIC, and what it would take
 
 ## Rules
