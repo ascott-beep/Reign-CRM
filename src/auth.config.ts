@@ -8,6 +8,13 @@ import type { NextAuthConfig } from "next-auth";
 export const authConfig = {
   pages: {
     signIn: "/login",
+    // Without this, Auth.js has no error page configured and falls back to
+    // its own bare "Configuration" page for anything that goes wrong in an
+    // OAuth sign-in (Google/Microsoft) -- not just real config problems, any
+    // unhandled error in that exchange gets labelled "Configuration" too.
+    // Routing it back through our own /login?error= instead means it always
+    // shows loginErrorMessage()'s copy, not a raw crash-looking page.
+    error: "/login",
   },
   session: {
     strategy: "jwt",
