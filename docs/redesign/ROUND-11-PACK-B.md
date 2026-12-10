@@ -45,8 +45,9 @@ src/app/(app)/tasks/.
 6. Ticking a task: the tick fills, the row fades to about 45% and leaves after a moment. A toast shows "Done", "Undo" and "Add next step". No strike-through. The "What's next?" pop-up is removed. Add next step opens the task form linked to the same record.
 7. Header: "Tasks" and the Mine / Team switch only. The subtitle and the "New task" button are removed. "Add a task" bar (Enter to add) under the header. The full task form stays in the sidebar New menu.
 8. Under the last box: "5 suggested tasks" on the left (opens the suggestions on click) and "Show completed" on the right.
-9. Alignment: tick boxes, the Add a task plus and the box titles share one left edge; task text and "Add a task" share another; dates, "Enter to add" and "Show completed" share the right edge.
-Done when: on the preview the page matches both designs; ticking a task shows the toast and Undo brings it back; no "What's next?" pop-up appears; the three alignment edges measure equal within 0.5px (report them).
+9. Tasks can be deleted. Today there is no way to delete a task anywhere in Atlas. Add a ⋯ menu on each task row (shown on hover, right of the date) with Edit and Delete, and the same Delete on task items in record timelines. Delete uses the existing delete dialog and sends the task to Recently deleted.
+10. Alignment: tick boxes, the Add a task plus and the box titles share one left edge; task text and "Add a task" share another; dates, "Enter to add" and "Show completed" share the right edge.
+Done when: on the preview the page matches both designs; ticking a task shows the toast and Undo brings it back; no "What's next?" pop-up appears; a task can be deleted from the Tasks page and from a timeline and appears in Recently deleted; the three alignment edges measure equal within 0.5px (report them).
 
 ## B3. Organisations list (R11Orgs.png)
 src/app/(app)/organisations/page.tsx.
@@ -87,6 +88,11 @@ src/app/(app)/people/person-form.tsx. Same grid as B4.
 5. Client contact: remove Practice. Decision role includes Referrer.
 6. Fields sit two to a row; nothing is left alone on a row unless the design shows it.
 Done when: both forms match their designs; a candidate saved with two languages and two countries shows them on the record; no person of type Other remains on the preview.
+
+## B7. No coloured states anywhere in the app
+Convert the Badge "tone" system (success, warning, danger, info) to one neutral grey style everywhere it is used: candidate pipeline stage, interview outcome, fee paid or overdue, offer status, Connections "Connected" and "Not connected", and every other use. Also remove coloured state icons and text, such as the green tick on "Saved" in Call notes and on completed tasks in timelines. Keep the meaning in the words ("Overdue", "Paid", "Connected"), never in colour.
+Allowed colour, and nothing else: the Overview figures in B1, the Market signals tag, Atlas blue links and buttons, and red only on destructive buttons such as Delete.
+Done when: a search of src for success, warning, danger and info badge tones finds none in use, and a walk through Overview, Tasks, an opportunity, a mandate with candidates, a person, Reports, Call notes and Settings shows no coloured state. List every file changed.
 
 ## Before you report
 Typecheck, lint, tests and a production build. Check light and dark mode on every screen in this pack. List every migration and what it changed. Never paste secrets into code, commits or messages. Leave the archive purge DRY_RUN and the demo-data script alone.
