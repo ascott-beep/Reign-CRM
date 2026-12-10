@@ -7,7 +7,6 @@ import { requireUser, canMutate, PermissionError } from "@/lib/permissions";
 import { taskFormSchema } from "@/lib/validation/task";
 import { writeAuditLog } from "@/lib/audit";
 import { syncPrimaryNextTask, linksFromTask } from "@/lib/next-task";
-import { isBeforeTodayInLondon, isTodayInLondon, isThisWeekInLondon } from "@/lib/datetime";
 import { notifyTaskAssigned } from "@/lib/notifications";
 
 export type TaskFormState = { errors?: Record<string, string[]>; formValues?: Record<string, unknown> };
@@ -85,14 +84,14 @@ export async function createTaskAction(_prev: TaskFormState, formData: FormData)
   redirect(backLinkFor(data));
 }
 
-export type QuickAddResult = { id: string; dueDate: string; tab: "todo" | "upcoming" };
+export type QuickAddResult = { id: string; dueDate: string };
 
 /**
  * Round 6 T2/T3 — the Tasks page's quick add box. Separate from
  * createTaskAction because that one redirects on success (built for the
  * full "New task" form/page), which quick add neither wants nor needs: it
  * stays on the Tasks page and instead needs the created task's due date
- * back, to confirm what happened in a toast and say which tab it landed in.
+ * back, to confirm what happened in a toast.
  */
 export async function quickAddTaskAction(input: { title: string; type: string; dueDate: string; assignedUserId: string }): Promise<QuickAddResult> {
   const user = await requireUser();
@@ -150,11 +149,30 @@ export async function quickAddTaskAction(input: { title: string; type: string; d
   await notifyTaskAssigned({ taskId: task.id, assignedUserId: data.assignedUserId, actorId: user.id, actorName: user.firstName, taskType: task.type, taskTitle: task.title });
   await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Task", entityId: task.id, action: "CREATE" });
   revalidatePath("/tasks");
+  return { id: task.id, dueDate: task.dueDate.toISOString() };
+}
 
-  // Round 9 bug 8: "This week" now lives on the To do tab too, so a task due
-  // tomorrow lands there instead of jumping straight to Upcoming.
-  const tab = isBeforeTodayInLondon(task.dueDate) || isTodayInLondon(task.dueDate) || isThisWeekInLondon(task.dueDate) ? "todo" : "upcoming";
-  return { id: task.id, dueDate: task.dueDate.toISOString(), tab };
+export type EditTaskFormState = { errors?: Record<string, string[]>; success?: true };
+
+/** Round 11 Pack B item 2's row ⋯ menu "Edit" — title/type/priority/due date/assignee only; the task's existing record links are never touched here. */
+export async function updateTaskAction(taskId: string, _prev: EditTaskFormState, formData: FormData): Promise<EditTaskFormState> {
+  const user = await requireUser();
+  if (!canMutate(user.role)) throw new PermissionError();
+
+  const raw = Object.fromEntries(formData.entries());
+  const parsed = taskFormSchema.pick({ title: true, type: true, priority: true, assignedUserId: true, dueDate: true }).safeParse(raw);
+  if (!parsed.success) {
+    return { errors: parsed.error.flatten().fieldErrors as Record<string, string[]> };
+  }
+  const data = parsed.data;
+
+  await prisma.task.update({
+    where: { id: taskId },
+    data: { title: data.title, type: data.type, priority: data.priority, assignedUserId: data.assignedUserId, dueDate: data.dueDate },
+  });
+  await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Task", entityId: taskId, action: "UPDATE" });
+  revalidatePath("/tasks");
+  return { success: true };
 }
 
 /** Round 6 T4 — links a task to an organisation from the row's hover "Link" action, for a task with no linked record at all. */

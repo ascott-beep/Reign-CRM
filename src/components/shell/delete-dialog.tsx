@@ -16,7 +16,7 @@ const REASONS = [
   { value: "Other", label: "Other" },
 ] as const;
 
-const TYPE_NOUN: Record<DeletableType, string> = { ORGANIZATION: "organisation", PERSON: "person", MANDATE: "mandate", OPPORTUNITY: "opportunity", ACTIVITY: "activity" };
+const TYPE_NOUN: Record<DeletableType, string> = { ORGANIZATION: "organisation", PERSON: "person", MANDATE: "mandate", OPPORTUNITY: "opportunity", ACTIVITY: "activity", TASK: "task" };
 
 /** Matches the cron job's own retention window (src/app/api/cron/purge-archived/route.ts), not a workspace preference yet. */
 const RESTORE_WINDOW_DAYS = 30;

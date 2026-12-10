@@ -32,6 +32,8 @@ export type TimelineItem =
       status: string;
       completed: boolean;
       assigneeName: string;
+      /** Round 11 Pack B item 2 -- the same Delete the Tasks page itself got, admin-only like every other record delete. */
+      canDelete: boolean;
     }
   | {
       kind: "stage_change";
@@ -113,6 +115,7 @@ export async function getOpportunityTimeline(opportunityId: string, viewerId: st
       status: l.task.status,
       completed: l.task.status === "COMPLETED",
       assigneeName: `${l.task.assignedUser.firstName} ${l.task.assignedUser.lastName}`,
+      canDelete: viewerRole === "ADMIN",
     })),
     ...stageHistory.map((h): TimelineItem => ({
       kind: "stage_change",
@@ -168,6 +171,7 @@ export async function getPersonTimeline(personId: string, viewerId: string, view
       status: l.task.status,
       completed: l.task.status === "COMPLETED",
       assigneeName: `${l.task.assignedUser.firstName} ${l.task.assignedUser.lastName}`,
+      canDelete: viewerRole === "ADMIN",
     })),
     ...candidateStageHistory.map((h): TimelineItem => ({
       kind: "stage_change",
@@ -207,6 +211,7 @@ export async function getOrganizationTimeline(organizationId: string, viewerId: 
       status: l.task.status,
       completed: l.task.status === "COMPLETED",
       assigneeName: `${l.task.assignedUser.firstName} ${l.task.assignedUser.lastName}`,
+      canDelete: viewerRole === "ADMIN",
     })),
   ];
 
@@ -244,6 +249,7 @@ export async function getMandateTimeline(mandateId: string, viewerId: string, vi
       status: l.task.status,
       completed: l.task.status === "COMPLETED",
       assigneeName: `${l.task.assignedUser.firstName} ${l.task.assignedUser.lastName}`,
+      canDelete: viewerRole === "ADMIN",
     })),
     ...statusHistory.map((h): TimelineItem => ({
       kind: "stage_change",

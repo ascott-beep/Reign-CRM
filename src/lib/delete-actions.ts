@@ -12,6 +12,7 @@ const MODEL = {
   MANDATE: prisma.mandate,
   OPPORTUNITY: prisma.opportunity,
   ACTIVITY: prisma.activity,
+  TASK: prisma.task,
 } as const;
 
 const ENTITY_TYPE: Record<DeletableType, string> = {
@@ -20,6 +21,7 @@ const ENTITY_TYPE: Record<DeletableType, string> = {
   MANDATE: "Mandate",
   OPPORTUNITY: "Opportunity",
   ACTIVITY: "Activity",
+  TASK: "Task",
 };
 
 /** No entry for ACTIVITY -- a note/email/call/meeting has no list page of its own, only the record page(s) it's logged against, which the caller already re-renders with router.refresh(). */
@@ -28,6 +30,7 @@ const LIST_PATH: Partial<Record<DeletableType, string>> = {
   PERSON: "/people",
   MANDATE: "/mandates",
   OPPORTUNITY: "/opportunities",
+  TASK: "/tasks",
 };
 
 /** Section 9.3 "Delete" — soft delete (archive) with an optional reason, admin-only. */

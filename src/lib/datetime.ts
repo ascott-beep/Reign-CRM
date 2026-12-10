@@ -116,6 +116,22 @@ export function isThisWeekInLondon(date: Date | string | number): boolean {
   return key <= weekEndKey;
 }
 
+/**
+ * True for a date strictly after today but on or before the coming Sunday
+ * (a real calendar-week boundary, not the rolling 6-day window
+ * isThisWeekInLondon uses) -- Round 11 Pack B item 2's Tasks page "This
+ * week" group is "tomorrow through the coming Sunday", on purpose a
+ * different, shorter definition near a Sunday than the Overview's own
+ * "Interviews this week" figure, which isThisWeekInLondon still serves.
+ */
+export function isTomorrowThroughComingSundayInLondon(date: Date | string | number): boolean {
+  const key = londonDayKey(date);
+  const todayKey = londonDayKey(new Date());
+  if (key <= todayKey) return false;
+  const comingSunday = new Date(startOfWeekInLondon(new Date()).getTime() + 7 * 24 * 60 * 60 * 1000);
+  return key <= londonDayKey(comingSunday);
+}
+
 /** Midnight today, as a UTC instant -- safe to use directly in a Prisma date filter. */
 export function startOfTodayInLondon(): Date {
   return fromZonedTime(`${londonDayKey(new Date())} 00:00:00`, LONDON);

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/permissions";
 import { getDeleteImpact, type DeletableType } from "@/lib/delete";
 
-const VALID: DeletableType[] = ["ORGANIZATION", "PERSON", "MANDATE", "OPPORTUNITY", "ACTIVITY"];
+const VALID: DeletableType[] = ["ORGANIZATION", "PERSON", "MANDATE", "OPPORTUNITY", "ACTIVITY", "TASK"];
 
 export async function GET(request: NextRequest) {
   const user = await requireUser();
