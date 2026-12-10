@@ -69,7 +69,7 @@ export function AiResearchCard({
       icon={<Sparkles className="h-4 w-4 text-[var(--color-ai-icon)]" />}
       title="Claude"
       status={configured ? "connected" : "not-connected"}
-      detail={configured ? lastRunDetail : "Not set up yet."}
+      detail={configured ? lastRunDetail : undefined}
       control={
         isAdmin ? (
           <Dialog open={open} onOpenChange={setOpen}>

@@ -31,9 +31,7 @@ export function MailboxConnectionCard({
   const status = !connection ? "not-connected" : connection.status === "ERROR" ? "needs-attention" : "connected";
 
   const detail = !connection
-    ? configured
-      ? undefined
-      : `Needs the ${providerName} app set up first.`
+    ? undefined
     : `${connection.emailAddress}${connection.lastSyncAt ? ` · last synced ${formatRelativeToNowStrict(connection.lastSyncAt, { addSuffix: true })}` : " · not synced yet"}${
         connection.status === "ERROR" && connection.lastErrorMessage ? ` · ${connection.lastErrorMessage}` : ""
       }`;
