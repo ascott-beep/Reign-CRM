@@ -84,7 +84,7 @@ export function EmailsTab({ threads, linkContext, emailPeople, fromEmail, mailbo
             <span className="text-[13px] font-normal text-[var(--color-ink-subtle)]">{threads.length}</span>
           </h3>
           <Dialog open={composeOpen} onOpenChange={setComposeOpen}>
-            <Button type="button" size="sm" onClick={() => setComposeOpen(true)}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setComposeOpen(true)}>
               <Mail className="h-4 w-4" />
               New email
             </Button>
@@ -109,7 +109,7 @@ export function EmailsTab({ threads, linkContext, emailPeople, fromEmail, mailbo
         </div>
 
         {threads.length === 0 ? (
-          <div className="flex flex-col items-start gap-3 py-8">
+          <div className="py-8">
             <p className="text-sm text-[var(--color-ink-subtle)]">
               {mailboxConnected ? (
                 "No emails yet"
@@ -122,12 +122,6 @@ export function EmailsTab({ threads, linkContext, emailPeople, fromEmail, mailbo
                 </>
               )}
             </p>
-            {mailboxConnected ? (
-              <Button type="button" size="sm" onClick={() => setComposeOpen(true)}>
-                <Mail className="h-4 w-4" />
-                New email
-              </Button>
-            ) : null}
           </div>
         ) : (
           <div className="flex flex-col">

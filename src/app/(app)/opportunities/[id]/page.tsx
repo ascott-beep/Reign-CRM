@@ -116,6 +116,166 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
   const aiConfigured = isAiConfigured();
   const allPeopleOptions = await prisma.person.findMany({ where: { workspaceId: user.workspaceId, archivedAt: null }, select: { id: true, firstName: true, lastName: true }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }], take: 500 });
 
+  const rightColumn = (
+    <>
+          <Card>
+            <CardContent className="flex flex-col gap-3 pt-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold">Key facts</h3>
+                <Link href={`/opportunities/${opportunity.id}/edit`} className="text-[13px] text-[var(--color-accent)]">
+                  Edit
+                </Link>
+              </div>
+              <dl className="grid grid-cols-1 gap-2 text-sm">
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[var(--color-ink-subtle)]">Client</dt>
+                  <dd className="truncate text-right">
+                    <OrganizationHoverCard organizationId={opportunity.hiringOrganizationId} name={opportunity.hiringOrganization.name} typeLabel={label(opportunity.hiringOrganization.type)}>
+                      <Link href={`/organisations/${opportunity.hiringOrganizationId}`} className="text-[var(--color-accent)]">
+                        {opportunity.hiringOrganization.name}
+                      </Link>
+                    </OrganizationHoverCard>
+                  </dd>
+                </div>
+                {opportunity.portfolioCompany ? (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[var(--color-ink-subtle)]">Portfolio Company</dt>
+                    <dd className="truncate text-right">
+                      <OrganizationHoverCard organizationId={opportunity.portfolioCompany.id} name={opportunity.portfolioCompany.name} typeLabel={label(opportunity.portfolioCompany.type)}>
+                        <Link href={`/organisations/${opportunity.portfolioCompany.id}`} className="text-[var(--color-accent)]">
+                          {opportunity.portfolioCompany.name}
+                        </Link>
+                      </OrganizationHoverCard>
+                    </dd>
+                  </div>
+                ) : null}
+
+                {wonMandate ? (
+                  <>
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-[var(--color-ink-subtle)]">Agreed fee</dt>
+                      <dd>{formatMoney(wonMandate.fixedFeeAmount ?? opportunity.estimatedFeeAmount, wonMandate.fixedFeeCurrency ?? opportunity.estimatedFeeCurrency)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-[var(--color-ink-subtle)]">Owner</dt>
+                      <dd className="truncate text-right">
+                        <UserHoverCard firstName={opportunity.owner.firstName} lastName={opportunity.owner.lastName}>
+                          <span>{opportunity.owner.firstName} {opportunity.owner.lastName}</span>
+                        </UserHoverCard>
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-[var(--color-ink-subtle)]">Live search</dt>
+                      <dd className="truncate text-right">
+                        <Link href={`/mandates/${wonMandate.id}`} className="text-[var(--color-accent)]">
+                          {wonMandate.reference} · {mandateStatusLabel(wonMandate.status)}
+                        </Link>
+                      </dd>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {practiceNames.length > 0 ? (
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-[var(--color-ink-subtle)]">Practice</dt>
+                        <dd className="truncate text-right">{practiceNames.join(", ")}</dd>
+                      </div>
+                    ) : null}
+                    {opportunity.estimatedFeeAmount ? (
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-[var(--color-ink-subtle)]">Estimated fee</dt>
+                        <dd>{formatMoney(opportunity.estimatedFeeAmount, opportunity.estimatedFeeCurrency)}</dd>
+                      </div>
+                    ) : null}
+                    {opportunity.stage !== "LOST" ? (
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-[var(--color-ink-subtle)]">Chance</dt>
+                        <dd>{chanceOfWinningLabel(opportunityProbability(opportunity))}</dd>
+                      </div>
+                    ) : null}
+                    {opportunity.expectedDecisionDate ? (
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-[var(--color-ink-subtle)]">Expected close</dt>
+                        <dd>{formatDate(opportunity.expectedDecisionDate)}</dd>
+                      </div>
+                    ) : null}
+                    {opportunity.type !== "UNKNOWN" ? (
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-[var(--color-ink-subtle)]">Type</dt>
+                        <dd>{label(opportunity.type)}</dd>
+                      </div>
+                    ) : null}
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-[var(--color-ink-subtle)]">Source</dt>
+                      <dd>{label(opportunity.source)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-[var(--color-ink-subtle)]">Owner</dt>
+                      <dd className="truncate text-right">
+                        <UserHoverCard firstName={opportunity.owner.firstName} lastName={opportunity.owner.lastName}>
+                          <span>{opportunity.owner.firstName} {opportunity.owner.lastName}</span>
+                        </UserHoverCard>
+                      </dd>
+                    </div>
+                    {opportunity.stage === "LOST" ? (
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-[var(--color-ink-subtle)]">Loss reason</dt>
+                        <dd className="truncate text-right">
+                          {label(opportunity.lossReason)} {opportunity.lossExplanation ? `· ${opportunity.lossExplanation}` : ""}
+                        </dd>
+                      </div>
+                    ) : null}
+                    {opportunity.stage === "ON_HOLD" && opportunity.onHoldReason ? (
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-[var(--color-ink-subtle)]">On hold</dt>
+                        <dd className="truncate text-right">{opportunity.onHoldReason}</dd>
+                      </div>
+                    ) : null}
+                    {opportunity.stage === "ON_HOLD" && opportunity.holdReviewDate ? (
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-[var(--color-ink-subtle)]">Review on</dt>
+                        <dd>{formatDate(opportunity.holdReviewDate)}</dd>
+                      </div>
+                    ) : null}
+                  </>
+                )}
+              </dl>
+            </CardContent>
+          </Card>
+
+          {opportunity.leadContactPerson ? (
+            <Card>
+              <CardContent className="flex flex-col gap-3 pt-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold">Client side</h3>
+                  <Link href={`/opportunities/${opportunity.id}/edit`} className="text-[13px] text-[var(--color-accent)]">
+                    Edit
+                  </Link>
+                </div>
+                <dl className="grid grid-cols-1 gap-2 text-sm">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[var(--color-ink-subtle)]">Contact</dt>
+                    <dd className="truncate text-right">
+                      <PersonHoverCard personId={opportunity.leadContactPerson.id} firstName={opportunity.leadContactPerson.firstName} lastName={opportunity.leadContactPerson.lastName}>
+                        <Link href={`/people/${opportunity.leadContactPerson.id}`} className="text-[var(--color-accent)]">
+                          {opportunity.leadContactPerson.firstName} {opportunity.leadContactPerson.lastName}
+                        </Link>
+                      </PersonHoverCard>
+                    </dd>
+                  </div>
+                  {opportunity.leadContactPerson.clientContactProfile?.roleAtFirm ? (
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-[var(--color-ink-subtle)]">Role</dt>
+                      <dd>{label(opportunity.leadContactPerson.clientContactProfile.roleAtFirm)}</dd>
+                    </div>
+                  ) : null}
+                </dl>
+              </CardContent>
+            </Card>
+          ) : null}
+    </>
+  );
+
   return (
     <div>
       <RecordViewTracker type="opportunity" id={opportunity.id} label={displayTitle} meta={opportunity.hiringOrganization.name} href={`/opportunities/${opportunity.id}`} />
@@ -309,175 +469,24 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
                 empty field is simply left out, never shown blank. Lost/On
                 hold/already-converted, which no screen covers, keep plain
                 equivalents of what they showed before, just without the expander. */}
-            <div className="flex flex-col gap-4 lg:order-2">
-            <Card>
-              <CardContent className="flex flex-col gap-3 pt-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold">Key facts</h3>
-                  <Link href={`/opportunities/${opportunity.id}/edit`} className="text-[13px] text-[var(--color-accent)]">
-                    Edit
-                  </Link>
-                </div>
-                <dl className="grid grid-cols-1 gap-2 text-sm">
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[var(--color-ink-subtle)]">Client</dt>
-                    <dd className="truncate text-right">
-                      <OrganizationHoverCard organizationId={opportunity.hiringOrganizationId} name={opportunity.hiringOrganization.name} typeLabel={label(opportunity.hiringOrganization.type)}>
-                        <Link href={`/organisations/${opportunity.hiringOrganizationId}`} className="text-[var(--color-accent)]">
-                          {opportunity.hiringOrganization.name}
-                        </Link>
-                      </OrganizationHoverCard>
-                    </dd>
-                  </div>
-                  {opportunity.portfolioCompany ? (
-                    <div className="flex justify-between gap-2">
-                      <dt className="text-[var(--color-ink-subtle)]">Portfolio Company</dt>
-                      <dd className="truncate text-right">
-                        <OrganizationHoverCard organizationId={opportunity.portfolioCompany.id} name={opportunity.portfolioCompany.name} typeLabel={label(opportunity.portfolioCompany.type)}>
-                          <Link href={`/organisations/${opportunity.portfolioCompany.id}`} className="text-[var(--color-accent)]">
-                            {opportunity.portfolioCompany.name}
-                          </Link>
-                        </OrganizationHoverCard>
-                      </dd>
-                    </div>
-                  ) : null}
-
-                  {wonMandate ? (
-                    <>
-                      <div className="flex justify-between gap-2">
-                        <dt className="text-[var(--color-ink-subtle)]">Agreed fee</dt>
-                        <dd>{formatMoney(wonMandate.fixedFeeAmount ?? opportunity.estimatedFeeAmount, wonMandate.fixedFeeCurrency ?? opportunity.estimatedFeeCurrency)}</dd>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <dt className="text-[var(--color-ink-subtle)]">Owner</dt>
-                        <dd className="truncate text-right">
-                          <UserHoverCard firstName={opportunity.owner.firstName} lastName={opportunity.owner.lastName}>
-                            <span>{opportunity.owner.firstName} {opportunity.owner.lastName}</span>
-                          </UserHoverCard>
-                        </dd>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <dt className="text-[var(--color-ink-subtle)]">Live search</dt>
-                        <dd className="truncate text-right">
-                          <Link href={`/mandates/${wonMandate.id}`} className="text-[var(--color-accent)]">
-                            {wonMandate.reference} · {mandateStatusLabel(wonMandate.status)}
-                          </Link>
-                        </dd>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      {practiceNames.length > 0 ? (
-                        <div className="flex justify-between gap-2">
-                          <dt className="text-[var(--color-ink-subtle)]">Practice</dt>
-                          <dd className="truncate text-right">{practiceNames.join(", ")}</dd>
-                        </div>
-                      ) : null}
-                      {opportunity.estimatedFeeAmount ? (
-                        <div className="flex justify-between gap-2">
-                          <dt className="text-[var(--color-ink-subtle)]">Estimated fee</dt>
-                          <dd>{formatMoney(opportunity.estimatedFeeAmount, opportunity.estimatedFeeCurrency)}</dd>
-                        </div>
-                      ) : null}
-                      {opportunity.stage !== "LOST" ? (
-                        <div className="flex justify-between gap-2">
-                          <dt className="text-[var(--color-ink-subtle)]">Chance</dt>
-                          <dd>{chanceOfWinningLabel(opportunityProbability(opportunity))}</dd>
-                        </div>
-                      ) : null}
-                      {opportunity.expectedDecisionDate ? (
-                        <div className="flex justify-between gap-2">
-                          <dt className="text-[var(--color-ink-subtle)]">Expected close</dt>
-                          <dd>{formatDate(opportunity.expectedDecisionDate)}</dd>
-                        </div>
-                      ) : null}
-                      {opportunity.type !== "UNKNOWN" ? (
-                        <div className="flex justify-between gap-2">
-                          <dt className="text-[var(--color-ink-subtle)]">Type</dt>
-                          <dd>{label(opportunity.type)}</dd>
-                        </div>
-                      ) : null}
-                      <div className="flex justify-between gap-2">
-                        <dt className="text-[var(--color-ink-subtle)]">Source</dt>
-                        <dd>{label(opportunity.source)}</dd>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <dt className="text-[var(--color-ink-subtle)]">Owner</dt>
-                        <dd className="truncate text-right">
-                          <UserHoverCard firstName={opportunity.owner.firstName} lastName={opportunity.owner.lastName}>
-                            <span>{opportunity.owner.firstName} {opportunity.owner.lastName}</span>
-                          </UserHoverCard>
-                        </dd>
-                      </div>
-                      {opportunity.stage === "LOST" ? (
-                        <div className="flex justify-between gap-2">
-                          <dt className="text-[var(--color-ink-subtle)]">Loss reason</dt>
-                          <dd className="truncate text-right">
-                            {label(opportunity.lossReason)} {opportunity.lossExplanation ? `· ${opportunity.lossExplanation}` : ""}
-                          </dd>
-                        </div>
-                      ) : null}
-                      {opportunity.stage === "ON_HOLD" && opportunity.onHoldReason ? (
-                        <div className="flex justify-between gap-2">
-                          <dt className="text-[var(--color-ink-subtle)]">On hold</dt>
-                          <dd className="truncate text-right">{opportunity.onHoldReason}</dd>
-                        </div>
-                      ) : null}
-                      {opportunity.stage === "ON_HOLD" && opportunity.holdReviewDate ? (
-                        <div className="flex justify-between gap-2">
-                          <dt className="text-[var(--color-ink-subtle)]">Review on</dt>
-                          <dd>{formatDate(opportunity.holdReviewDate)}</dd>
-                        </div>
-                      ) : null}
-                    </>
-                  )}
-                </dl>
-              </CardContent>
-            </Card>
-
-            {opportunity.leadContactPerson ? (
-              <Card>
-                <CardContent className="flex flex-col gap-3 pt-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold">Client side</h3>
-                    <Link href={`/opportunities/${opportunity.id}/edit`} className="text-[13px] text-[var(--color-accent)]">
-                      Edit
-                    </Link>
-                  </div>
-                  <dl className="grid grid-cols-1 gap-2 text-sm">
-                    <div className="flex justify-between gap-2">
-                      <dt className="text-[var(--color-ink-subtle)]">Contact</dt>
-                      <dd className="truncate text-right">
-                        <PersonHoverCard personId={opportunity.leadContactPerson.id} firstName={opportunity.leadContactPerson.firstName} lastName={opportunity.leadContactPerson.lastName}>
-                          <Link href={`/people/${opportunity.leadContactPerson.id}`} className="text-[var(--color-accent)]">
-                            {opportunity.leadContactPerson.firstName} {opportunity.leadContactPerson.lastName}
-                          </Link>
-                        </PersonHoverCard>
-                      </dd>
-                    </div>
-                    {opportunity.leadContactPerson.clientContactProfile?.roleAtFirm ? (
-                      <div className="flex justify-between gap-2">
-                        <dt className="text-[var(--color-ink-subtle)]">Role</dt>
-                        <dd>{label(opportunity.leadContactPerson.clientContactProfile.roleAtFirm)}</dd>
-                      </div>
-                    ) : null}
-                  </dl>
-                </CardContent>
-              </Card>
-            ) : null}
-            </div>
+            <div className="flex flex-col gap-4 lg:order-2">{rightColumn}</div>
           </div>
         </TabsContent>
 
         <TabsContent value="emails">
-          <EmailsTab
-            threads={emailThreads}
-            linkContext={{ opportunityId: opportunity.id, organizationId: opportunity.hiringOrganizationId }}
-            emailPeople={emailPeople}
-            fromEmail={mailboxConnection?.emailAddress ?? null}
-            mailboxConnected={Boolean(mailboxConnection)}
-            defaultOpenThreadKey={thread}
-          />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+            <div className="min-w-0 lg:order-1">
+              <EmailsTab
+                threads={emailThreads}
+                linkContext={{ opportunityId: opportunity.id, organizationId: opportunity.hiringOrganizationId }}
+                emailPeople={emailPeople}
+                fromEmail={mailboxConnection?.emailAddress ?? null}
+                mailboxConnected={Boolean(mailboxConnection)}
+                defaultOpenThreadKey={thread}
+              />
+            </div>
+            <div className="flex flex-col gap-4 lg:order-2">{rightColumn}</div>
+          </div>
         </TabsContent>
 
         <TabsContent value="documents">
