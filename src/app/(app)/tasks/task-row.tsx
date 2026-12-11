@@ -1,13 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
-import { OrganisationCombobox } from "@/components/ui/organisation-combobox";
-import { label } from "@/lib/labels";
-import { formatShortDate, isBeforeTodayInLondon } from "@/lib/datetime";
-import { TaskCheckbox } from "./task-checkbox";
-import { linkTaskOrganizationAction } from "./actions";
+import Link from "next/link";
+import { Check } from "lucide-react";
+import { cn, initials } from "@/lib/utils";
+import { formatShortDate, formatShortWeekdayOrdinal } from "@/lib/datetime";
+import { TaskMoreMenu } from "./task-more-menu";
 import type { TaskWithLinks } from "./page";
 
 export function linkedRecordText(t: TaskWithLinks): string | null {
@@ -23,57 +20,92 @@ export function linkedRecordText(t: TaskWithLinks): string | null {
   return null;
 }
 
-/** Round 6 T4: Urgent and High are genuinely elevated and worth a glance; Normal/Low showing on every row was just noise. */
-const ELEVATED_PRIORITIES = new Set(["URGENT", "HIGH"]);
+/** Done when: "task title with linked record underneath... clickable" -- the record that line opens. */
+export function linkedRecordHref(t: TaskWithLinks): string | null {
+  if (t.mandates[0]) return `/mandates/${t.mandates[0].mandateId}`;
+  if (t.candidateProcesses[0]) return `/mandates/${t.candidateProcesses[0].candidateProcess.mandateId}`;
+  if (t.opportunities[0]) return `/opportunities/${t.opportunities[0].opportunityId}`;
+  if (t.organizations[0]) return `/organisations/${t.organizations[0].organizationId}`;
+  if (t.people[0]) return `/people/${t.people[0].personId}`;
+  if (t.intelligenceItems[0]) return `/intelligence/${t.intelligenceItems[0].intelligenceItemId}`;
+  return null;
+}
 
-export function TaskRow({ t, completed, onToggle }: { t: TaskWithLinks; completed: boolean; onToggle: (completed: boolean) => void }) {
-  const overdue = !completed && t.status !== "CANCELLED" && isBeforeTodayInLondon(t.dueDate);
-  const [linkOpen, setLinkOpen] = useState(false);
-  const [linkedOverride, setLinkedOverride] = useState<string | null>(null);
-  const [, startLinking] = useTransition();
-  const linked = linkedOverride ?? linkedRecordText(t);
-  const showPriority = ELEVATED_PRIORITIES.has(t.priority);
+/** "3rd Aug" for Overdue/Later, "Fri 11th" for This week -- nothing for Today, since the group already says that. */
+export function taskDateText(t: TaskWithLinks, groupKey: string): string {
+  if (groupKey === "today") return "";
+  if (groupKey === "thisWeek") return formatShortWeekdayOrdinal(t.dueDate);
+  return formatShortDate(t.dueDate);
+}
 
-  function handleLink(org: { id: string; name: string }) {
-    setLinkedOverride(org.name);
-    setLinkOpen(false);
-    startLinking(() => linkTaskOrganizationAction(t.id, org.id));
-  }
+export function TaskRow({
+  t,
+  groupKey,
+  completed,
+  fadingOut,
+  showOwner,
+  users,
+  onToggle,
+  isFirst = false,
+}: {
+  t: TaskWithLinks;
+  groupKey: string;
+  completed: boolean;
+  /** Round 11 Pack B item 2: ticking fills the box and fades the row to ~45% rather than striking it through; the row itself disappears a moment later (owned by the parent board, which keeps rendering it faded until then). */
+  fadingOut: boolean;
+  showOwner: boolean;
+  users: { id: string; firstName: string; lastName: string }[];
+  onToggle: (completed: boolean) => void;
+  /** Round 11 Pack B fix 2: no line under the group title -- the row divider only ever sits between two rows. */
+  isFirst?: boolean;
+}) {
+  const linked = linkedRecordText(t);
+  const href = linkedRecordHref(t);
+  const dateText = taskDateText(t, groupKey);
 
   return (
-    <div className="group flex items-center gap-4 border-t border-[var(--color-line)] px-5 py-3 text-[13.5px]">
-      <TaskCheckbox taskId={t.id} completed={completed} onToggle={onToggle} />
-      <div className="min-w-0 flex-1">
-        <div className={completed ? "truncate text-[var(--color-muted)] line-through" : "truncate text-[var(--color-ink)]"}>{t.title}</div>
-        <div className="mt-0.5 flex items-center gap-2 text-xs text-[var(--color-muted)]">
-          <span className="truncate">
-            {label(t.type)}
-            {linked ? ` · ${linked}` : null}
-          </span>
-          {!linked ? (
-            <Popover open={linkOpen} onOpenChange={setLinkOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  className="shrink-0 text-[var(--color-accent)] opacity-0 hover:underline focus-visible:opacity-100 group-hover:opacity-100"
-                >
-                  Link
-                </button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-72">
-                <p className="mb-2 text-sm font-medium text-[var(--color-ink)]">Link a record</p>
-                <OrganisationCombobox name="linkOrganizationId" placeholder="Search organisations" onSelect={handleLink} />
-              </PopoverContent>
-            </Popover>
+    <div className={cn("group flex items-stretch gap-4 transition-opacity duration-500", fadingOut ? "opacity-45" : "opacity-100")}>
+      <div className="flex shrink-0 items-center pl-5">
+        <button
+          type="button"
+          aria-label={completed ? "Mark as not done" : "Mark as done"}
+          onClick={() => onToggle(!completed)}
+          className={cn(
+            "flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border-[1.5px]",
+            completed ? "border-[var(--color-navy)] bg-[var(--color-navy)] text-[var(--color-navy-ink)]" : "border-[var(--color-muted)] text-transparent",
+          )}
+        >
+          <Check className="h-3 w-3" strokeWidth={3} />
+        </button>
+      </div>
+      <div className="relative flex min-w-0 flex-1 items-center gap-4 py-3 pr-5 text-[13.5px]">
+        {/* Done when: "thin divider between rows starts at task text, not box edge" -- an inset line, not a border on the column itself (which would run through this column's own right padding out to the box's true edge): it starts at the column's left edge (the task text's own left edge) and ends at the column's inner padding boundary (right-5 matches the column's own pr-5), not the card's outer edge. Never drawn above the group's first row, so no line ever sits under the group title. */}
+        {!isFirst ? <div className="absolute left-0 right-5 top-0 border-t border-[var(--color-line)]" /> : null}
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[var(--color-ink)]">{t.title}</div>
+          {linked ? (
+            href ? (
+              <Link href={href} className="mt-0.5 block truncate text-xs text-[var(--color-muted)] no-underline hover:underline">
+                {linked}
+              </Link>
+            ) : (
+              <div className="mt-0.5 truncate text-xs text-[var(--color-muted)]">{linked}</div>
+            )
           ) : null}
         </div>
-      </div>
-      <div className={`w-32 shrink-0 text-right text-[13px] ${overdue ? "text-[var(--color-warn)]" : "text-[var(--color-muted)]"}`}>
-        {overdue ? "Overdue · " : ""}
-        {formatShortDate(t.dueDate)}
-      </div>
-      <div className="w-20 shrink-0 text-right">
-        {showPriority ? <Badge tone={t.priority === "URGENT" ? "warning" : "neutral"}>{label(t.priority)}</Badge> : null}
+        {/* Done when: "dates ... share right edge" with the Add-a-task hint and Show completed -- the hover-only ⋯ menu floats inside this column's own right padding instead of reserving flow space that would push the date off that shared edge. */}
+        <span className="shrink-0 text-right text-[13px] text-[var(--color-muted)]">{dateText}</span>
+        <div className={cn("absolute top-1/2 -translate-y-1/2", showOwner ? "right-[60px]" : "right-5")}>
+          <TaskMoreMenu task={t} users={users} />
+        </div>
+        {showOwner ? (
+          <span
+            title={`${t.assignedUser.firstName} ${t.assignedUser.lastName}`}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-navy)] text-[10px] font-semibold text-[var(--color-navy-ink)]"
+          >
+            {initials(t.assignedUser.firstName, t.assignedUser.lastName)}
+          </span>
+        ) : null}
       </div>
     </div>
   );

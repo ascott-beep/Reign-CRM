@@ -105,22 +105,22 @@ function FactCard({ title, editHref, isEmpty, children }: { title: string; editH
 }
 
 /** Stage badge for a Searches row -- a process that's no longer live (rejected, withdrawn, or its mandate closed) reads "Not progressed", not its old internal stage name. */
-function searchStatus(stage: string, mandateStatus: string): { label: string; tone: "warning" | "success" | "neutral" } {
+function searchStatus(stage: string, mandateStatus: string): { label: string } {
   if (stage === "REJECTED" || stage === "WITHDRAWN" || !(LIVE_MANDATE_STATUSES as readonly string[]).includes(mandateStatus)) {
-    return { label: "Not progressed", tone: "neutral" };
+    return { label: "Not progressed" };
   }
-  if (stage === "PLACED") return { label: "Placed", tone: "success" };
-  if (stage === "CONTACT_REQUIRED") return { label: "Not contacted yet", tone: "warning" };
-  if (stage === "SOURCED" || stage === "LONGLISTED") return { label: "Longlist", tone: "neutral" };
-  if (stage === "CONTACTED") return { label: "Approached", tone: "neutral" };
-  if (stage === "INTERESTED") return { label: "Interested", tone: "neutral" };
-  if (stage === "QUALIFIED") return { label: "Qualified", tone: "neutral" };
-  if (stage === "SUBMITTED") return { label: "Submitted", tone: "neutral" };
+  if (stage === "PLACED") return { label: "Placed" };
+  if (stage === "CONTACT_REQUIRED") return { label: "Not contacted yet" };
+  if (stage === "SOURCED" || stage === "LONGLISTED") return { label: "Longlist" };
+  if (stage === "CONTACTED") return { label: "Approached" };
+  if (stage === "INTERESTED") return { label: "Interested" };
+  if (stage === "QUALIFIED") return { label: "Qualified" };
+  if (stage === "SUBMITTED") return { label: "Submitted" };
   if (stage === "CLIENT_REVIEW" || stage === "FIRST_INTERVIEW" || stage === "FURTHER_INTERVIEW" || stage === "FINAL_INTERVIEW") {
-    return { label: "Client interviews", tone: "neutral" };
+    return { label: "Client interviews" };
   }
-  if (stage === "OFFER") return { label: "Offer out", tone: "neutral" };
-  return { label: "On hold", tone: "neutral" };
+  if (stage === "OFFER") return { label: "Offer out" };
+  return { label: "On hold" };
 }
 
 export default async function PersonDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -252,7 +252,8 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
       candidateProfile.noticePeriodValue === null &&
       candidateProfile.openTo.length === 0 &&
       !candidateProfile.lookingStatus &&
-      candidateProfile.preferredCountries.length === 0);
+      candidateProfile.preferredCountries.length === 0 &&
+      person.languages.length === 0);
 
   const peEmpty =
     !candidateProfile ||
@@ -295,7 +296,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
                   </Link>
                 </TableCell>
                 <TableCell>
-                  <Badge tone={r.status.tone}>{r.status.label}</Badge>
+                  <Badge>{r.status.label}</Badge>
                 </TableCell>
                 <TableCell>{r.nextStepText}</TableCell>
               </TableRow>
@@ -422,7 +423,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
                 </TableCell>
                 <TableCell>{label(d.document.category)}</TableCell>
                 <TableCell>
-                  v{d.document.versionNumber} {d.document.isCurrentVersion ? <Badge tone="success">Current</Badge> : null}
+                  v{d.document.versionNumber} {d.document.isCurrentVersion ? <Badge>Current</Badge> : null}
                 </TableCell>
               </TableRow>
             ))}
@@ -513,8 +514,9 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
             <FactRow label="Equity" value={candidateProfile?.equityType ? label(candidateProfile.equityType) : ""} />
             <FactRow label="Notice" value={noticePeriodDisplayLabel(candidateProfile?.noticePeriodValue ?? null, candidateProfile?.noticePeriodUnit ?? null)} />
             <FactRow label="Open to" value={candidateProfile?.openTo.map((o) => label(o)).join(", ") ?? ""} />
-            <FactRow label="Status" value={candidateProfile?.lookingStatus ? label(candidateProfile.lookingStatus) : ""} />
+            <FactRow label="Availability" value={candidateProfile?.lookingStatus ? label(candidateProfile.lookingStatus) : ""} />
             <FactRow label="Will work in" value={candidateProfile?.preferredCountries.map((c) => countryName(c)).join(", ") ?? ""} />
+            <FactRow label="Languages" value={person.languages.join(", ")} />
           </FactCard>
 
           <FactCard title="PE experience" editHref={`/people/${person.id}/edit`} isEmpty={peEmpty}>
@@ -601,8 +603,8 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
             <h1 className="m-0 text-[26px] font-light leading-tight tracking-[-0.01em]">
               {person.firstName} {person.lastName}
             </h1>
-            <Badge tone="outline">{isCandidate ? "Candidate" : isClientContact ? "Client contact" : "Other"}</Badge>
-            {person.doNotContact ? <Badge tone="danger">Do Not Contact</Badge> : null}
+            <Badge tone="outline">{isCandidate ? "Candidate" : isClientContact ? "Client Contact" : "Other"}</Badge>
+            {person.doNotContact ? <Badge>Do Not Contact</Badge> : null}
             {person.archivedAt ? <Badge tone="neutral">Archived</Badge> : null}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-[var(--color-ink2)]">
@@ -655,8 +657,8 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
       </header>
 
       {duplicates.length > 0 ? (
-        <section className="rounded-[6px] border border-[var(--color-warn)] bg-[var(--color-warn-bg)] px-[22px] py-4">
-          <p className="mb-2 text-sm font-medium text-[var(--color-warn)]">Possible duplicate records</p>
+        <section className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-chip)] px-[22px] py-4">
+          <p className="mb-2 text-sm font-medium text-[var(--color-ink)]">Possible duplicate records</p>
           <ul className="flex flex-col gap-2">
             {duplicates.map((d) => (
               <li key={d.id} className="flex items-center justify-between text-sm">

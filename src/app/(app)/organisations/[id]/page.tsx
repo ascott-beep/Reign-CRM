@@ -25,19 +25,19 @@ import { UploadDocumentDialog } from "../../documents/upload-document-dialog";
 import { LogActivityDialog } from "../../activities/log-activity-dialog";
 import { OrganisationOverflowMenu } from "./organisation-overflow-menu";
 
-/** R6 screens 01/02 — the header's type tag uses the full sentence-case words from the form's own "What is it" toggle, not the shorter "PE Fund" label used elsewhere. */
+/** R6 screens 01/02 — the header's type tag uses the full words from the form's own "What is it" toggle, not the shorter "PE Fund" label used elsewhere. Round 11 Pack B fix 3: title case, like every other organisation type name. */
 const ORG_TYPE_TAG_LABEL: Record<string, string> = {
-  PE_FUND: "Private equity fund",
-  PORTFOLIO_COMPANY: "Portfolio company",
-  OTHER_COMPANY: "Other company",
+  PE_FUND: "Private Equity Fund",
+  PORTFOLIO_COMPANY: "Portfolio Company",
+  OTHER_COMPANY: "Other Company",
 };
 
 const REGION_LABEL: Record<string, string> = {
   UNITED_KINGDOM: "United Kingdom",
   DACH: "DACH",
   BENELUX: "Benelux",
-  NORDICS: "Nordics",
-  MIDDLE_EAST: "Middle East",
+  REST_OF_EUROPE: "Rest of Europe",
+  OUTSIDE_EUROPE: "Outside Europe",
 };
 
 function monthsSince(date: Date) {
@@ -314,7 +314,7 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Portfolio company</TableHead>
+                          <TableHead>Portfolio Company</TableHead>
                           <TableHead>Sector</TableHead>
                           <TableHead>Invested</TableHead>
                           <TableHead>Our work</TableHead>
@@ -332,7 +332,7 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
                               </TableCell>
                               <TableCell>{r.targetOrganization.sectors[0]?.sector.name ?? ""}</TableCell>
                               <TableCell>{r.investmentDate ? formatMonthYear(r.investmentDate) : ""}</TableCell>
-                              <TableCell>{work ? <Badge tone={work.live ? "info" : "neutral"}>{work.text}</Badge> : ""}</TableCell>
+                              <TableCell>{work ? <Badge>{work.text}</Badge> : ""}</TableCell>
                             </TableRow>
                           );
                         })}
@@ -434,7 +434,7 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
                             {d.document.displayName}
                           </a>
                           {d.document.restricted ? (
-                            <Badge tone="warning" className="ml-2">
+                            <Badge className="ml-2">
                               Restricted
                             </Badge>
                           ) : null}
@@ -483,15 +483,9 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
               <>
                 <FactRow label="Strategy" value={org.investorStrategies.map((s) => curatedStrategyLabel(s.strategy.name)).join(", ")} />
                 <FactRow label="Assets" value={formatMoneyCompact(org.aumAmount, org.aumCurrency)} />
-                <FactRow
-                  label="Current fund"
-                  value={[org.currentFundName, org.fundVintageYear ? String(org.fundVintageYear) : ""].filter(Boolean).join(" · ")}
-                />
-                <FactRow label="Fund size" value={formatMoneyCompact(org.fundSizeAmount, org.fundSizeCurrency)} />
                 <FactRow label="Equity cheque" value={moneyRange(org.typicalMinEquityChequeAmount, org.typicalMaxEquityChequeAmount, org.typicalMinEquityChequeCurrency ?? org.typicalMaxEquityChequeCurrency)} />
                 <FactRow label="Invests in" value={org.investmentRegions.map((r) => REGION_LABEL[r] ?? label(r)).join(", ")} />
                 <FactRow label="Offices" value={org.countriesOfOperation.map((c) => countryName(c)).join(", ")} />
-                <FactRow label="Sectors" value={org.sectors.map((s) => s.sector.name).join(", ")} />
               </>
             ) : (
               <>

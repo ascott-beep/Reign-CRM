@@ -190,7 +190,6 @@ enum CandidateRating {
 enum PersonCategory {
   CANDIDATE
   CLIENT_CONTACT
-  OTHER
 }
 
 enum RoleAtFirm {
@@ -227,8 +226,8 @@ enum InvestmentRegion {
   UNITED_KINGDOM
   DACH
   BENELUX
-  NORDICS
-  MIDDLE_EAST
+  REST_OF_EUROPE
+  OUTSIDE_EUROPE
 }
 
 enum DealType {
@@ -809,6 +808,7 @@ model User {
   archivedActivities      Activity[]                     @relation("ActivityArchivedBy")
   assignedTasks           Task[]                         @relation("TaskAssignedUser")
   createdTasks            Task[]                         @relation("TaskCreatedBy")
+  archivedTasks           Task[]                         @relation("TaskArchivedBy")
   uploadedDocuments       Document[]                     @relation("DocumentUploadedBy")
   createdOffLimits        OffLimitsRestriction[]         @relation("OffLimitsCreatedBy")
   savedViews              SavedView[]                    @relation("SavedViewOwner")
@@ -2286,6 +2286,9 @@ model Task {
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   archivedAt        DateTime?
+  archivedById      String?
+  archivedBy        User?              @relation("TaskArchivedBy", fields: [archivedById], references: [id])
+  archiveReason     String?
 
   people                 TaskPerson[]
   organizations          TaskOrganization[]

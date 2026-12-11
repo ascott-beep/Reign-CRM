@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Button } from "@/components/ui/button";
 import { label, INTELLIGENCE_CONFIDENCE_LABEL } from "@/lib/labels";
 import { formatShortDate } from "@/lib/datetime";
-import { signalHeadline, deriveRoleFromSignal } from "@/lib/intelligence-signal";
+import { signalHeadline, deriveRoleFromSignal, displayHeadline } from "@/lib/intelligence-signal";
 import { PRACTICE_LABEL } from "@/lib/practices";
 import { ConvertToOpportunityButton } from "./convert-to-opportunity-button";
 import { DismissSignalButton } from "./dismiss-signal-button";
@@ -69,7 +69,7 @@ export default async function IntelligenceDetailPage({ params }: { params: Promi
     }),
   ]);
 
-  const headline = signalHeadline(item.title, item.organization.name);
+  const headline = signalHeadline(displayHeadline(item.title, item.details), item.organization.name);
   const practice = deriveRoleFromSignal(item.title, item.details)?.practice;
 
   // DismissDialog (shared with the review queue) and the Create opportunity

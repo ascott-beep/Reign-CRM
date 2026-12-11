@@ -9,7 +9,7 @@ export function PersonDuplicateTag({ personId, survivorId, survivorName }: { per
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}>
-        <Badge tone="warning">Duplicate · merge</Badge>
+        <Badge>Duplicate · merge</Badge>
       </button>
       {open ? <MergePersonDialog survivorId={survivorId} duplicateId={personId} duplicateName={survivorName} onClose={() => setOpen(false)} /> : null}
     </>

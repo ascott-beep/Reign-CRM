@@ -128,6 +128,50 @@ export type NormalizedEvent = {
   end: Date;
 };
 
+export type UpcomingCalendarEvent = {
+  id: string;
+  subject: string | null;
+  attendeeEmails: string[];
+  start: Date;
+  end: Date;
+  htmlLink: string | null;
+};
+
+/**
+ * Round 11 Pack B item 1's "Your week" box needs a plain, fresh time-range
+ * read (today through the next few days), not the delta/sync-token scheme
+ * listCalendarEventsDelta uses to keep the Activity-log sync cheap — that
+ * one only returns what changed since the stored cursor, which is the
+ * wrong shape for "what's actually on the calendar right now".
+ */
+export async function listUpcomingCalendarEvents(connection: MailboxConnection, range: { timeMin: Date; timeMax: Date }): Promise<UpcomingCalendarEvent[]> {
+  const events: UpcomingCalendarEvent[] = [];
+  let url = `${CALENDAR_BASE}/events?timeMin=${range.timeMin.toISOString()}&timeMax=${range.timeMax.toISOString()}&singleEvents=true&orderBy=startTime`;
+
+  for (let i = 0; i < 10; i++) {
+    const json = await gmailFetch(connection, url);
+    for (const e of json.items ?? []) {
+      if (!e.start?.dateTime || !e.end?.dateTime) continue; // skip all-day events, no useful meeting time
+      if (e.status === "cancelled") continue;
+      events.push({
+        id: e.id,
+        subject: e.summary ?? null,
+        attendeeEmails: (e.attendees ?? []).map((a: { email: string }) => a.email.toLowerCase()),
+        start: new Date(e.start.dateTime),
+        end: new Date(e.end.dateTime),
+        htmlLink: e.htmlLink ?? null,
+      });
+    }
+    if (json.nextPageToken) {
+      url = `${CALENDAR_BASE}/events?pageToken=${json.nextPageToken}`;
+      continue;
+    }
+    break;
+  }
+
+  return events;
+}
+
 export async function listCalendarEventsDelta(connection: MailboxConnection): Promise<{ events: NormalizedEvent[]; nextCursor: string }> {
   let url = connection.calendarSyncCursor
     ? `${CALENDAR_BASE}/events?syncToken=${connection.calendarSyncCursor}`

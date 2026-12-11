@@ -4,6 +4,7 @@ import { label } from "@/lib/labels";
 import { formatMoney } from "@/lib/utils";
 import { COUNTRIES } from "@/lib/iso";
 import { noticePeriodDisplayLabel } from "@/lib/notice-period";
+import { formatShortWeekdayDate } from "@/lib/datetime";
 import { candidateBoardColumn, CANDIDATE_BOARD_COLUMNS, type CandidateBoardColumn } from "@/lib/rules";
 import type { CandidateProcessStage, OpportunityStage, MandateStatus } from "@prisma/client";
 
@@ -458,7 +459,7 @@ export function buildTaskSuggestions(tasks: ExtractedTask[]): SuggestionRow[] {
 function formatDueDateShort(iso: string): string | null {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  return formatShortWeekdayDate(d);
 }
 
 /** Matches a plain spoken name ("Adam Scott") to a workspace user -- same spirit as Part C import's "Match owners to users by name". */

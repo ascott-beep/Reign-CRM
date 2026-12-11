@@ -146,7 +146,7 @@ export function CreateOpportunityFromSignalDialog({
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>
-                Portfolio company
+                Portfolio Company
                 <FromSignalTag show={portfolioTag} />
               </Label>
               <OrganisationCombobox
@@ -180,7 +180,7 @@ export function CreateOpportunityFromSignalDialog({
 
             <div className="flex flex-col gap-1.5">
               <Label>
-                Client contact
+                Client Contact
                 <FromSignalTag show={contactTag} />
               </Label>
               <Select value={clientContactId} onValueChange={setClientContactId}>

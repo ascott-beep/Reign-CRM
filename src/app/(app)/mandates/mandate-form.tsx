@@ -188,7 +188,7 @@ export function MandateForm({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="portfolioCompanyId">Portfolio company</Label>
+        <Label htmlFor="portfolioCompanyId">Portfolio Company</Label>
         <OrganisationCombobox
           name="portfolioCompanyId"
           defaultId={values.portfolioCompanyId ?? presetPortfolioCompanyId}

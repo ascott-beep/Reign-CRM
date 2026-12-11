@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { CornerDownLeft, Plus } from "lucide-react";
 import { quickAddTaskAction } from "./actions";
 import { useToast } from "@/components/shell/toast-provider";
@@ -62,7 +62,6 @@ export function QuickAddTask({ currentUserId }: { currentUserId: string }) {
   const [value, setValue] = useState("");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
-  const searchParams = useSearchParams();
   const { showToast } = useToast();
 
   function submit() {
@@ -74,26 +73,15 @@ export function QuickAddTask({ currentUserId }: { currentUserId: string }) {
     startTransition(async () => {
       const result = await quickAddTaskAction({ title, type, dueDate: dueDate.toISOString(), assignedUserId: currentUserId });
       router.refresh();
-
-      // Round 6 T2: the quick add box only ever shows on the "To do" tab, so
-      // tell the user where the task actually landed when that's somewhere
-      // else, with a link straight to it.
-      const jumpParams = new URLSearchParams(searchParams.toString());
-      jumpParams.set("tab", result.tab);
-      const landedElsewhere = result.tab !== "todo";
-
-      showToast({
-        kind: "success",
-        title: `Task added for ${formatShortWeekdayDate(result.dueDate)}`,
-        actionLabel: landedElsewhere ? "View" : undefined,
-        onAction: landedElsewhere ? () => router.push(`/tasks?${jumpParams.toString()}`) : undefined,
-      });
+      showToast({ kind: "success", title: `Task added for ${formatShortWeekdayDate(result.dueDate)}` });
     });
   }
 
   return (
-    <div className="flex h-11 items-center gap-2.5 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-3.5">
-      <Plus className="h-4 w-4 shrink-0 text-[var(--color-muted)]" />
+    <div className="flex h-11 items-center gap-4 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] pl-5 pr-5">
+      <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center">
+        <Plus className="h-4 w-4 text-[var(--color-muted)]" />
+      </span>
       <input
         value={value}
         onChange={(e) => setValue(e.target.value)}
@@ -104,7 +92,10 @@ export function QuickAddTask({ currentUserId }: { currentUserId: string }) {
         placeholder="Add a task"
         className="flex-1 border-0 bg-transparent text-sm text-[var(--color-ink)] outline-none placeholder:text-[var(--color-muted)]"
       />
-      <CornerDownLeft className="h-4 w-4 shrink-0 text-[var(--color-muted)]" />
+      <span className="flex shrink-0 items-center gap-1 text-xs text-[var(--color-muted)]">
+        Enter to add
+        <CornerDownLeft className="h-3.5 w-3.5" />
+      </span>
     </div>
   );
 }

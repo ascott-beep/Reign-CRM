@@ -138,7 +138,7 @@ export function OpportunityForm({
                 <FieldError message={errors.hiringOrganizationId?.[0]} />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="portfolioCompanyId">Portfolio company</Label>
+                <Label htmlFor="portfolioCompanyId">Portfolio Company</Label>
                 <OrganisationCombobox
                   name="portfolioCompanyId"
                   defaultId={values.portfolioCompanyId ?? presetPortfolioCompanyId}
@@ -158,7 +158,7 @@ export function OpportunityForm({
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="leadContactPersonId">Client contact</Label>
+                <Label htmlFor="leadContactPersonId">Client Contact</Label>
                 <Select value={leadContactPersonId} onValueChange={setLeadContactPersonId}>
                   <SelectTrigger id="leadContactPersonId">
                     <SelectValue placeholder="Select person" />

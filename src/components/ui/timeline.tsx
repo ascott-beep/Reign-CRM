@@ -18,6 +18,8 @@ import {
   Paperclip,
   Lock,
   FileText,
+  MoreHorizontal,
+  Trash2,
   type LucideIcon,
 } from "lucide-react";
 import { formatTime, formatDateTimeComma, isTodayInLondon, isYesterdayInLondon } from "@/lib/datetime";
@@ -25,8 +27,37 @@ import { cn } from "@/lib/utils";
 import { label } from "@/lib/labels";
 import { ActivityPrivacyToggle } from "@/components/ui/activity-privacy-toggle";
 import { TimelineItemMenu } from "@/components/ui/timeline-item-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DeleteDialog } from "@/components/shell/delete-dialog";
 import { CvFullscreenPreviewDialog } from "@/app/(app)/people/[id]/cv-preview-dialog";
 import type { TimelineItem } from "@/lib/timeline";
+
+/** Round 11 Pack B item 2 -- "the same Delete" the Tasks page's own rows got, on a completed/cancelled task shown in a record's timeline. */
+function TaskTimelineMenu({ taskId, taskTitle }: { taskId: string; taskTitle: string }) {
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label="More actions"
+            title="More actions"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--color-ink-subtle)] hover:bg-[var(--color-active)] hover:text-[var(--color-ink)]"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setDeleteOpen(true)} className="text-[var(--color-status-danger-ink)]">
+            <Trash2 className="h-3.5 w-3.5" /> Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {deleteOpen ? <DeleteDialog type="TASK" id={taskId} recordLabel={taskTitle} onClose={() => setDeleteOpen(false)} /> : null}
+    </>
+  );
+}
 
 /** Round 10 item 5 -- the ⋯ menu (Edit/Delete) applies to the activity types the brief names: note, email, call, meeting. Other activity types (e.g. a synced calendar update) aren't user-authored the same way, so they're left alone. */
 const MENU_ACTIVITY_TYPES = new Set(["NOTE", "EMAIL", "CALL", "MEETING"]);
@@ -50,13 +81,11 @@ function friendlyDate(date: Date) {
   return formatDateTimeComma(date);
 }
 
-function IconBubble({ icon: Icon, tone }: { icon: LucideIcon; tone: "highlight" | "success" | "neutral" }) {
+function IconBubble({ icon: Icon, tone }: { icon: LucideIcon; tone: "highlight" | "neutral" }) {
   const toneClass =
     tone === "highlight"
       ? "bg-[var(--color-highlight-subtle)] text-[var(--color-highlight)]"
-      : tone === "success"
-        ? "bg-[var(--color-status-success-bg)] text-[var(--color-status-success-ink)]"
-        : "bg-[var(--color-status-neutral-bg)] text-[var(--color-ink-subtle)]";
+      : "bg-[var(--color-status-neutral-bg)] text-[var(--color-ink-subtle)]";
   return (
     <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full", toneClass)}>
       <Icon className="h-3.5 w-3.5" />
@@ -221,11 +250,14 @@ function TimelineRow({ item }: { item: TimelineItem }) {
   if (item.kind === "task") {
     return (
       <div className="flex gap-3">
-        <IconBubble icon={item.completed ? CheckCircle2 : Circle} tone={item.completed ? "success" : "neutral"} />
+        <IconBubble icon={item.completed ? CheckCircle2 : Circle} tone="neutral" />
         <div className="min-w-0 flex-1 pb-1">
           <div className="flex items-baseline justify-between gap-2">
             <p className="text-sm font-medium text-[var(--color-ink)]">{item.title}</p>
-            <span className="shrink-0 text-xs text-[var(--color-ink-subtle)]">{friendlyDate(item.date)}</span>
+            <span className="flex shrink-0 items-center gap-1 text-xs text-[var(--color-ink-subtle)]">
+              {friendlyDate(item.date)}
+              {item.canDelete ? <TaskTimelineMenu taskId={item.id} taskTitle={item.title} /> : null}
+            </span>
           </div>
           <p className="mt-0.5 text-xs text-[var(--color-ink-subtle)]">
             {item.completed ? "Completed" : "Cancelled"} · {item.assigneeName}

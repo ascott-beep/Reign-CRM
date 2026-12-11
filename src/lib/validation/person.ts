@@ -33,7 +33,7 @@ export const personFormSchema = z.object({
   confirmNotDuplicate: z.coerce.boolean().optional(),
 
   // Round 5 Part D — "Who are they" single choice, plus the fields each branch shows.
-  personCategory: z.preprocess(emptyToUndefined, z.enum(["CANDIDATE", "CLIENT_CONTACT", "OTHER"]).optional()),
+  personCategory: z.preprocess(emptyToUndefined, z.enum(["CANDIDATE", "CLIENT_CONTACT"]).optional()),
   practiceAreaIds: z.preprocess((v) => (Array.isArray(v) ? v : v ? [v] : []), z.array(z.string())).optional(),
   currentTitle: z.preprocess((v) => emptyToUndefined(cleanDashes(v)), z.string().trim().max(200).optional()),
   seniority: z.preprocess(emptyToUndefined, z.string().optional()),

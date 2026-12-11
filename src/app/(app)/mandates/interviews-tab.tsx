@@ -20,13 +20,6 @@ type InterviewRow = {
 const UPCOMING_OUTCOMES = new Set(["SCHEDULED"]);
 const CANCELLED_OUTCOMES = new Set(["CANCELLED", "RESCHEDULED", "CANDIDATE_WITHDREW"]);
 
-function statusTone(outcome: string): "success" | "warning" | "neutral" {
-  if (UPCOMING_OUTCOMES.has(outcome)) return "success";
-  if (CANCELLED_OUTCOMES.has(outcome)) return "neutral";
-  if (outcome === "AWAITING_FEEDBACK") return "neutral";
-  return "success";
-}
-
 function statusLabel(outcome: string): string {
   if (UPCOMING_OUTCOMES.has(outcome)) return "Confirmed";
   if (outcome === "CANCELLED") return "Cancelled";
@@ -36,13 +29,13 @@ function statusLabel(outcome: string): string {
 }
 
 /** Round 4 screen 13 (R4MandateInterviews): feedback reads differently depending on timing, not just the raw outcome. */
-function feedbackText(i: InterviewRow): { text: string; overdue: boolean } {
-  if (UPCOMING_OUTCOMES.has(i.outcome)) return { text: "After the interview", overdue: false };
+function feedbackText(i: InterviewRow): { text: string } {
+  if (UPCOMING_OUTCOMES.has(i.outcome)) return { text: "After the interview" };
   if (i.outcome === "AWAITING_FEEDBACK") {
-    return isBeforeTodayInLondon(i.scheduledStart) ? { text: "Client feedback overdue", overdue: true } : { text: "Awaiting feedback", overdue: false };
+    return isBeforeTodayInLondon(i.scheduledStart) ? { text: "Client feedback overdue" } : { text: "Awaiting feedback" };
   }
-  if (CANCELLED_OUTCOMES.has(i.outcome)) return { text: "", overdue: false };
-  return { text: label(i.outcome), overdue: false };
+  if (CANCELLED_OUTCOMES.has(i.outcome)) return { text: "" };
+  return { text: label(i.outcome) };
 }
 
 function Row({ i }: { i: InterviewRow }) {
@@ -68,8 +61,8 @@ function Row({ i }: { i: InterviewRow }) {
           {attendees.length > 0 ? ` · with ${attendees.join(" and ")}` : ""}
         </p>
       </div>
-      <Badge tone={statusTone(i.outcome)}>{statusLabel(i.outcome)}</Badge>
-      <span className={`w-48 shrink-0 text-right text-[13px] ${feedback.overdue ? "text-[var(--color-warn)]" : "text-[var(--color-muted)]"}`}>{feedback.text}</span>
+      <Badge>{statusLabel(i.outcome)}</Badge>
+      <span className="w-48 shrink-0 text-right text-[13px] text-[var(--color-muted)]">{feedback.text}</span>
     </div>
   );
 }

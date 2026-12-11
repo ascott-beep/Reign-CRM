@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { OPEN_OPPORTUNITY_STAGES } from "@/lib/rules";
+import { formatShortDate } from "@/lib/datetime";
 
 export type Suggestion =
   | { kind: "FIRST_CALL"; id: string; title: string; subtitle: string; candidateProcessId: string }
@@ -89,7 +90,7 @@ export async function computeSuggestions(workspaceId: string): Promise<Suggestio
       kind: "GUARANTEE_CHECKIN",
       id: `guarantee-${placement.id}`,
       title: `90-day guarantee check-in: ${placement.candidatePerson.firstName} ${placement.candidatePerson.lastName}`,
-      subtitle: `Started ${placement.startDate!.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`,
+      subtitle: `Started ${formatShortDate(placement.startDate!)}`,
       placementId: placement.id,
     });
   }

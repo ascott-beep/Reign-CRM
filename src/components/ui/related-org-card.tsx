@@ -31,7 +31,7 @@ export function RelatedOrgCard({
             <p className="truncate text-sm font-medium text-[var(--color-ink)]">{name}</p>
             <p className="truncate text-xs text-[var(--color-ink-subtle)]">{subtitle ?? label(type)}</p>
             <div className="mt-1.5 flex items-center gap-1.5">
-              {investmentStatus ? <Badge tone={investmentStatus === "CURRENT" ? "success" : "neutral"}>{label(investmentStatus)}</Badge> : null}
+              {investmentStatus ? <Badge>{label(investmentStatus)}</Badge> : null}
               {date ? <span className="text-xs text-[var(--color-ink-subtle)]">{formatMonthYear(date)}</span> : null}
             </div>
           </div>

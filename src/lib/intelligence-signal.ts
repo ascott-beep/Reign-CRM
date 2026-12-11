@@ -68,6 +68,59 @@ function practiceForRoleTitle(title: string): Practice | undefined {
  * twice over. Falls back to the title unchanged if it doesn't start with
  * the organisation's name (never invents a headline that isn't there).
  */
+/**
+ * Round 11 Pack B fix 1 (revised): the research agent's own `summary` is
+ * often a full sentence or two, not a headline -- this is what turns one
+ * into the short line Market signals and every other signal list actually
+ * show as `title`. A flat word-count cut used to slice mid-sentence (e.g.
+ * "...build-out. These"), so this only ever returns a complete phrase: the
+ * summary's own first sentence, and only when that sentence is itself
+ * short enough (<=maxWords) to stand alone as a headline. When the first
+ * sentence runs longer than that, this returns null and the caller (the
+ * intelligence sweep, server-side) asks the model for a short rewrite
+ * instead -- see generateHeadline in intelligence-claude-provider.ts. The
+ * agent's full summary still isn't lost either way: callers store it in
+ * `details` alongside the headline.
+ */
+export function firstSentenceHeadline(summary: string, maxWords = 14): string | null {
+  const trimmed = summary.trim();
+  if (!trimmed) return null;
+  const firstSentence = (trimmed.match(/^[^.!?]*[.!?]/)?.[0] ?? trimmed).trim();
+  const words = firstSentence.split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.length > maxWords) return null;
+  return firstSentence.replace(/[.!?]+$/, "").trim();
+}
+
+/** The agent's full summary is stored first in `details`, so a later sweep can still tell it found the same story again, and the display helper below can recover it to re-derive a headline. */
+export const LIKELY_ROLE_SEPARATOR = "\n\nLikely role: ";
+export function summaryFromDetails(details: string | null | undefined): string {
+  return (details ?? "").split(LIKELY_ROLE_SEPARATOR)[0]!.trim();
+}
+
+/**
+ * Round 11 Pack B fix (self-healing headline): a signal saved by an earlier
+ * version of the headline fix (the flat 12-word cut, or the intervening
+ * manual-backfill version) can still have a `title` that's a literal
+ * mechanical-cut prefix of its own `details` -- this is what every signal
+ * list actually renders instead of that raw stored `title`, repairing the
+ * display immediately and without an API call wherever the full summary's
+ * first sentence is short enough to use directly. A title that isn't a
+ * prefix of its own details is returned unchanged -- that's an
+ * intentionally short, hand-written title, never touched. The database row
+ * itself still gets its `title` corrected in the background by the hourly
+ * intelligence sweep (see repairCutHeadlines in intelligence-sweep.ts),
+ * which is the only place that can afford the odd case needing a model
+ * rewrite (the first sentence itself runs past the word limit); until that
+ * runs, this is what keeps the display correct.
+ */
+export function displayHeadline(title: string, details: string | null | undefined): string {
+  const fullSummary = summaryFromDetails(details);
+  if (fullSummary.length > title.length && fullSummary.startsWith(title)) {
+    return firstSentenceHeadline(fullSummary) ?? title;
+  }
+  return title;
+}
+
 export function signalHeadline(title: string, organizationName: string): string {
   const prefixes = [`${organizationName} · `, `${organizationName}: `, `${organizationName} - `, `${organizationName} `];
   for (const prefix of prefixes) {

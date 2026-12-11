@@ -1,7 +1,8 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { ClaudeIntelligenceProvider } from "@/lib/intelligence-claude-provider";
+import { ClaudeIntelligenceProvider, generateHeadline } from "@/lib/intelligence-claude-provider";
 import type { IntelligenceProvider, ResearchSignal } from "@/lib/intelligence-provider";
+import { firstSentenceHeadline, summaryFromDetails, LIKELY_ROLE_SEPARATOR } from "@/lib/intelligence-signal";
 import type { IntelligenceType } from "@prisma/client";
 
 function getProvider(): IntelligenceProvider {
@@ -109,14 +110,14 @@ export async function researchOrganization(workspaceId: string, organizationId: 
 
     const existingOpen = await prisma.intelligenceItem.findMany({
       where: { workspaceId, organizationId, reviewState: { in: ["PENDING_REVIEW", "ACCEPTED"] } },
-      select: { id: true, title: true },
+      select: { id: true, title: true, details: true },
     });
 
     let created = 0;
     const createdItems: { id: string; title: string; type: IntelligenceType; confidence: string; sources: { url: string; title: string | null }[] }[] = [];
     for (const signal of signals as ResearchSignal[]) {
       // Merge onto an existing signal reporting the same story instead of duplicating it.
-      const dup = existingOpen.find((e) => e.title.trim().toLowerCase() === signal.summary.trim().toLowerCase());
+      const dup = existingOpen.find((e) => summaryFromDetails(e.details).toLowerCase() === signal.summary.trim().toLowerCase());
       if (dup) {
         if (signal.sources.length) {
           await prisma.intelligenceSource.createMany({
@@ -127,10 +128,21 @@ export async function researchOrganization(workspaceId: string, organizationId: 
       }
 
       const mentionedPerson = await findMentionedPerson(workspaceId, signal.mentionedPersonName);
+      // Round 11 Pack B fix 1 (revised): Market signals (and every other
+      // signal list) show `title` as a headline, at most a couple of lines
+      // -- the agent's own `summary` is often a full sentence or two, so
+      // that becomes a short headline here instead, with the full summary
+      // kept in `details` so nothing the agent found is lost. The headline
+      // must read as a complete phrase: the summary's own first sentence
+      // when that's short enough on its own, otherwise a short rewrite from
+      // the same model (never a flat word-count cut, which used to slice
+      // mid-sentence).
+      const details = signal.likelyRole ? `${signal.summary}${LIKELY_ROLE_SEPARATOR}${signal.likelyRole}` : signal.summary;
+      const headline = firstSentenceHeadline(signal.summary) ?? (await generateHeadline(signal.summary));
       const item = await prisma.intelligenceItem.create({
         data: {
           workspaceId,
-          title: signal.summary,
+          title: headline,
           organizationId,
           type: signal.type,
           confidence: signal.confidence,
@@ -140,12 +152,12 @@ export async function researchOrganization(workspaceId: string, organizationId: 
           ownerId: systemUserId,
           createdById: systemUserId,
           runId: run.id,
-          details: signal.likelyRole ? `Likely role: ${signal.likelyRole}` : null,
+          details,
           sources: signal.sources.length ? { create: signal.sources.map((s) => ({ url: s.url, title: s.title })) } : undefined,
         },
         include: { sources: { select: { url: true, title: true } } },
       });
-      existingOpen.push({ id: item.id, title: item.title });
+      existingOpen.push({ id: item.id, title: item.title, details: item.details });
       createdItems.push(item);
       created += 1;
     }
@@ -165,14 +177,54 @@ export async function researchOrganization(workspaceId: string, organizationId: 
   }
 }
 
+/**
+ * Round 11 Pack B fix (self-healing headline repair): re-derives the title
+ * of any signal in this workspace whose title is a literal mechanical-cut
+ * prefix of its own details -- left that way by an earlier version of the
+ * headline fix (the flat 12-word cut) -- using the same rule a signal gets
+ * at creation time: the full summary's first sentence when that's short
+ * enough to stand alone as a headline, otherwise a rewrite from the model.
+ * Runs as part of the hourly sweep rather than a one-off script, since this
+ * is the one place in production that both runs on a schedule and already
+ * has the Claude API key configured. A title that isn't a literal prefix
+ * of its own details is left alone -- that's an intentionally short,
+ * hand-written title, never touched. Safe to run every sweep: a row
+ * already repaired no longer matches that shape, so it's skipped next
+ * time, and one row's failure (e.g. a model error) doesn't stop the rest.
+ */
+async function repairCutHeadlines(workspaceId: string): Promise<number> {
+  const candidates = await prisma.intelligenceItem.findMany({
+    where: { workspaceId, title: { not: "" } },
+    select: { id: true, title: true, details: true },
+  });
+
+  let repaired = 0;
+  for (const item of candidates) {
+    const fullSummary = summaryFromDetails(item.details);
+    if (!(fullSummary.length > item.title.length && fullSummary.startsWith(item.title))) continue;
+    try {
+      const headline = firstSentenceHeadline(fullSummary) ?? (await generateHeadline(fullSummary));
+      if (headline === item.title) continue;
+      await prisma.intelligenceItem.update({ where: { id: item.id }, data: { title: headline } });
+      repaired += 1;
+    } catch {
+      // Leave this one for the next sweep to retry rather than failing the whole repair pass.
+    }
+  }
+  return repaired;
+}
+
 /** The daily sweep: every watchlisted company, one run each. Used by the cron and left callable per-workspace for "Research now". */
 export async function runSweepForWorkspace(workspaceId: string) {
   const [workspace, watchlist] = await Promise.all([
     prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { id: true } }),
     computeWatchlist(workspaceId),
   ]);
+
+  const repaired = await repairCutHeadlines(workspaceId).catch(() => 0);
+
   const systemUser = await prisma.user.findFirst({ where: { workspaceId: workspace.id, role: "ADMIN" }, orderBy: { createdAt: "asc" }, select: { id: true } });
-  if (!systemUser) return { ran: 0, failed: 0 };
+  if (!systemUser) return { ran: 0, failed: 0, repaired };
 
   let ran = 0;
   let failed = 0;
@@ -184,5 +236,5 @@ export async function runSweepForWorkspace(workspaceId: string) {
       failed += 1;
     }
   }
-  return { ran, failed };
+  return { ran, failed, repaired };
 }

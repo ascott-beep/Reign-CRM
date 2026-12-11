@@ -4,7 +4,7 @@ import { formatMoney } from "@/lib/utils";
 import { formatLongDate } from "@/lib/datetime";
 import { label } from "@/lib/labels";
 
-export type DeletableType = "ORGANIZATION" | "PERSON" | "MANDATE" | "OPPORTUNITY" | "ACTIVITY";
+export type DeletableType = "ORGANIZATION" | "PERSON" | "MANDATE" | "OPPORTUNITY" | "ACTIVITY" | "TASK";
 
 export type LinkedRow = { label: string; detail: string };
 export type BlockedInfo = { message: string; alternativeLabel: string; alternativeHref: string };
@@ -21,6 +21,7 @@ const TYPE_LABEL: Record<DeletableType, string> = {
   MANDATE: "Mandate",
   OPPORTUNITY: "Opportunity",
   ACTIVITY: "Activity",
+  TASK: "Task",
 };
 
 export function deletableTypeLabel(type: DeletableType) {
@@ -32,7 +33,19 @@ export async function getDeleteImpact(type: DeletableType, id: string, workspace
   if (type === "OPPORTUNITY") return opportunityImpact(id, workspaceId);
   if (type === "PERSON") return personImpact(id, workspaceId);
   if (type === "ACTIVITY") return activityImpact(id, workspaceId);
+  if (type === "TASK") return taskImpact(id, workspaceId);
   return organizationImpact(id, workspaceId);
+}
+
+/** A task is never "blocked" -- nothing else references it the way a placement references a mandate. */
+async function taskImpact(id: string, workspaceId: string): Promise<DeleteImpact> {
+  const task = await prisma.task.findFirstOrThrow({ where: { id, workspaceId } });
+  return {
+    title: "Delete this task?",
+    subtitle: task.title,
+    linked: [],
+    blocked: null,
+  };
 }
 
 /** Round 10 item 5 -- a logged note/email/call/meeting is never "blocked": nothing else references it the way a placement references a mandate. */
@@ -159,9 +172,9 @@ export type RecentlyDeletedRow = {
   archiveReason: string | null;
 };
 
-/** Section 9.3 / screen 14 — every archived record across the five deletable types, newest first. */
+/** Section 9.3 / screen 14 — every archived record across the six deletable types, newest first. */
 export async function listRecentlyDeleted(workspaceId: string): Promise<RecentlyDeletedRow[]> {
-  const [organizations, people, activities, mandates, opportunities] = await Promise.all([
+  const [organizations, people, activities, mandates, opportunities, tasks] = await Promise.all([
     prisma.organization.findMany({
       where: { workspaceId, archivedAt: { not: null } },
       include: { archivedBy: { select: { firstName: true, lastName: true } } },
@@ -181,6 +194,10 @@ export async function listRecentlyDeleted(workspaceId: string): Promise<Recently
     prisma.opportunity.findMany({
       where: { workspaceId, archivedAt: { not: null } },
       include: { archivedBy: { select: { firstName: true, lastName: true } }, hiringOrganization: { select: { name: true } } },
+    }),
+    prisma.task.findMany({
+      where: { workspaceId, archivedAt: { not: null } },
+      include: { archivedBy: { select: { firstName: true, lastName: true } } },
     }),
   ]);
 
@@ -236,6 +253,16 @@ export async function listRecentlyDeleted(workspaceId: string): Promise<Recently
       archivedAt: a.archivedAt!,
       archivedByName: byName(a.archivedBy),
       archiveReason: a.archiveReason,
+    })),
+    ...tasks.map((t) => ({
+      type: "TASK" as const,
+      id: t.id,
+      label: t.title,
+      subtitle: deletableTypeLabel("TASK"),
+      orgName: null,
+      archivedAt: t.archivedAt!,
+      archivedByName: byName(t.archivedBy),
+      archiveReason: t.archiveReason,
     })),
   ];
 

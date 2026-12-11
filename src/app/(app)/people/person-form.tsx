@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { OrganisationCombobox } from "@/components/ui/organisation-combobox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { SegmentedToggle } from "@/components/ui/segmented-toggle";
+import { TypeToggle } from "@/components/ui/type-toggle";
+import { FormSection, SectionDivider } from "@/components/ui/form-section";
 import { PillSelect } from "@/components/ui/pill-select";
 import { TagBox } from "@/components/ui/tag-box";
 import { RolePicker } from "@/components/ui/role-picker";
@@ -40,6 +41,16 @@ const OPEN_TO_OPTIONS = [
   { value: "NON_EXEC", label: "Non-exec" },
 ];
 const LOOKING_STATUSES = ["ACTIVELY_LOOKING", "OPEN_TO_OFFERS", "NOT_LOOKING", "PLACED_BY_US"];
+// B6 rule 3: Languages is now drawn from a fixed list (like Willing to work
+// in, from COUNTRIES), not free text -- a pre-existing value a CV drop filled
+// in that isn't on this list still shows and still saves, it just won't
+// appear in the dropdown's own suggestions.
+const LANGUAGE_OPTIONS = [
+  "English", "French", "German", "Spanish", "Italian", "Dutch", "Portuguese", "Swedish", "Norwegian", "Danish",
+  "Finnish", "Polish", "Czech", "Slovak", "Hungarian", "Romanian", "Bulgarian", "Greek", "Turkish", "Russian",
+  "Ukrainian", "Arabic", "Hebrew", "Mandarin", "Cantonese", "Japanese", "Korean", "Hindi", "Urdu", "Bengali",
+  "Thai", "Vietnamese", "Indonesian", "Afrikaans", "Swahili",
+].map((l) => ({ value: l, label: l }));
 const ROLE_AT_FIRM = [
   "MANAGING_PARTNER",
   "PARTNER",
@@ -59,8 +70,7 @@ const CONTACT_RELATIONSHIPS = ["COLD", "WARM", "STRONG", "CLIENT"];
 const DECISION_ROLES = ["HIRING_DECISION_MAKER", "INFLUENCER", "GATEKEEPER", "REFERRER"];
 const WHO_ARE_THEY = [
   { value: "CANDIDATE", label: "Candidate" },
-  { value: "CLIENT_CONTACT", label: "Client contact" },
-  { value: "OTHER", label: "Other" },
+  { value: "CLIENT_CONTACT", label: "Client Contact" },
 ] as const;
 const COUNTRY_OPTIONS = COUNTRIES.map((c) => ({ value: c.code, label: c.name }));
 
@@ -92,7 +102,7 @@ export function PersonForm({
   const errors = state.errors ?? {};
   const isEdit = Boolean(defaultValues);
 
-  const [who, setWho] = useState<string>(values.personCategory ?? "CANDIDATE");
+  const [who, setWho] = useState<string>(values.personCategory === "CLIENT_CONTACT" ? "CLIENT_CONTACT" : "CANDIDATE");
   const [firstName, setFirstName] = useState(values.firstName ?? "");
   const [lastName, setLastName] = useState(values.lastName ?? "");
   const [email, setEmail] = useState(values.primaryEmail ?? "");
@@ -211,24 +221,52 @@ export function PersonForm({
     else router.push(cancelHref);
   }
 
-  const submitText = submitLabel ?? (who === "CANDIDATE" ? "Save candidate" : who === "CLIENT_CONTACT" ? "Save contact" : "Save person");
+  const submitText = submitLabel ?? (who === "CANDIDATE" ? "Save candidate" : "Save contact");
+
+  // B6 rule 2: Location is one field -- country and city side by side,
+  // sharing the single grid column the Label sits above.
+  function locationField() {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="countryCode">Location</Label>
+        <div className="flex gap-2">
+          <Select value={countryCode} onValueChange={setCountryCode}>
+            <SelectTrigger id="countryCode" className="w-[150px] shrink-0">
+              <SelectValue placeholder="Select country" />
+            </SelectTrigger>
+            <SelectContent>
+              {COUNTRIES.map((c) => (
+                <SelectItem key={c.code} value={c.code}>
+                  {c.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Input id="city" name="city" placeholder="City" value={city} onChange={(e) => setCity(e.target.value)} className="flex-1" />
+          <input type="hidden" name="countryCode" value={countryCode} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>
       <form action={formAction} onChange={() => setDirty(true)} className="flex flex-col">
-        <FormPageHeader section="People" title={isEdit ? `Edit ${values.firstName ?? "person"}` : "New person"} submitLabel={submitText} onCancel={onCancel} />
+        <FormPageHeader section="People" title={isEdit ? `Edit ${values.firstName ?? "person"}` : "New person"} submitLabel={submitText} onCancel={onCancel} maxWidthClassName="max-w-[920px]" />
         <input type="hidden" name="personCategory" value={who} />
 
-        <div className="mx-auto w-full max-w-[960px]">
+        <div className="mx-auto w-full max-w-[920px]">
           <FormErrorBanner message={state.message} errorCount={Object.keys(errors).length} className="mb-5" />
 
-          <div className="mb-6">
-            <Label className="mb-2 block">Who are they</Label>
-            <SegmentedToggle options={WHO_ARE_THEY} value={who as any} onChange={setWho} />
-          </div>
+          <FormSection title="Who are they">
+            <div className="col-span-2 flex flex-col gap-1.5">
+              <Label>Type</Label>
+              <TypeToggle options={WHO_ARE_THEY} value={who} onChange={setWho} />
+            </div>
+          </FormSection>
 
           {dupMatch && !dupDismissed ? (
-            <div className="mb-5 flex items-center gap-2.5 rounded-[6px] bg-[var(--color-ai-bg)] px-3.5 py-2.5 text-[13.5px] text-[var(--color-ink)]">
+            <div className="my-5 flex items-center gap-2.5 rounded-[6px] bg-[var(--color-ai-bg)] px-3.5 py-2.5 text-[13.5px] text-[var(--color-ink)]">
               <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--color-ai-icon)]" />
               <span className="flex-1">
                 <strong className="font-medium">{dupMatch.name}</strong>
@@ -243,41 +281,74 @@ export function PersonForm({
             </div>
           ) : null}
 
-          <section className="grid grid-cols-[160px_1fr] gap-x-6 gap-y-4 border-t border-[var(--color-line)] py-6">
-            <h2 className="pt-2 text-[15px] font-medium">About them</h2>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="firstName">First name</Label>
-                <Input
-                  id="firstName"
-                  name="firstName"
-                  required
-                  value={firstName}
-                  onChange={(e) => {
-                    setFirstName(e.target.value);
-                    markEdited("firstName");
-                  }}
-                  className={cn(fieldErrorBorder("firstName"))}
-                />
-                <FieldError message={errors.firstName?.[0]} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="lastName">Last name</Label>
-                <Input
-                  id="lastName"
-                  name="lastName"
-                  required
-                  value={lastName}
-                  onChange={(e) => {
-                    setLastName(e.target.value);
-                    markEdited("lastName");
-                  }}
-                  className={cn(fieldErrorBorder("lastName"))}
-                />
-                <FieldError message={errors.lastName?.[0]} />
-              </div>
+          <SectionDivider />
+          <FormSection title="About them">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="firstName">First name</Label>
+              <Input
+                id="firstName"
+                name="firstName"
+                required
+                value={firstName}
+                onChange={(e) => {
+                  setFirstName(e.target.value);
+                  markEdited("firstName");
+                }}
+                className={cn(fieldErrorBorder("firstName"))}
+              />
+              <FieldError message={errors.firstName?.[0]} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="lastName">Last name</Label>
+              <Input
+                id="lastName"
+                name="lastName"
+                required
+                value={lastName}
+                onChange={(e) => {
+                  setLastName(e.target.value);
+                  markEdited("lastName");
+                }}
+                className={cn(fieldErrorBorder("lastName"))}
+              />
+              <FieldError message={errors.lastName?.[0]} />
+            </div>
 
-              {who !== "OTHER" ? (
+            {who === "CANDIDATE" ? (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="currentTitle">Current title</Label>
+                  <RolePicker practices={practiceKeys as Practice[]} value={currentTitle} onChange={setCurrentTitle} name="currentTitle" />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label>Current company</Label>
+                  <OrganisationCombobox
+                    name="currentOrganizationOverrideId"
+                    defaultId={currentOrgId}
+                    defaultName={currentOrgName}
+                    onNameChange={setCurrentOrgName}
+                    onSelect={(org) => setCurrentOrgId(org.id)}
+                  />
+                  {ownedBy ? <p className="text-xs text-[var(--color-ink-subtle)]">Owned by {ownedBy.name}</p> : null}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="seniority">Seniority</Label>
+                  <Select value={seniority} onValueChange={setSeniority}>
+                    <SelectTrigger id="seniority">
+                      <SelectValue placeholder="Select seniority" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SENIORITIES.map((s) => (
+                        <SelectItem key={s} value={s}>
+                          {label(s)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <input type="hidden" name="seniority" value={seniority} />
+                </div>
+                {locationField()}
+
                 <div className="col-span-2 flex flex-col gap-1.5">
                   <Label>Practice</Label>
                   <PillSelect options={PRACTICES.map((p) => ({ value: p, label: PRACTICE_LABEL[p] }))} value={practiceKeys} onChange={setPracticeKeys} />
@@ -285,316 +356,223 @@ export function PersonForm({
                     <input key={k} type="hidden" name="practiceAreaIds" value={k} />
                   ))}
                 </div>
-              ) : null}
-
-              {who === "CANDIDATE" ? (
-                <>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="currentTitle">Current title</Label>
-                    <RolePicker practices={practiceKeys as Practice[]} value={currentTitle} onChange={setCurrentTitle} name="currentTitle" />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label>Current company</Label>
-                    <OrganisationCombobox
-                      name="currentOrganizationOverrideId"
-                      defaultId={currentOrgId}
-                      defaultName={currentOrgName}
-                      onNameChange={setCurrentOrgName}
-                      onSelect={(org) => setCurrentOrgId(org.id)}
-                    />
-                    {ownedBy ? <p className="text-xs text-[var(--color-ink-subtle)]">Owned by {ownedBy.name}</p> : null}
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="seniority">Seniority</Label>
-                    <Select value={seniority} onValueChange={setSeniority}>
-                      <SelectTrigger id="seniority">
-                        <SelectValue placeholder="Select seniority" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {SENIORITIES.map((s) => (
-                          <SelectItem key={s} value={s}>
-                            {label(s)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <input type="hidden" name="seniority" value={seniority} />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="countryCode">Location</Label>
-                      <Select value={countryCode} onValueChange={setCountryCode}>
-                        <SelectTrigger id="countryCode">
-                          <SelectValue placeholder="Select country" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {COUNTRIES.map((c) => (
-                            <SelectItem key={c.code} value={c.code}>
-                              {c.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <input type="hidden" name="countryCode" value={countryCode} />
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="city">City</Label>
-                      <Input id="city" name="city" value={city} onChange={(e) => setCity(e.target.value)} />
-                    </div>
-                  </div>
-                </>
-              ) : null}
-
-              {who === "CLIENT_CONTACT" ? (
-                <>
-                  <div className="flex flex-col gap-1.5">
-                    <Label>Organisation</Label>
-                    <OrganisationCombobox name="currentOrganizationOverrideId" defaultId={currentOrgId} defaultName={currentOrgName} onNameChange={setCurrentOrgName} />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="roleAtFirm">Role at the firm</Label>
-                    <Select value={roleAtFirm} onValueChange={setRoleAtFirm}>
-                      <SelectTrigger id="roleAtFirm">
-                        <SelectValue placeholder="Select role" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ROLE_AT_FIRM.map((r) => (
-                          <SelectItem key={r} value={r}>
-                            {label(r)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <input type="hidden" name="roleAtFirm" value={roleAtFirm} />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="countryCode">Location</Label>
-                      <Select value={countryCode} onValueChange={setCountryCode}>
-                        <SelectTrigger id="countryCode">
-                          <SelectValue placeholder="Select country" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {COUNTRIES.map((c) => (
-                            <SelectItem key={c.code} value={c.code}>
-                              {c.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <input type="hidden" name="countryCode" value={countryCode} />
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="city">City</Label>
-                      <Input id="city" name="city" value={city} onChange={(e) => setCity(e.target.value)} />
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="relationshipOwnerId">Owner</Label>
-                    <Select value={relationshipOwnerId} onValueChange={setRelationshipOwnerId}>
-                      <SelectTrigger id="relationshipOwnerId">
-                        <SelectValue placeholder="Unassigned" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {users.map((u) => (
-                          <SelectItem key={u.id} value={u.id}>
-                            {u.firstName} {u.lastName}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <input type="hidden" name="relationshipOwnerId" value={relationshipOwnerId} />
-                  </div>
-                </>
-              ) : null}
-
-              {who === "OTHER" ? (
+              </>
+            ) : (
+              <>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="headlineOverride">Title</Label>
-                  <Input id="headlineOverride" name="headlineOverride" defaultValue={values.headlineOverride} />
+                  <Label>Organisation</Label>
+                  <OrganisationCombobox name="currentOrganizationOverrideId" defaultId={currentOrgId} defaultName={currentOrgName} onNameChange={setCurrentOrgName} />
                 </div>
-              ) : null}
-            </div>
-          </section>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="roleAtFirm">Role at the firm</Label>
+                  <Select value={roleAtFirm} onValueChange={setRoleAtFirm}>
+                    <SelectTrigger id="roleAtFirm">
+                      <SelectValue placeholder="Select role" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ROLE_AT_FIRM.map((r) => (
+                        <SelectItem key={r} value={r}>
+                          {label(r)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <input type="hidden" name="roleAtFirm" value={roleAtFirm} />
+                </div>
+                {locationField()}
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="relationshipOwnerId">Owner</Label>
+                  <Select value={relationshipOwnerId} onValueChange={setRelationshipOwnerId}>
+                    <SelectTrigger id="relationshipOwnerId">
+                      <SelectValue placeholder="Unassigned" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {users.map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.firstName} {u.lastName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <input type="hidden" name="relationshipOwnerId" value={relationshipOwnerId} />
+                </div>
+              </>
+            )}
+          </FormSection>
 
           {who === "CANDIDATE" ? (
             <>
-              <section className="grid grid-cols-[160px_1fr] gap-x-6 gap-y-4 border-t border-[var(--color-line)] py-6">
-                <h2 className="pt-2 text-[15px] font-medium">CV</h2>
-                <div className="flex h-24 items-center justify-center gap-3 rounded-[6px] border border-dashed border-[var(--color-line)] bg-[var(--color-card)] text-[13.5px] text-[var(--color-ink-subtle)]">
+              <SectionDivider />
+              <FormSection title="CV">
+                <div className="col-span-2 flex h-24 items-center justify-center gap-3 rounded-[6px] border border-dashed border-[var(--color-line)] bg-[var(--color-card)] text-[13.5px] text-[var(--color-ink-subtle)]">
                   <Upload className="h-4 w-4" />
                   Drop a CV here
                 </div>
-              </section>
+              </FormSection>
 
-              <section className="grid grid-cols-[160px_1fr] gap-x-6 gap-y-4 border-t border-[var(--color-line)] py-6">
-                <h2 className="pt-2 text-[15px] font-medium">PE experience</h2>
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="peBackedRolesCount">PE-backed roles</Label>
-                    <Input
-                      id="peBackedRolesCount"
-                      name="peBackedRolesCount"
-                      type="text"
-                      inputMode="numeric"
-                      value={peBackedRolesCount}
-                      onChange={(e) => setPeBackedRolesCount(e.target.value.replace(/\D/g, ""))}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="exitsDelivered">Exits delivered</Label>
-                    <Input
-                      id="exitsDelivered"
-                      name="exitsDelivered"
-                      type="text"
-                      inputMode="numeric"
-                      value={exitsDelivered}
-                      onChange={(e) => setExitsDelivered(e.target.value.replace(/\D/g, ""))}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="yearsInRole">Years in role</Label>
-                    <Input
-                      id="yearsInRole"
-                      name="yearsInRole"
-                      type="text"
-                      inputMode="numeric"
-                      value={yearsInRole}
-                      onChange={(e) => setYearsInRole(e.target.value.replace(/\D/g, ""))}
-                    />
-                  </div>
-                  <div className="col-span-3 flex flex-col gap-1.5">
-                    <Label>Deal experience</Label>
-                    <PillSelect options={DEAL_EXPERIENCE} value={dealExperience} onChange={setDealExperience} />
-                    {dealExperience.map((d) => (
-                      <input key={d} type="hidden" name="dealExperience" value={d} />
-                    ))}
-                  </div>
-                  <div className="col-span-3 flex flex-col gap-1.5">
-                    <Label>Sectors</Label>
-                    <TagBox options={sectors.map((s) => ({ value: s.id, label: s.name }))} value={candidateSectorIds} onChange={setCandidateSectorIds} placeholder="Add sector" />
-                    {candidateSectorIds.map((id) => (
-                      <input key={id} type="hidden" name="candidateSectorIds" value={id} />
-                    ))}
+              <SectionDivider />
+              <FormSection title="PE experience">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="peBackedRolesCount">PE-backed roles</Label>
+                  <Input
+                    id="peBackedRolesCount"
+                    name="peBackedRolesCount"
+                    type="text"
+                    inputMode="numeric"
+                    value={peBackedRolesCount}
+                    onChange={(e) => setPeBackedRolesCount(e.target.value.replace(/\D/g, ""))}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="exitsDelivered">Exits delivered</Label>
+                  <Input
+                    id="exitsDelivered"
+                    name="exitsDelivered"
+                    type="text"
+                    inputMode="numeric"
+                    value={exitsDelivered}
+                    onChange={(e) => setExitsDelivered(e.target.value.replace(/\D/g, ""))}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="yearsInRole">Years in role</Label>
+                  <Input
+                    id="yearsInRole"
+                    name="yearsInRole"
+                    type="text"
+                    inputMode="numeric"
+                    value={yearsInRole}
+                    onChange={(e) => setYearsInRole(e.target.value.replace(/\D/g, ""))}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label>Sectors</Label>
+                  <TagBox options={sectors.map((s) => ({ value: s.id, label: s.name }))} value={candidateSectorIds} onChange={setCandidateSectorIds} placeholder="Select sectors" />
+                  {candidateSectorIds.map((id) => (
+                    <input key={id} type="hidden" name="candidateSectorIds" value={id} />
+                  ))}
+                </div>
+                <div className="col-span-2 flex flex-col gap-1.5">
+                  <Label>Deal experience</Label>
+                  <PillSelect options={DEAL_EXPERIENCE} value={dealExperience} onChange={setDealExperience} />
+                  {dealExperience.map((d) => (
+                    <input key={d} type="hidden" name="dealExperience" value={d} />
+                  ))}
+                </div>
+              </FormSection>
+
+              <SectionDivider />
+              <FormSection title="Package and move">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="currentBaseAmount">Base salary</Label>
+                  <div className="flex gap-2">
+                    <Select value={baseCurrency} onValueChange={setBaseCurrency}>
+                      <SelectTrigger className="w-24 shrink-0">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {["GBP", "USD", "EUR", "AED"].map((c) => (
+                          <SelectItem key={c} value={c}>
+                            {c}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <input type="hidden" name="currentBaseCurrency" value={baseCurrency} />
+                    <MoneyInput key={`base-${baseAmount}`} name="currentBaseAmount" currency={baseCurrency} defaultValue={baseAmount} className="flex-1" />
                   </div>
                 </div>
-              </section>
-
-              <section className="grid grid-cols-[160px_1fr] gap-x-6 gap-y-4 border-t border-[var(--color-line)] py-6">
-                <h2 className="pt-2 text-[15px] font-medium">Package and move</h2>
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="currentBaseAmount">Base salary</Label>
-                    <div className="flex gap-2">
-                      <Select value={baseCurrency} onValueChange={setBaseCurrency}>
-                        <SelectTrigger className="w-24 shrink-0">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {["GBP", "USD", "EUR", "AED"].map((c) => (
-                            <SelectItem key={c} value={c}>
-                              {c}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <input type="hidden" name="currentBaseCurrency" value={baseCurrency} />
-                      <MoneyInput key={`base-${baseAmount}`} name="currentBaseAmount" currency={baseCurrency} defaultValue={baseAmount} className="flex-1" />
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="currentBonusPercentage">Bonus</Label>
-                    <Input
-                      id="currentBonusPercentage"
-                      name="currentBonusPercentage"
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="%"
-                      value={bonusPercentage}
-                      onChange={(e) => setBonusPercentage(e.target.value.replace(/[^\d.]/g, ""))}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="equityType">Equity</Label>
-                    <Select value={equityType} onValueChange={setEquityType}>
-                      <SelectTrigger id="equityType">
-                        <SelectValue placeholder="Select equity" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {EQUITY_TYPES.map((e) => (
-                          <SelectItem key={e} value={e}>
-                            {label(e)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <input type="hidden" name="equityType" value={equityType} />
-                  </div>
-
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="noticePeriod">Notice period</Label>
-                    <Select value={noticePeriod} onValueChange={setNoticePeriod}>
-                      <SelectTrigger id="noticePeriod">
-                        <SelectValue placeholder="Select notice period" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {NOTICE_PERIOD_OPTIONS.map((o) => (
-                          <SelectItem key={o.value} value={o.value}>
-                            {o.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <input type="hidden" name="noticePeriodValue" value={noticePeriod ? noticePeriodFields.noticePeriodValue : ""} />
-                    <input type="hidden" name="noticePeriodUnit" value={noticePeriod ? noticePeriodFields.noticePeriodUnit : ""} />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label>Open to</Label>
-                    <PillSelect options={OPEN_TO_OPTIONS} value={openTo} onChange={setOpenTo} />
-                    {openTo.map((o) => (
-                      <input key={o} type="hidden" name="openTo" value={o} />
-                    ))}
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="lookingStatus">Status</Label>
-                    <Select value={lookingStatus} onValueChange={setLookingStatus}>
-                      <SelectTrigger id="lookingStatus">
-                        <SelectValue placeholder="Select status" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {LOOKING_STATUSES.map((s) => (
-                          <SelectItem key={s} value={s}>
-                            {label(s)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <input type="hidden" name="lookingStatus" value={lookingStatus} />
-                  </div>
-
-                  <div className="flex flex-col gap-1.5">
-                    <Label>Willing to work in</Label>
-                    <TagBox options={COUNTRY_OPTIONS} value={preferredCountries} onChange={setPreferredCountries} placeholder="Add country" />
-                    {preferredCountries.map((c) => (
-                      <input key={c} type="hidden" name="preferredCountries" value={c} />
-                    ))}
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label>Languages</Label>
-                    <TagBox options={[]} value={languages} onChange={setLanguages} placeholder="Add language" allowCustom />
-                    {languages.map((l) => (
-                      <input key={l} type="hidden" name="languages" value={l} />
-                    ))}
-                  </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="currentBonusPercentage">Bonus</Label>
+                  <Input
+                    id="currentBonusPercentage"
+                    name="currentBonusPercentage"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="%"
+                    value={bonusPercentage}
+                    onChange={(e) => setBonusPercentage(e.target.value.replace(/[^\d.]/g, ""))}
+                  />
                 </div>
-              </section>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="equityType">Equity</Label>
+                  <Select value={equityType} onValueChange={setEquityType}>
+                    <SelectTrigger id="equityType">
+                      <SelectValue placeholder="Select equity" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {EQUITY_TYPES.map((e) => (
+                        <SelectItem key={e} value={e}>
+                          {label(e)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <input type="hidden" name="equityType" value={equityType} />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="noticePeriod">Notice period</Label>
+                  <Select value={noticePeriod} onValueChange={setNoticePeriod}>
+                    <SelectTrigger id="noticePeriod">
+                      <SelectValue placeholder="Select notice period" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {NOTICE_PERIOD_OPTIONS.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <input type="hidden" name="noticePeriodValue" value={noticePeriod ? noticePeriodFields.noticePeriodValue : ""} />
+                  <input type="hidden" name="noticePeriodUnit" value={noticePeriod ? noticePeriodFields.noticePeriodUnit : ""} />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label>Open to</Label>
+                  <PillSelect options={OPEN_TO_OPTIONS} value={openTo} onChange={setOpenTo} />
+                  {openTo.map((o) => (
+                    <input key={o} type="hidden" name="openTo" value={o} />
+                  ))}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="lookingStatus">Availability</Label>
+                  <Select value={lookingStatus} onValueChange={setLookingStatus}>
+                    <SelectTrigger id="lookingStatus">
+                      <SelectValue placeholder="Select availability" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {LOOKING_STATUSES.map((s) => (
+                        <SelectItem key={s} value={s}>
+                          {label(s)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <input type="hidden" name="lookingStatus" value={lookingStatus} />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label>Willing to work in</Label>
+                  <TagBox options={COUNTRY_OPTIONS} value={preferredCountries} onChange={setPreferredCountries} placeholder="Add country" />
+                  {preferredCountries.map((c) => (
+                    <input key={c} type="hidden" name="preferredCountries" value={c} />
+                  ))}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label>Languages</Label>
+                  <TagBox options={LANGUAGE_OPTIONS} value={languages} onChange={setLanguages} placeholder="Add language" />
+                  {languages.map((l) => (
+                    <input key={l} type="hidden" name="languages" value={l} />
+                  ))}
+                </div>
+              </FormSection>
             </>
-          ) : null}
-
-          {who === "CLIENT_CONTACT" ? (
-            <section className="grid grid-cols-[160px_1fr] gap-x-6 gap-y-4 border-t border-[var(--color-line)] py-6">
-              <h2 className="pt-2 text-[15px] font-medium">What they hire</h2>
-              <div className="grid grid-cols-2 gap-4">
+          ) : (
+            <>
+              <SectionDivider />
+              <FormSection title="What they hire">
                 <div className="col-span-2 flex flex-col gap-1.5">
                   <Label>Covers these portfolio companies</Label>
                   <div className="flex flex-col gap-2">
@@ -638,54 +616,52 @@ export function PersonForm({
                   </Select>
                   <input type="hidden" name="decisionRole" value={decisionRole} />
                 </div>
-              </div>
-            </section>
-          ) : null}
+              </FormSection>
+            </>
+          )}
 
-          <section className="grid grid-cols-[160px_1fr] gap-x-6 gap-y-4 border-t border-[var(--color-line)] py-6">
-            <h2 className="pt-2 text-[15px] font-medium">Contact</h2>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="primaryEmail">Email</Label>
-                <Input
-                  id="primaryEmail"
-                  name="primaryEmail"
-                  type="text"
-                  inputMode="email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    markEdited("primaryEmail");
-                  }}
-                  className={cn(fieldErrorBorder("primaryEmail"))}
-                />
-                <FieldError message={errors.primaryEmail?.[0]} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="primaryPhone">Mobile</Label>
-                <Input id="primaryPhone" name="primaryPhone" value={phone} onChange={(e) => setPhone(e.target.value)} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="linkedinUrl">LinkedIn</Label>
-                <Input
-                  id="linkedinUrl"
-                  name="linkedinUrl"
-                  value={linkedinUrl}
-                  onChange={(e) => {
-                    setLinkedinUrl(e.target.value);
-                    markEdited("linkedinUrl");
-                  }}
-                  className={cn(fieldErrorBorder("linkedinUrl"))}
-                />
-                <FieldError message={errors.linkedinUrl?.[0]} />
-              </div>
+          <SectionDivider />
+          <FormSection title="Contact">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="primaryEmail">Email</Label>
+              <Input
+                id="primaryEmail"
+                name="primaryEmail"
+                type="text"
+                inputMode="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  markEdited("primaryEmail");
+                }}
+                className={cn(fieldErrorBorder("primaryEmail"))}
+              />
+              <FieldError message={errors.primaryEmail?.[0]} />
             </div>
-          </section>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="primaryPhone">Mobile</Label>
+              <Input id="primaryPhone" name="primaryPhone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="linkedinUrl">LinkedIn</Label>
+              <Input
+                id="linkedinUrl"
+                name="linkedinUrl"
+                value={linkedinUrl}
+                onChange={(e) => {
+                  setLinkedinUrl(e.target.value);
+                  markEdited("linkedinUrl");
+                }}
+                className={cn(fieldErrorBorder("linkedinUrl"))}
+              />
+              <FieldError message={errors.linkedinUrl?.[0]} />
+            </div>
+          </FormSection>
 
           {isEdit ? (
-            <section className="grid grid-cols-[160px_1fr] gap-x-6 gap-y-4 border-t border-[var(--color-line)] py-6">
-              <h2 className="pt-2 text-[15px] font-medium">Relationship</h2>
-              <div className="grid grid-cols-2 gap-4">
+            <>
+              <SectionDivider />
+              <FormSection title="Relationship">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="relationshipStatus">Status</Label>
                   <Select name="relationshipStatus" defaultValue={values.relationshipStatus ?? "RESEARCH_ONLY"}>
@@ -701,8 +677,8 @@ export function PersonForm({
                     </SelectContent>
                   </Select>
                 </div>
-              </div>
-            </section>
+              </FormSection>
+            </>
           ) : null}
         </div>
       </form>

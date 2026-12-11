@@ -1,45 +1,44 @@
-import Link from "next/link";
-import { Plus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/permissions";
 import { PageHeader } from "@/components/shell/page-header";
-import { Button } from "@/components/ui/button";
-import { isBeforeTodayInLondon, isTodayInLondon, isThisWeekInLondon } from "@/lib/datetime";
-import { TaskListSection } from "./task-list-section";
+import { isBeforeTodayInLondon, isTodayInLondon, isTomorrowThroughComingSundayInLondon } from "@/lib/datetime";
 import { QuickAddTask } from "./quick-add";
 import { LinkSegmentedToggle } from "@/components/ui/segmented-toggle";
-import { SuggestedTasksPanel } from "./suggested-tasks-panel";
-import { PersonFilter } from "./person-filter";
-import { TasksTabs } from "./tasks-tabs";
 import { computeSuggestions } from "./suggestions";
+import { TaskBoard } from "./task-board";
 import type { Prisma } from "@prisma/client";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Tasks" };
 
 const TASK_INCLUDE = {
-  organizations: { select: { organization: { select: { name: true } } } },
-  people: { select: { person: { select: { firstName: true, lastName: true } } } },
-  opportunities: { select: { opportunity: { select: { name: true } } } },
-  mandates: { select: { mandate: { select: { title: true, hiringOrganization: { select: { name: true } } } } } },
-  candidateProcesses: { select: { candidateProcess: { select: { candidatePerson: { select: { firstName: true, lastName: true } }, mandate: { select: { title: true } } } } } },
-  intelligenceItems: { select: { intelligenceItem: { select: { title: true } } } },
+  assignedUser: { select: { id: true, firstName: true, lastName: true } },
+  organizations: { select: { organizationId: true, organization: { select: { name: true } } } },
+  people: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } },
+  opportunities: { select: { opportunityId: true, opportunity: { select: { name: true } } } },
+  mandates: { select: { mandateId: true, mandate: { select: { title: true, hiringOrganization: { select: { name: true } } } } } },
+  candidateProcesses: {
+    select: { candidateProcessId: true, candidateProcess: { select: { mandateId: true, candidatePerson: { select: { firstName: true, lastName: true } }, mandate: { select: { title: true } } } } },
+  },
+  intelligenceItems: { select: { intelligenceItemId: true, intelligenceItem: { select: { title: true } } } },
 } satisfies Prisma.TaskInclude;
 
 export type TaskWithLinks = Prisma.TaskGetPayload<{ include: typeof TASK_INCLUDE }>;
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** Urgent tasks sort to the top of their group; everything else keeps its due-date order (Array.sort is a stable sort). */
+function urgentFirst(tasks: TaskWithLinks[]): TaskWithLinks[] {
+  return [...tasks].sort((a, b) => (b.priority === "URGENT" ? 1 : 0) - (a.priority === "URGENT" ? 1 : 0));
+}
+
 export default async function TasksPage({ searchParams }: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
   const user = await requireUser();
   const sp = await searchParams;
   const view = sp.view === "team" ? "team" : "mine";
-  const tab = sp.tab === "upcoming" ? "upcoming" : sp.tab === "done" ? "done" : "todo";
-  const personId = typeof sp.person === "string" ? sp.person : null;
 
   const where: Prisma.TaskWhereInput = { workspaceId: user.workspaceId, archivedAt: null };
   if (view === "mine") where.assignedUserId = user.id;
-  else if (personId) where.assignedUserId = personId;
 
   const thirtyDaysAgo = new Date(new Date().getTime() - THIRTY_DAYS_MS);
   const [openTasks, doneTasks, suggestions, users] = await Promise.all([
@@ -50,74 +49,44 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       orderBy: { completedAt: "desc" },
     }),
     view === "mine" ? computeSuggestions(user.workspaceId) : Promise.resolve([]),
-    prisma.user.findMany({ where: { workspaceId: user.workspaceId, active: true, id: { not: user.id } }, select: { id: true, firstName: true, lastName: true }, orderBy: { firstName: "asc" } }),
+    prisma.user.findMany({ where: { workspaceId: user.workspaceId, active: true }, select: { id: true, firstName: true, lastName: true }, orderBy: { firstName: "asc" } }),
   ]);
 
-  const overdue = openTasks.filter((t) => isBeforeTodayInLondon(t.dueDate));
-  const dueToday = openTasks.filter((t) => isTodayInLondon(t.dueDate));
-  const thisWeek = openTasks.filter((t) => isThisWeekInLondon(t.dueDate));
-  const upcoming = openTasks.filter((t) => !isBeforeTodayInLondon(t.dueDate) && !isTodayInLondon(t.dueDate) && !isThisWeekInLondon(t.dueDate));
+  const overdue = urgentFirst(openTasks.filter((t) => isBeforeTodayInLondon(t.dueDate)));
+  const dueToday = urgentFirst(openTasks.filter((t) => isTodayInLondon(t.dueDate)));
+  const thisWeek = urgentFirst(openTasks.filter((t) => isTomorrowThroughComingSundayInLondon(t.dueDate)));
+  const later = urgentFirst(
+    openTasks.filter((t) => !isBeforeTodayInLondon(t.dueDate) && !isTodayInLondon(t.dueDate) && !isTomorrowThroughComingSundayInLondon(t.dueDate)),
+  );
 
-  const todayText = dueToday.length === 0 ? "nothing due today" : `${dueToday.length} due today`;
-  // Round 9 bug 7: say whose count this is -- "mine" and "team" show
-  // different totals for the same workspace, which read as a bug (mismatching
-  // the Overview's own overdue count) until the subtitle says which one it is.
-  const overdueText = view === "mine" ? `${overdue.length} overdue for you` : `${overdue.length} overdue`;
-  const query: Record<string, string> = { view, ...(personId ? { person: personId } : {}) };
+  const groups = [
+    { key: "overdue", label: "Overdue", tasks: overdue, alwaysShow: false },
+    { key: "today", label: "Today", tasks: dueToday, alwaysShow: true },
+    { key: "thisWeek", label: "This week", tasks: thisWeek, alwaysShow: false },
+    { key: "later", label: "Later", tasks: later, alwaysShow: false },
+  ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Tasks"
-        description={`${overdueText} · ${todayText}`}
         actions={
-          <>
-            <LinkSegmentedToggle
-              name="Mine or team"
-              value={view}
-              options={[
-                { value: "mine", label: "Mine", href: `/tasks?${new URLSearchParams({ tab, view: "mine" }).toString()}` },
-                { value: "team", label: "Team", href: `/tasks?${new URLSearchParams({ tab, view: "team", ...(personId ? { person: personId } : {}) }).toString()}` },
-              ]}
-            />
-            {view === "team" ? <PersonFilter options={users} selectedId={personId} query={{ tab }} /> : null}
-            <Button asChild>
-              <Link href="/tasks/new">
-                <Plus className="h-[14px] w-[14px]" /> New task
-              </Link>
-            </Button>
-          </>
+          <LinkSegmentedToggle
+            name="Mine or team"
+            value={view}
+            options={[
+              { value: "mine", label: "Mine", href: "/tasks?view=mine" },
+              { value: "team", label: "Team", href: "/tasks?view=team" },
+            ]}
+          />
         }
         user={user}
         hideDeskPicker
       />
 
-      <TasksTabs active={tab} query={query} />
+      <QuickAddTask currentUserId={user.id} />
 
-      {tab === "todo" ? (
-        <>
-          <QuickAddTask currentUserId={user.id} />
-
-          <TaskListSection
-            groups={[
-              { key: "overdue", label: "Overdue", tasks: overdue, warn: true },
-              { key: "today", label: "Today", tasks: dueToday },
-              { key: "thisWeek", label: "This week", tasks: thisWeek },
-            ]}
-            emptyText="No tasks here."
-          />
-
-          <SuggestedTasksPanel suggestions={suggestions} />
-        </>
-      ) : null}
-
-      {tab === "upcoming" ? (
-        <TaskListSection groups={[{ key: "upcoming", label: "Upcoming", tasks: upcoming }]} emptyText="No tasks here." />
-      ) : null}
-
-      {tab === "done" ? (
-        <TaskListSection groups={[{ key: "done", label: "Done", tasks: doneTasks }]} emptyText="No tasks here." />
-      ) : null}
+      <TaskBoard groups={groups} doneTasks={doneTasks} suggestions={suggestions} view={view} users={users} currentUserId={user.id} />
     </div>
   );
 }
