@@ -43,8 +43,8 @@ export function LiveMandatesList({ rows }: { rows: LiveMandateListRow[] }) {
     );
   }
   return (
-    <div className="overflow-x-auto rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-5">
-      <div className={cn(GRID, "min-w-[900px] text-xs text-[var(--color-muted)]")} style={{ height: 44 }}>
+    <div className="overflow-x-auto rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)]">
+      <div className={cn(GRID, "min-w-[900px] px-5 text-xs text-[var(--color-muted)]")} style={{ height: 44 }}>
         <span>Role and client</span>
         <span className={DIVIDER}>Stage</span>
         <span className={DIVIDER}>Candidates</span>
@@ -53,7 +53,7 @@ export function LiveMandatesList({ rows }: { rows: LiveMandateListRow[] }) {
         <span className={DIVIDER}>Owner</span>
       </div>
       {rows.map((r, i) => (
-        <Link key={r.id} href={`/mandates/${r.id}`} className={cn(GRID, "min-w-[900px] min-h-[60px] text-[var(--color-ink)] no-underline", i > 0 && "border-t border-[var(--color-line)]")}>
+        <Link key={r.id} href={`/mandates/${r.id}`} className={cn(GRID, "min-w-[900px] min-h-[60px] px-5 text-[var(--color-ink)] no-underline", i > 0 && "border-t border-[var(--color-line)]")}>
           <RoleAndClient title={r.title} organizationName={r.organizationName} />
           <span className={cn(DIVIDER, "truncate text-[13.5px] text-[var(--color-ink2)]")}>{r.stageLabel}</span>
           <span className={cn(DIVIDER, "truncate text-[13.5px] text-[var(--color-ink2)]")}>{r.candidateCount}</span>
@@ -73,8 +73,8 @@ export function ClosedMandatesList({ rows }: { rows: ClosedMandateListRow[] }) {
     );
   }
   return (
-    <div className="overflow-x-auto rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-5">
-      <div className={cn(GRID, "min-w-[900px] text-xs text-[var(--color-muted)]")} style={{ height: 44 }}>
+    <div className="overflow-x-auto rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)]">
+      <div className={cn(GRID, "min-w-[900px] px-5 text-xs text-[var(--color-muted)]")} style={{ height: 44 }}>
         <span>Role and client</span>
         <span className={DIVIDER}>Outcome</span>
         <span className={DIVIDER}>Placed</span>
@@ -83,7 +83,7 @@ export function ClosedMandatesList({ rows }: { rows: ClosedMandateListRow[] }) {
         <span className={DIVIDER}>Owner</span>
       </div>
       {rows.map((r, i) => (
-        <Link key={r.id} href={`/mandates/${r.id}`} className={cn(GRID, "min-w-[900px] min-h-[60px] text-[var(--color-ink)] no-underline", i > 0 && "border-t border-[var(--color-line)]")}>
+        <Link key={r.id} href={`/mandates/${r.id}`} className={cn(GRID, "min-w-[900px] min-h-[60px] px-5 text-[var(--color-ink)] no-underline", i > 0 && "border-t border-[var(--color-line)]")}>
           <RoleAndClient title={r.title} organizationName={r.organizationName} />
           <span className={cn(DIVIDER, "truncate text-[13.5px] text-[var(--color-ink2)]")}>{r.outcome}</span>
           <span className={cn(DIVIDER, "truncate text-[13.5px] text-[var(--color-ink2)]")}>{r.placedCandidateName ?? ""}</span>

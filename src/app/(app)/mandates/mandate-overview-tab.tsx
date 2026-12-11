@@ -41,7 +41,7 @@ function Bullets({ text }: { text: string }) {
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   if (lines.length === 0) return null;
   return (
-    <ul className="list-disc space-y-1 pl-4 text-[13.5px] text-[var(--color-ink2)]">
+    <ul className="list-disc space-y-1 pl-4 text-[13.5px] leading-[22px] text-[var(--color-ink2)]">
       {lines.map((l, i) => (
         <li key={i}>{l}</li>
       ))}
@@ -62,6 +62,7 @@ export function MandateOverviewTab({
   maxBaseAmount,
   baseCurrency,
   bonusInformation,
+  equityInformation,
   feeText,
   engagementModel,
   paymentTermsDays,
@@ -88,6 +89,7 @@ export function MandateOverviewTab({
   maxBaseAmount: number | null;
   baseCurrency: string | null;
   bonusInformation: string | null;
+  equityInformation: string | null;
   feeText: string;
   engagementModel: string;
   paymentTermsDays: number | null;
@@ -148,13 +150,13 @@ export function MandateOverviewTab({
               {roleSummary ? (
                 <div>
                   <h4 className="mb-1 text-xs text-[var(--color-muted)]">Role summary</h4>
-                  <p className="whitespace-pre-wrap text-[13.5px] text-[var(--color-ink2)]">{roleSummary}</p>
+                  <p className="whitespace-pre-wrap text-[13.5px] leading-[22px] text-[var(--color-ink2)]">{roleSummary}</p>
                 </div>
               ) : null}
               {businessContext ? (
                 <div>
                   <h4 className="mb-1 text-xs text-[var(--color-muted)]">Business context</h4>
-                  <p className="whitespace-pre-wrap text-[13.5px] text-[var(--color-ink2)]">{businessContext}</p>
+                  <p className="whitespace-pre-wrap text-[13.5px] leading-[22px] text-[var(--color-ink2)]">{businessContext}</p>
                 </div>
               ) : null}
               {requiredExperience || preferredExperience ? (
@@ -209,6 +211,7 @@ export function MandateOverviewTab({
         <InfoCard title="Package and fee" editHref={editHref}>
           {baseSalaryText ? <Fact label="Base salary">{baseSalaryText}</Fact> : null}
           {bonusInformation ? <Fact label="Bonus">{bonusInformation}</Fact> : null}
+          {equityInformation ? <Fact label="Equity">{equityInformation}</Fact> : null}
           {feeText ? <Fact label="Fee">{feeText}</Fact> : null}
           <Fact label="Model">{label(engagementModel)}</Fact>
           {paymentTermsDays ? <Fact label="Payment terms">{`${paymentTermsDays} days`}</Fact> : null}

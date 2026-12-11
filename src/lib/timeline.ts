@@ -101,7 +101,7 @@ export async function getOpportunityTimeline(opportunityId: string, viewerId: st
     // Round 3 item 4: History is for what's done — an open task belongs only in Focus
     // (the NextActionCard), never duplicated here until it's completed or cancelled.
     prisma.taskOpportunity.findMany({
-      where: { opportunityId, task: { status: { in: ["COMPLETED", "CANCELLED"] } } },
+      where: { opportunityId, task: { status: { in: ["COMPLETED", "CANCELLED"] }, archivedAt: null } },
       include: { task: { include: { assignedUser: true } } },
     }),
     prisma.opportunityStageHistory.findMany({
@@ -158,7 +158,7 @@ export async function getPersonTimeline(personId: string, viewerId: string, view
     }),
     // Round 3 item 4: History shows only completed/cancelled tasks — open ones live in Focus only.
     prisma.taskPerson.findMany({
-      where: { personId, task: { status: { in: ["COMPLETED", "CANCELLED"] } } },
+      where: { personId, task: { status: { in: ["COMPLETED", "CANCELLED"] }, archivedAt: null } },
       include: { task: { include: { assignedUser: true } } },
     }),
     // Round 9 bug 10: "Add to mandate" (and every later stage move) wrote a
@@ -209,7 +209,7 @@ export async function getOrganizationTimeline(organizationId: string, viewerId: 
     }),
     // Round 3 item 4: History shows only completed/cancelled tasks — open ones live in Focus only.
     prisma.taskOrganization.findMany({
-      where: { organizationId, task: { status: { in: ["COMPLETED", "CANCELLED"] } } },
+      where: { organizationId, task: { status: { in: ["COMPLETED", "CANCELLED"] }, archivedAt: null } },
       include: { task: { include: { assignedUser: true } } },
     }),
   ]);
@@ -241,7 +241,7 @@ export async function getMandateTimeline(mandateId: string, viewerId: string, vi
     }),
     // Round 3 item 4: History shows only completed/cancelled tasks — open ones live in Focus only.
     prisma.taskMandate.findMany({
-      where: { mandateId, task: { status: { in: ["COMPLETED", "CANCELLED"] } } },
+      where: { mandateId, task: { status: { in: ["COMPLETED", "CANCELLED"] }, archivedAt: null } },
       include: { task: { include: { assignedUser: true } } },
     }),
     prisma.mandateStatusHistory.findMany({

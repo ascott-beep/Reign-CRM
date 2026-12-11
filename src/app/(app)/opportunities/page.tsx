@@ -9,6 +9,7 @@ import { label } from "@/lib/labels";
 import { normalizeExchangeRates, convertedTotal } from "@/lib/currency";
 import { OPEN_OPPORTUNITY_STAGES, CLOSED_OPPORTUNITY_STAGES, weightedOpportunityValue, daysAtStage } from "@/lib/rules";
 import { DESK_COOKIE } from "@/lib/desk-cookie";
+import { opportunityDisplayTitle } from "@/lib/opportunity-title";
 import { OpportunitiesView } from "./opportunities-view";
 import type { BoardOpportunity } from "./opportunity-board";
 import type { ClosedOpportunity } from "./opportunities-view";
@@ -96,7 +97,7 @@ export default async function OpportunitiesPage({
 
   const openOpportunities: BoardOpportunity[] = openOpportunitiesRaw.map((o) => ({
     id: o.id,
-    name: o.name,
+    name: opportunityDisplayTitle(o),
     stage: o.stage,
     // Round 11 Pack C (C1): the card's own top line is the company alone (the
     // portfolio company when there is one, same preference as everywhere else that
@@ -116,7 +117,7 @@ export default async function OpportunitiesPage({
 
   const closedOpportunities: ClosedOpportunity[] = closedOpportunitiesRaw.map((o) => ({
     id: o.id,
-    name: o.name,
+    name: opportunityDisplayTitle(o),
     organizationName: clientLabel(o),
     stage: o.stage,
     estimatedFeeAmount: o.estimatedFeeAmount?.toString() ?? null,
@@ -127,7 +128,7 @@ export default async function OpportunitiesPage({
 
   const listRows: OpportunityListRow[] = opportunities.map((o) => ({
     id: o.id,
-    name: o.name,
+    name: opportunityDisplayTitle(o),
     organizationName: clientLabel(o),
     stage: o.stage,
     estimatedFeeAmount: o.estimatedFeeAmount?.toString() ?? null,

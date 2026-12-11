@@ -35,6 +35,7 @@ import { RecordTimelineCard } from "@/components/ui/record-timeline-card";
 import { OpportunityHeaderActions } from "../opportunity-header-actions";
 import { OpportunityStageBar } from "../opportunity-stage-bar";
 import { isAiConfigured } from "@/lib/ai-config";
+import { opportunityDisplayTitle } from "@/lib/opportunity-title";
 
 export default async function OpportunityDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -57,6 +58,11 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
     },
   });
   if (!opportunity) notFound();
+
+  // Round 11 Pack C review (item 8): computed at read time, not trusted from
+  // the stored `name` column -- a role opportunity reads "Role at Company"
+  // regardless of how (or when) the record was created.
+  const displayTitle = opportunityDisplayTitle(opportunity);
 
   const wonMandate = opportunity.mandates[0] ?? null;
 
@@ -108,12 +114,12 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
 
   return (
     <div>
-      <RecordViewTracker type="opportunity" id={opportunity.id} label={opportunity.name} meta={opportunity.hiringOrganization.name} href={`/opportunities/${opportunity.id}`} />
+      <RecordViewTracker type="opportunity" id={opportunity.id} label={displayTitle} meta={opportunity.hiringOrganization.name} href={`/opportunities/${opportunity.id}`} />
       <CreatedToast />
       <PageHeader
         title={
           <div className="flex items-center gap-2">
-            {opportunity.name}
+            {displayTitle}
             {/* Round 6 Q5: the stage bar (or, for Lost, the absence of one) already
                 says where an open opportunity stands — this badge is kept only for
                 Lost and On hold, which have no other visible status marker on this
@@ -176,8 +182,8 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
             <OpportunityHeaderActions
               opportunityId={opportunity.id}
               currentStage={opportunity.stage}
-              context={`${opportunity.potentialRoleTitle ?? opportunity.name} · ${opportunity.hiringOrganization.name}${opportunity.estimatedFeeAmount ? ` · ${formatMoney(opportunity.estimatedFeeAmount, opportunity.estimatedFeeCurrency)}` : ""}`}
-              recordName={opportunity.name}
+              context={`${displayTitle}${opportunity.estimatedFeeAmount ? ` · ${formatMoney(opportunity.estimatedFeeAmount, opportunity.estimatedFeeCurrency)}` : ""}`}
+              recordName={displayTitle}
               editHref={`/opportunities/${opportunity.id}/edit`}
               listHref="/opportunities"
               isAdmin={user.role === "ADMIN"}
@@ -223,8 +229,8 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
               currentStage={opportunity.stage}
               steps={OPPORTUNITY_STAGE_BAR_STEPS.map((s) => ({ key: s, label: OPPORTUNITY_STAGE_BAR_LABELS[s] }))}
               currentIndex={barStep - 1}
-              recordName={`${opportunity.potentialRoleTitle ?? opportunity.name} · ${opportunity.hiringOrganization.name}`}
-              context={opportunity.name}
+              recordName={displayTitle}
+              context={displayTitle}
               kind={opportunity.kind}
               roles={opportunity.roles.map((r) => ({ id: r.id, title: r.title, employmentType: r.employmentType }))}
             />
@@ -261,7 +267,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                   users={taskUsers}
                   currentUserId={user.id}
                   linkContext={{ opportunityId: opportunity.id }}
-                  linkLabel={opportunity.name}
+                  linkLabel={displayTitle}
                   titleContactName={opportunity.leadContactPerson ? `${opportunity.leadContactPerson.firstName} ${opportunity.leadContactPerson.lastName}` : undefined}
                   titleOrgName={opportunity.hiringOrganization.name}
                 />

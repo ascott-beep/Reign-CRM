@@ -85,16 +85,65 @@ export function ProcessDetailDialog({
   const [offerDialogOpen, setOfferDialogOpen] = useState(false);
   const [placeDialogOpen, setPlaceDialogOpen] = useState(false);
 
+  // Round 11 Pack C review (item 4): the assessment is one read view (Overall,
+  // then each criterion) with one "Edit" link for the whole section, not a
+  // per-row form each with its own Save.
+  const [editingAssessment, setEditingAssessment] = useState(false);
+  const [savingAssessment, setSavingAssessment] = useState(false);
+  const [overallScoreInput, setOverallScoreInput] = useState("");
+  const [overallSummaryInput, setOverallSummaryInput] = useState("");
+  const [criterionInputs, setCriterionInputs] = useState<Record<string, { score: string; evidence: string }>>({});
+
   const load = useCallback(() => {
     if (!candidateProcessId) return;
     fetch(`/api/candidate-processes/${candidateProcessId}`)
       .then((r) => r.json())
-      .then((data) => setDetail(data));
+      .then((data: ProcessDetail) => {
+        setDetail(data);
+        setOverallScoreInput(data.overallScore != null ? String(data.overallScore) : "");
+        setOverallSummaryInput(data.assessmentSummary ?? "");
+        setCriterionInputs(
+          Object.fromEntries(
+            data.mandateCriteria.map((c) => {
+              const s = data.criterionScores.find((sc) => sc.criterionId === c.id);
+              return [c.id, { score: s?.score != null ? String(s.score) : "", evidence: s?.evidence ?? "" }];
+            }),
+          ),
+        );
+      });
   }, [candidateProcessId]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  async function handleSaveAssessment() {
+    if (!detail) return;
+    setSavingAssessment(true);
+    try {
+      const overallForm = new FormData();
+      overallForm.set("candidateProcessId", detail.id);
+      overallForm.set("overallScore", overallScoreInput);
+      overallForm.set("assessmentSummary", overallSummaryInput);
+      await updateProcessAssessmentAction(overallForm);
+
+      for (const c of detail.mandateCriteria) {
+        const input = criterionInputs[c.id];
+        if (!input || !input.score.trim()) continue;
+        const criterionForm = new FormData();
+        criterionForm.set("candidateProcessId", detail.id);
+        criterionForm.set("criterionId", c.id);
+        criterionForm.set("score", input.score);
+        criterionForm.set("evidence", input.evidence);
+        await updateCriterionScoreAction(criterionForm);
+      }
+
+      setEditingAssessment(false);
+      load();
+    } finally {
+      setSavingAssessment(false);
+    }
+  }
 
   if (!candidateProcessId) return null;
   const loading = !detail || detail.id !== candidateProcessId;
@@ -140,7 +189,7 @@ export function ProcessDetailDialog({
               {detail.candidateRating ? <Badge>{label(detail.candidateRating)}</Badge> : null}
             </div>
             <p className="text-xs text-[var(--color-ink-subtle)]">
-              {detail.mandateReference} · {detail.mandateTitle} · {detail.organizationName}
+              {detail.mandateTitle} · {detail.organizationName}
             </p>
 
             {detail.rejectionReason ? (
@@ -155,69 +204,104 @@ export function ProcessDetailDialog({
             ) : null}
 
             <div>
-              <h3 className="mb-2 text-sm font-semibold">Assessment against the brief</h3>
-              <div className="flex flex-col gap-3">
-                <form action={async (fd) => { await updateProcessAssessmentAction(fd); load(); }} className="flex items-start justify-between gap-3 rounded-md border border-[var(--color-line)] p-3">
-                  <input type="hidden" name="candidateProcessId" value={detail.id} />
-                  <div className="min-w-0 flex-1">
-                    <Label className="text-[13px] font-medium">Overall</Label>
-                    <Textarea name="assessmentSummary" rows={2} defaultValue={detail.assessmentSummary ?? ""} className="mt-1" />
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="text-sm font-semibold">Assessment against the brief</h3>
+                {editingAssessment ? (
+                  <button type="button" onClick={() => { setEditingAssessment(false); load(); }} className="text-[13px] text-[var(--color-accent)]">
+                    Cancel
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => setEditingAssessment(true)} className="text-[13px] text-[var(--color-accent)]">
+                    Edit
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-col gap-4">
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-[13px] font-medium">Overall</span>
+                    {editingAssessment ? (
+                      <Input
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={overallScoreInput}
+                        onChange={(e) => setOverallScoreInput(e.target.value)}
+                        className="h-8 w-14 shrink-0 text-center text-[16px] font-medium"
+                      />
+                    ) : (
+                      <span className="w-14 shrink-0 text-right text-[16px] font-medium">{detail.overallScore ?? ""}</span>
+                    )}
                   </div>
-                  <div className="flex flex-col items-center gap-1.5">
-                    <Input name="overallScore" type="number" min={1} max={10} defaultValue={detail.overallScore ?? undefined} className="h-9 w-16 text-center text-[16px] font-medium" />
-                    <Button type="submit" variant="secondary" className="h-7 px-2 text-xs">
-                      Save
-                    </Button>
-                  </div>
-                </form>
+                  {editingAssessment ? (
+                    <Textarea value={overallSummaryInput} onChange={(e) => setOverallSummaryInput(e.target.value)} rows={3} className="mt-1" />
+                  ) : (
+                    <p className="mt-1 whitespace-pre-wrap text-[13.5px] leading-[22px] text-[var(--color-ink-muted)]">{detail.assessmentSummary}</p>
+                  )}
+                </div>
 
                 {detail.mandateCriteria.length === 0 ? (
                   <p className="text-sm text-[var(--color-ink-subtle)]">No assessment criteria yet.</p>
                 ) : (
                   detail.mandateCriteria.map((c) => {
-                    const score = detail.criterionScores.find((s) => s.criterionId === c.id);
+                    const input = criterionInputs[c.id] ?? { score: "", evidence: "" };
                     return (
-                      <form
-                        key={c.id}
-                        action={async (fd) => {
-                          await updateCriterionScoreAction(fd);
-                          load();
-                        }}
-                        className="flex items-start justify-between gap-3 rounded-md border border-[var(--color-line)] p-3"
-                      >
-                        <input type="hidden" name="candidateProcessId" value={detail.id} />
-                        <input type="hidden" name="criterionId" value={c.id} />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-baseline justify-between gap-2">
-                            <Label className="text-[13px] font-medium">{c.title}</Label>
-                            <span className="shrink-0 text-xs text-[var(--color-ink-subtle)]">{label(c.priority)}</span>
+                      <div key={c.id} className="border-t border-[var(--color-line)] pt-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="text-[13px] font-medium">{c.title}</span>
+                            <span className="ml-2 text-xs text-[var(--color-ink-subtle)]">{label(c.priority)}</span>
                           </div>
-                          <Textarea name="evidence" rows={2} defaultValue={score?.evidence ?? ""} placeholder="Not scored yet" className="mt-1" />
+                          {editingAssessment ? (
+                            <Input
+                              type="number"
+                              min={1}
+                              max={10}
+                              value={input.score}
+                              onChange={(e) => setCriterionInputs((prev) => ({ ...prev, [c.id]: { ...input, score: e.target.value } }))}
+                              className="h-8 w-14 shrink-0 text-center text-[16px]"
+                            />
+                          ) : (
+                            <span className="w-14 shrink-0 text-right text-[16px]">{input.score}</span>
+                          )}
                         </div>
-                        <div className="flex flex-col items-center gap-1.5">
-                          <Input name="score" type="number" min={1} max={10} defaultValue={score?.score ?? undefined} className="h-9 w-16 text-center text-[16px]" />
-                          <Button type="submit" variant="secondary" className="h-7 px-2 text-xs">
-                            Save
-                          </Button>
-                        </div>
-                      </form>
+                        {editingAssessment ? (
+                          <Textarea
+                            value={input.evidence}
+                            onChange={(e) => setCriterionInputs((prev) => ({ ...prev, [c.id]: { ...input, evidence: e.target.value } }))}
+                            rows={3}
+                            placeholder="Not scored yet"
+                            className="mt-1"
+                          />
+                        ) : (
+                          <p className="mt-1 whitespace-pre-wrap text-[13.5px] leading-[22px] text-[var(--color-ink-muted)]">{input.evidence || "Not scored yet."}</p>
+                        )}
+                      </div>
                     );
                   })
                 )}
 
-                <div className="flex flex-col gap-1.5">
-                  <Label>Client feedback</Label>
-                  <form action={async (fd) => { await updateProcessAssessmentAction(fd); load(); }} className="flex flex-col gap-1.5">
-                    <input type="hidden" name="candidateProcessId" value={detail.id} />
-                    <Textarea name="clientFeedback" rows={2} defaultValue={detail.clientFeedback ?? ""} />
-                    <div>
-                      <Button type="submit" variant="secondary" className="h-7 px-2 text-xs">
-                        Save
-                      </Button>
-                    </div>
-                  </form>
-                </div>
+                {editingAssessment ? (
+                  <div>
+                    <Button type="button" onClick={handleSaveAssessment} disabled={savingAssessment}>
+                      {savingAssessment ? "Saving…" : "Save"}
+                    </Button>
+                  </div>
+                ) : null}
               </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label>Client feedback</Label>
+              <form action={async (fd) => { await updateProcessAssessmentAction(fd); load(); }} className="flex flex-col gap-1.5">
+                <input type="hidden" name="candidateProcessId" value={detail.id} />
+                <Textarea name="clientFeedback" rows={2} defaultValue={detail.clientFeedback ?? ""} />
+                <div>
+                  <Button type="submit" variant="secondary" className="h-7 px-2 text-xs">
+                    Save
+                  </Button>
+                </div>
+              </form>
             </div>
 
             <div>

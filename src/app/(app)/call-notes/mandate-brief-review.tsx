@@ -86,6 +86,13 @@ export function MandateBriefReview({
   const brief = review.mandateBrief ?? {};
   const presentRows = BRIEF_ROW_ORDER.filter((k) => hasBriefRow(k, review.mandateBrief));
 
+  // Round 11 Pack C review (item 6): the call summary itself can now be
+  // corrected before saving, the same "Edit" toggle the candidate review
+  // already has -- it used to be read-only here.
+  const [editingSummary, setEditingSummary] = useState(false);
+  const [whatWasDiscussed, setWhatWasDiscussed] = useState(review.summary.whatWasDiscussed);
+  const [nextStepsText, setNextStepsText] = useState(review.summary.nextSteps.join("\n"));
+
   const [editingBrief, setEditingBrief] = useState(false);
   const [checkedRows, setCheckedRows] = useState<Record<BriefRowKey, boolean>>(() => Object.fromEntries(BRIEF_ROW_ORDER.map((k) => [k, true])) as Record<BriefRowKey, boolean>);
   const [roleSummary, setRoleSummary] = useState(brief.roleSummary ?? "");
@@ -158,7 +165,11 @@ export function MandateBriefReview({
       await saveMandateBriefReviewAction({
         draftId: review.draftId,
         mandateId,
-        summary: { whatWasDiscussed: review.summary.whatWasDiscussed, situationSections: review.summary.situationSections, nextSteps: review.summary.nextSteps },
+        summary: {
+          whatWasDiscussed,
+          situationSections: review.summary.situationSections,
+          nextSteps: nextStepsText.split("\n").map((l) => l.trim()).filter(Boolean),
+        },
         brief: briefPayload,
         criteria: tickedCriteria,
       });
@@ -232,20 +243,31 @@ export function MandateBriefReview({
               Transcript
             </button>
           ) : null}
+          <button type="button" onClick={() => setEditingSummary((v) => !v)} className="text-[13px] text-[var(--color-ink2)]">
+            {editingSummary ? "Done" : "Edit"}
+          </button>
         </div>
       </div>
       <div className="mt-2 grid grid-cols-2 gap-6">
         <div>
           <p className="m-0 text-[12.5px] font-medium text-[var(--color-ink-subtle)]">What was discussed</p>
-          <p className="m-0 mt-1 text-[14.5px] leading-relaxed text-[var(--color-ink)]">{review.summary.whatWasDiscussed}</p>
+          {editingSummary ? (
+            <Textarea rows={5} value={whatWasDiscussed} onChange={(e) => setWhatWasDiscussed(e.target.value)} className="mt-1" />
+          ) : (
+            <p className="m-0 mt-1 text-[13.5px] leading-[22px] text-[var(--color-ink)]">{whatWasDiscussed}</p>
+          )}
         </div>
         <div>
           <p className="m-0 text-[12.5px] font-medium text-[var(--color-ink-subtle)]">Next steps</p>
-          <ul className="m-0 mt-1 list-disc pl-5 text-[14.5px] leading-relaxed text-[var(--color-ink)]">
-            {review.summary.nextSteps.map((s, i) => (
-              <li key={i}>{s}</li>
-            ))}
-          </ul>
+          {editingSummary ? (
+            <Textarea rows={5} placeholder="One step per line" value={nextStepsText} onChange={(e) => setNextStepsText(e.target.value)} className="mt-1" />
+          ) : (
+            <ul className="m-0 mt-1 list-disc pl-5 text-[13.5px] leading-[22px] text-[var(--color-ink)]">
+              {nextStepsText.split("\n").map((l) => l.trim()).filter(Boolean).map((s, i) => (
+                <li key={i}>{s}</li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
 
@@ -262,7 +284,7 @@ export function MandateBriefReview({
               <div key={key} className={`flex items-start gap-4 py-3 ${i > 0 ? "border-t border-[var(--color-line)]" : ""}`}>
                 <Checkbox checked={checkedRows[key]} onCheckedChange={(v) => setCheckedRows((p) => ({ ...p, [key]: v === true }))} className="mt-1" />
                 <span className="w-[170px] shrink-0 text-[13.5px] text-[var(--color-ink-subtle)]">{BRIEF_ROW_LABELS[key]}</span>
-                <div className="min-w-0 flex-1 text-[14.5px] leading-relaxed text-[var(--color-ink)]">
+                <div className="min-w-0 flex-1 text-[13.5px] leading-[22px] text-[var(--color-ink)]">
                   {editingBrief ? (
                     key === "roleSummary" ? (
                       <Textarea rows={2} value={roleSummary} onChange={(e) => setRoleSummary(e.target.value)} />

@@ -119,7 +119,7 @@ export function MandateCandidateReview({
           {editingSummary ? (
             <Textarea rows={5} value={whatWasDiscussed} onChange={(e) => setWhatWasDiscussed(e.target.value)} className="mt-1" />
           ) : (
-            <p className="m-0 mt-1 text-[14.5px] leading-relaxed text-[var(--color-ink)]">{whatWasDiscussed}</p>
+            <p className="m-0 mt-1 text-[13.5px] leading-[22px] text-[var(--color-ink)]">{whatWasDiscussed}</p>
           )}
         </div>
         <div>
@@ -137,13 +137,13 @@ export function MandateCandidateReview({
               ))}
             </div>
           ) : situationBullets.length > 0 ? (
-            <ul className="m-0 mt-1 list-disc pl-5 text-[14.5px] leading-relaxed text-[var(--color-ink)]">
+            <ul className="m-0 mt-1 list-disc pl-5 text-[13.5px] leading-[22px] text-[var(--color-ink)]">
               {situationBullets.map((b, i) => (
                 <li key={i}>{b}</li>
               ))}
             </ul>
           ) : (
-            <p className="m-0 mt-1 text-[14.5px] text-[var(--color-ink-subtle)]">Nothing noted.</p>
+            <p className="m-0 mt-1 text-[13.5px] text-[var(--color-ink-subtle)]">Nothing noted.</p>
           )}
         </div>
         <div>
@@ -151,13 +151,13 @@ export function MandateCandidateReview({
           {editingSummary ? (
             <Textarea rows={5} placeholder="One step per line" value={nextStepsText} onChange={(e) => setNextStepsText(e.target.value)} className="mt-1" />
           ) : nextSteps.length > 0 ? (
-            <ul className="m-0 mt-1 list-disc pl-5 text-[14.5px] leading-relaxed text-[var(--color-ink)]">
+            <ul className="m-0 mt-1 list-disc pl-5 text-[13.5px] leading-[22px] text-[var(--color-ink)]">
               {nextSteps.map((s, i) => (
                 <li key={i}>{s}</li>
               ))}
             </ul>
           ) : (
-            <p className="m-0 mt-1 text-[14.5px] text-[var(--color-ink-subtle)]">Nothing noted.</p>
+            <p className="m-0 mt-1 text-[13.5px] text-[var(--color-ink-subtle)]">Nothing noted.</p>
           )}
         </div>
       </div>

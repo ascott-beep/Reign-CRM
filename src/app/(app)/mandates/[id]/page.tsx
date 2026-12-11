@@ -225,7 +225,7 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
               </OrganizationHoverCard>
               {mandate.portfolioCompany ? (
                 <span className="flex items-center gap-3.5">
-                  <span className="h-3.5 w-px bg-[var(--color-line)]" />
+                  <span className="text-[var(--color-muted)]" aria-hidden="true">&middot;</span>
                   <OrganizationHoverCard organizationId={mandate.portfolioCompany.id} name={mandate.portfolioCompany.name} typeLabel={label(mandate.portfolioCompany.type)}>
                     <Link href={`/organisations/${mandate.portfolioCompany.id}`} className="text-[var(--color-ink)] no-underline">
                       {mandate.portfolioCompany.name}
@@ -235,7 +235,7 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
               ) : null}
               {metaParts.map((p) => (
                 <span key={p} className="flex items-center gap-3.5">
-                  <span className="h-3.5 w-px bg-[var(--color-line)]" />
+                  <span className="text-[var(--color-muted)]" aria-hidden="true">&middot;</span>
                   <span>{p}</span>
                 </span>
               ))}
@@ -295,6 +295,7 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
             maxBaseAmount={mandate.maxBaseAmount ? Number(mandate.maxBaseAmount) : null}
             baseCurrency={mandate.baseCurrency}
             bonusInformation={mandate.bonusInformation}
+            equityInformation={mandate.equityInformation}
             feeText={feeOverviewText}
             engagementModel={mandate.engagementModel}
             paymentTermsDays={mandate.paymentTermsDays}

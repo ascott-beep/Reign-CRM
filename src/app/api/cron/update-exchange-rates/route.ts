@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { normalizeExchangeRates } from "@/lib/currency";
 import { CURRENCIES } from "@/lib/iso";
+import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 
 /**
  * Section 9.6 — "Update exchange rates every morning" toggle. Fetches ECB
@@ -10,7 +11,7 @@ import { CURRENCIES } from "@/lib/iso";
  * rate rather than being zeroed out or failing the whole run).
  */
 export async function GET(req: NextRequest) {
-  if (req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isAuthorizedCronRequest(req, "update-exchange-rates")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

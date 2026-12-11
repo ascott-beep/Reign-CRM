@@ -12,7 +12,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { OrganisationCombobox } from "@/components/ui/organisation-combobox";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { PillSelect } from "@/components/ui/pill-select";
+import { MultiSelect } from "@/components/ui/multi-select";
 import { RolePicker } from "@/components/ui/role-picker";
 import { FormPageHeader } from "@/components/ui/form-page-header";
 import { FormSection, SectionDivider } from "@/components/ui/form-section";
@@ -221,15 +221,12 @@ export function OpportunityForm({
                 </Select>
                 <input type="hidden" name="leadContactPersonId" value={leadContactPersonId} />
               </div>
-              <div />
-
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="countryCode">Location</Label>
-                <SearchableSelect id="countryCode" options={COUNTRY_OPTIONS} value={countryCode} onChange={setCountryCode} placeholder="Search countries" />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="city">City</Label>
-                <Input id="city" value={city} onChange={(e) => setCity(e.target.value)} />
+                <div className="flex gap-2">
+                  <SearchableSelect id="countryCode" options={COUNTRY_OPTIONS} value={countryCode} onChange={setCountryCode} placeholder="Select country" />
+                  <Input id="city" value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" />
+                </div>
               </div>
             </FormSection>
           ) : (
@@ -257,14 +254,11 @@ export function OpportunityForm({
                 <input type="hidden" name="leadContactPersonId" value={leadContactPersonId} />
               </div>
 
-              <div className="col-span-2 flex gap-5">
-                <div className="flex flex-1 flex-col gap-1.5">
-                  <Label htmlFor="countryCode">Location</Label>
-                  <SearchableSelect id="countryCode" options={COUNTRY_OPTIONS} value={countryCode} onChange={setCountryCode} placeholder="Search countries" />
-                </div>
-                <div className="flex flex-1 flex-col gap-1.5">
-                  <Label htmlFor="city">City</Label>
-                  <Input id="city" value={city} onChange={(e) => setCity(e.target.value)} />
+              <div className="col-span-2 flex flex-col gap-1.5">
+                <Label htmlFor="countryCode">Location</Label>
+                <div className="grid grid-cols-2 gap-x-5">
+                  <SearchableSelect id="countryCode" options={COUNTRY_OPTIONS} value={countryCode} onChange={setCountryCode} placeholder="Select country" />
+                  <Input id="city" value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" />
                 </div>
               </div>
 
@@ -320,30 +314,27 @@ export function OpportunityForm({
           <SectionDivider />
 
           <FormSection title="Stage and value">
-            <div className="col-span-2 flex flex-col gap-1.5">
-              <Label>Stage</Label>
-              <div className="flex flex-wrap gap-2">
-                {EDITABLE_STAGES.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    disabled={isEdit}
-                    onClick={() => {
-                      setStage(s);
-                      setDirty(true);
-                    }}
-                    className={cn(
-                      "flex h-7 items-center rounded-full border px-3 text-[12.5px] font-medium transition-colors",
-                      stage === s
-                        ? "border-[var(--color-navy)] bg-[var(--color-navy)] text-[var(--color-navy-ink)]"
-                        : "border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-ink)] hover:bg-[var(--color-active)]",
-                      isEdit && "cursor-not-allowed opacity-60 hover:bg-[var(--color-surface)]",
-                    )}
-                  >
-                    {label(s)}
-                  </button>
-                ))}
-              </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="stage">Stage</Label>
+              <Select
+                value={stage}
+                onValueChange={(v) => {
+                  setStage(v);
+                  setDirty(true);
+                }}
+                disabled={isEdit}
+              >
+                <SelectTrigger id="stage">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {EDITABLE_STAGES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {label(s)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <input type="hidden" name="stage" value={stage} />
             </div>
 
@@ -435,12 +426,16 @@ export function OpportunityForm({
               <input type="hidden" name="ownerId" value={ownerId} />
             </div>
 
-            <div className="col-span-2 flex flex-col gap-1.5">
-              <Label>Practice</Label>
-              <PillSelect options={PRACTICES.map((p) => ({ value: p, label: PRACTICE_LABEL[p] }))} value={practiceKeys} onChange={setPracticeKeys} multi />
-              {practiceKeys.map((k) => (
-                <input key={k} type="hidden" name="practiceAreaIds" value={k} />
-              ))}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="practiceAreaIds">Practice</Label>
+              <MultiSelect
+                id="practiceAreaIds"
+                options={PRACTICES.map((p) => ({ value: p, label: PRACTICE_LABEL[p] }))}
+                value={practiceKeys}
+                onChange={setPracticeKeys}
+                name="practiceAreaIds"
+                placeholder="Select practice"
+              />
             </div>
           </FormSection>
 
@@ -472,7 +467,7 @@ export function OpportunityForm({
 
                 <div className="col-span-2 flex flex-col gap-1.5">
                   <Label htmlFor="firstNextStepNote">Note</Label>
-                  <Textarea id="firstNextStepNote" name="firstNextStepNote" rows={2} value={firstNextStepNote} onChange={(e) => setFirstNextStepNote(e.target.value)} />
+                  <Input id="firstNextStepNote" name="firstNextStepNote" placeholder="Optional" value={firstNextStepNote} onChange={(e) => setFirstNextStepNote(e.target.value)} />
                 </div>
               </FormSection>
             </>

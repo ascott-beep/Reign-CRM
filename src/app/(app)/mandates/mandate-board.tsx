@@ -72,12 +72,14 @@ function ColumnShell({
       header={
         <>
           <span className="truncate text-[13.5px] font-medium">{column}</span>
-          <div className="flex items-baseline justify-between gap-2 text-[12px] text-[var(--color-muted)]">
-            <span>
-              {items.length} mandate{items.length === 1 ? "" : "s"}
-            </span>
-            {feeTotal > 0 ? <span title={convertedLabel("Total fees", approx, displayCurrency)}>{formatConvertedMoney(feeTotal, approx, displayCurrency)}</span> : null}
-          </div>
+          {items.length > 0 ? (
+            <div className="flex items-baseline justify-between gap-2 text-[12px] text-[var(--color-muted)]">
+              <span>
+                {items.length} mandate{items.length === 1 ? "" : "s"}
+              </span>
+              {feeTotal > 0 ? <span title={convertedLabel("Total fees", approx, displayCurrency)}>{formatConvertedMoney(feeTotal, approx, displayCurrency)}</span> : null}
+            </div>
+          ) : null}
         </>
       }
     >

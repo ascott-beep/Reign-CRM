@@ -12,7 +12,6 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { OrganisationCombobox } from "@/components/ui/organisation-combobox";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { PillSelect } from "@/components/ui/pill-select";
 import { RolePicker } from "@/components/ui/role-picker";
 import { FormPageHeader } from "@/components/ui/form-page-header";
 import { FormSection, SectionDivider } from "@/components/ui/form-section";
@@ -219,8 +218,19 @@ export function MandateForm({
               <FieldError message={errors.title?.[0]} />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label>Practice</Label>
-              <PillSelect options={PRACTICES.map((p) => ({ value: p, label: PRACTICE_LABEL[p] }))} value={practiceKey ? [practiceKey] : []} onChange={(v) => setPracticeKey(v[0] ?? "")} multi={false} />
+              <Label htmlFor="practiceAreaId">Practice</Label>
+              <Select value={practiceKey} onValueChange={setPracticeKey}>
+                <SelectTrigger id="practiceAreaId">
+                  <SelectValue placeholder="Select practice" />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRACTICES.map((p) => (
+                    <SelectItem key={p} value={p}>
+                      {PRACTICE_LABEL[p]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <input type="hidden" name="practiceAreaId" value={practiceKey} />
             </div>
 

@@ -128,7 +128,7 @@ fence) shaped exactly like:
     "situation": { ${situationKeys}: string[] } (each is a list of short bullet points; omit a key or leave it [] when \
 nothing was said for it -- never pad a section with a placeholder bullet just to fill it),
     "nextSteps": string[] (one bullet per committed action, each written "who to do what, day date", e.g. \
-"Adam to send the Bracken brief, Fri 5 Dec")
+"Adam to send the Bracken brief, Fri 5th Dec")
   },
   "candidateUpdates": { "notice": string, "base": string, "bonus": string, "equity": string, "preferredCountries": string } or null,
   "clientUpdates": { "estimatedFee": string, "chance": string, "expectedClose": string } or null,
@@ -164,7 +164,11 @@ names a different Atlas colleague taking it on instead. When the candidate or cl
 something (e.g. "I'll send you two referees"), phrase the task as what the Atlas consultant needs to do as a result, \
 not as an instruction to them -- e.g. "Get two referees from ${recordLabel}", not "${recordLabel} sends two referees" \
 or "Send ${consultantName} two referees". Always give a task a "dueDate" when the call said or clearly implied one \
-(resolved per the date above); only leave it null when truly nothing was said.`;
+(resolved per the date above); only leave it null when truly nothing was said.
+
+Whenever you write a date out as words -- in a "nextSteps" bullet, a "situation" bullet, or anywhere else in this \
+output -- always write it ordinal, the way the rest of Atlas does: "Mon 14th Dec", "Fri 8th Jan", never "Mon 14 Dec" \
+or "Fri 8 Jan".`;
 
   if (kind === "candidate") {
     const scoringBlock =
@@ -431,7 +435,7 @@ async function combinePartResults(client: Anthropic, parts: CallReadResult[], ki
 
   const combineSystem = `You are given ${parts.length} partial summaries of ONE call, already read in sequential parts (part 1 happened first, part ${parts.length} last). Combine them into a single final summary for the whole call, in this exact JSON shape (no prose, no markdown fence):
 { "whatWasDiscussed": string (2-4 sentences covering the whole call, not just its end), "situation": { ${situationKeys}: string[] }, "nextSteps": string[] }
-Keep every next step mentioned in ANY part -- never drop one because it came from an earlier or later part, and never invent one that isn't in any part. Merge bullets under the same heading rather than repeating a near-duplicate.`;
+Keep every next step mentioned in ANY part -- never drop one because it came from an earlier or later part, and never invent one that isn't in any part. Merge bullets under the same heading rather than repeating a near-duplicate. Keep every date exactly as ordinal as it already is (e.g. "Fri 8th Jan") -- never flatten it to a non-ordinal form while merging.`;
 
   const combined = await callModel(client, combineSystem, JSON.stringify(partsForCombine));
   const summary: CallReadSummary = {
@@ -488,11 +492,14 @@ async function scoreOverall(
   const sys = `You are given one call's summary and, for a candidate being assessed against ${recordLabel}'s mandate, \
 a score and evidence paragraph already worked out for each of the mandate's criteria. Give an overall score and \
 paragraph for this candidate, in this exact JSON shape (no prose, no markdown fence):
-{ "overallScore": a whole number 1 to 10, "overallEvidence": a paragraph of 4 to 6 sentences covering overall fit, \
-the strongest points, the main gap, and what to test next }
-Essential criteria weigh most. As a guide only (never the answer itself) -- you decide the real overall score from \
-everything said on the call -- the weighted average of the criteria scores below (Essential weighted 3, Important \
-2, Useful 1) is ${guide != null ? guide.toFixed(1) : "not available"}.`;
+{ "overallScore": a whole number 1 to 10, "overallEvidence": a paragraph of 4 to 6 sentences -- a judgement on this \
+candidate, written for the consultant and the client to read, covering overall fit, the strongest points, the main \
+gap, and what to test next }
+Essential criteria weigh most in your own judgement of the real overall score, which you decide from everything \
+said on the call -- the number below is an internal guide for you only, never the answer itself: ${guide != null ? guide.toFixed(1) : "not available"}. \
+Never mention this guide number, "weighted average", any weighting or scoring method, or how the score was worked \
+out anywhere in "overallEvidence" -- it must read as a plain judgement on the candidate, with no trace of the maths \
+behind the number (so never a phrase like "held below" that implies one score capped another).`;
 
   const raw = await callModel(client, sys, JSON.stringify({ whatWasDiscussed: summary.whatWasDiscussed, criteria: criteriaForPrompt }));
   return { overallScore: clampScore(numOrUndef(raw.overallScore)), overallEvidence: strOrUndef(raw.overallEvidence) ?? "" };

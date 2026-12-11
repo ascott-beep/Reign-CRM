@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/audit";
+import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 
 const PURGE_AFTER_DAYS = 30;
 
@@ -43,7 +44,7 @@ const PURGE_MODELS = [
  * skipped and retried on the next run, never forced.
  */
 export async function GET(req: NextRequest) {
-  if (req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isAuthorizedCronRequest(req, "purge-archived")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

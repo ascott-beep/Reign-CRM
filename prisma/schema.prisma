@@ -308,7 +308,9 @@ enum OpportunityType {
   UNKNOWN
 }
 
-/** Round 11 Pack C (C2): a company opportunity carries several roles (OpportunityRole), a role opportunity keeps using potentialRoleTitle/employmentType directly. */
+/**
+ * Round 11 Pack C (C2): a company opportunity carries several roles (OpportunityRole), a role opportunity keeps using potentialRoleTitle/employmentType directly.
+ */
 enum OpportunityKind {
   COMPANY
   ROLE
@@ -352,7 +354,9 @@ enum OpportunityLossReason {
   OTHER
 }
 
-/** Round 11 Pack C (C8): how strongly the client spoke about a criterion on the brief call. */
+/**
+ * Round 11 Pack C (C8): how strongly the client spoke about a criterion on the brief call.
+ */
 enum CriterionPriority {
   ESSENTIAL
   IMPORTANT
@@ -888,8 +892,14 @@ model MailboxConnection {
   tokenExpiresAt             DateTime?
   emailSyncEnabled           Boolean                 @default(true)
   calendarSyncEnabled        Boolean                 @default(true)
+  // Round 11 Pack C review (item 18): `status`/`lastErrorMessage` are email's
+  // own sync health only, from here on -- calendar has its own pair below, so
+  // a calendar-only failure (e.g. the Calendar API switched off) never marks
+  // email as needing attention too.
   status                     MailboxConnectionStatus @default(ACTIVE)
   lastErrorMessage           String?
+  calendarStatus             MailboxConnectionStatus @default(ACTIVE)
+  calendarLastErrorMessage   String?
   lastEmailSyncAt            DateTime?
   lastCalendarSyncAt         DateTime?
   emailSyncCursor            String?
@@ -993,14 +1003,14 @@ model PracticeArea {
   active       Boolean   @default(true)
   displayOrder Int       @default(0)
 
-  specialisms         FunctionalSpecialism[]
-  employmentHistories EmploymentHistory[]
-  candidateProfiles   CandidateProfilePracticeArea[]
-  opportunities       Opportunity[]
+  specialisms          FunctionalSpecialism[]
+  employmentHistories  EmploymentHistory[]
+  candidateProfiles    CandidateProfilePracticeArea[]
+  opportunities        Opportunity[]
   opportunityPractices OpportunityPractice[]
-  mandates            Mandate[]
-  people              PersonPracticeArea[]
-  organizations       OrganizationPracticeArea[]
+  mandates             Mandate[]
+  people               PersonPracticeArea[]
+  organizations        OrganizationPracticeArea[]
 
   @@unique([workspaceId, name])
   @@index([workspaceId])
@@ -1625,7 +1635,9 @@ model OpportunityRole {
   @@index([opportunityId])
 }
 
-/** Round 11 Pack C (C2): practices become multi-select; Opportunity.practiceAreaId/practiceArea stay in the schema but code stops reading and writing them once this join table is populated. */
+/**
+ * Round 11 Pack C (C2): practices become multi-select; Opportunity.practiceAreaId/practiceArea stay in the schema but code stops reading and writing them once this join table is populated.
+ */
 model OpportunityPractice {
   opportunityId  String
   opportunity    Opportunity  @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
@@ -2294,8 +2306,8 @@ model Activity {
   /// downloaded like any other attachment. `durationMin` from the brief's
   /// "Data (suggested)" is covered by the existing `durationMinutes` above,
   /// so it isn't duplicated here.
-  transcriptDocumentId String?   @unique
-  transcriptDocument   Document? @relation("ActivityTranscriptDocument", fields: [transcriptDocumentId], references: [id])
+  transcriptDocumentId String?                  @unique
+  transcriptDocument   Document?                @relation("ActivityTranscriptDocument", fields: [transcriptDocumentId], references: [id])
   /// The transcript's plain text, duplicated here (rather than re-read from
   /// storage on every search) purely so `searchVector` below can index it
   /// alongside `summary` -- see the Round 8 Part E migration for how that
@@ -2513,28 +2525,28 @@ enum CallNoteDraftStatus {
 }
 
 model CallNoteDraft {
-  id          String              @id @default(cuid())
-  workspaceId String
-  createdById String
-  status      CallNoteDraftStatus @default(READING)
+  id                String              @id @default(cuid())
+  workspaceId       String
+  createdById       String
+  status            CallNoteDraftStatus @default(READING)
   /// Set only for a row created by dropping a file on the batch page (R8CallBatch); null for the single Add-call-notes dialog.
-  sourceFilename String?
-  occurredAt     DateTime            @default(now())
-  transcriptText String
+  sourceFilename    String?
+  occurredAt        DateTime            @default(now())
+  transcriptText    String
   /// Person ids in the "With" field, as plain ids (see note above).
-  withPersonIds String[]
-  personId      String?
-  opportunityId String?
-  mandateId     String?
+  withPersonIds     String[]
+  personId          String?
+  opportunityId     String?
+  mandateId         String?
   /// The three-part summary {whatWasDiscussed, theirSituationOrBrief, nextSteps}, as JSON text -- editable on the Review page before Save.
-  summaryJson String?
+  summaryJson       String?
   /// Suggested field updates / tasks / stage move / brief fields, as JSON text -- editable on the Review page before Save.
   suggestionsJson   String?
-  isPreparedSummary Boolean  @default(false)
-  savedActivityId   String?  @unique
+  isPreparedSummary Boolean             @default(false)
+  savedActivityId   String?             @unique
   error             String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
 
   @@index([workspaceId, status])
 }
@@ -2560,15 +2572,15 @@ model Document {
   uploadedAt       DateTime         @default(now())
   restricted       Boolean          @default(false)
 
-  organizations       DocumentOrganization[]
-  people              DocumentPerson[]
-  opportunities       DocumentOpportunity[]
-  mandates            DocumentMandate[]
-  candidateProcesses  DocumentCandidateProcess[]
-  intelligenceItems   DocumentIntelligenceItem[]
-  submittedForProcess CandidateProcess[]         @relation("ProcessSubmittedCv")
+  organizations         DocumentOrganization[]
+  people                DocumentPerson[]
+  opportunities         DocumentOpportunity[]
+  mandates              DocumentMandate[]
+  candidateProcesses    DocumentCandidateProcess[]
+  intelligenceItems     DocumentIntelligenceItem[]
+  submittedForProcess   CandidateProcess[]         @relation("ProcessSubmittedCv")
   /// Round 8 Part E -- the back half of Activity.transcriptDocument.
-  transcriptForActivity Activity?                @relation("ActivityTranscriptDocument")
+  transcriptForActivity Activity?                  @relation("ActivityTranscriptDocument")
 
   @@index([workspaceId, category])
 }

@@ -200,14 +200,8 @@ export function mandateBoardColumn(candidateStages: CandidateProcessStage[]): Ma
 export function mandateBoardCardLine(candidateStages: CandidateProcessStage[]): string {
   const visible = candidateStages.filter((s) => !isCandidateHidden(s));
   if (visible.length === 0) return "No candidates yet";
-  const column = mandateBoardColumn(candidateStages);
-  if (column === "Offer") {
-    const atOffer = visible.filter((s) => {
-      const c = candidateBoardColumn(s);
-      return c ? CANDIDATE_TO_MANDATE_BOARD_COLUMN[c] === column : false;
-    }).length;
-    return `${atOffer} at offer`;
-  }
+  // Round 11 Pack C review (item 11): always the candidate count -- never a
+  // column-specific wording like "N at offer".
   return `${visible.length} candidate${visible.length === 1 ? "" : "s"}`;
 }
 

@@ -159,7 +159,8 @@ export async function createOpportunityFromSignalAction(itemId: string, input: C
     where: { id: input.portfolioCompanyId ?? input.hiringOrganizationId },
     select: { name: true },
   });
-  const name = input.potentialRoleTitle ? `${namedOrganization.name} · ${input.potentialRoleTitle}` : namedOrganization.name;
+  // Round 11 Pack C review (item 8): "Role at Company", matching opportunityDisplayName() in opportunities/actions.ts.
+  const name = input.potentialRoleTitle ? `${input.potentialRoleTitle} at ${namedOrganization.name}` : namedOrganization.name;
 
   const opportunity = await prisma.$transaction(async (tx) => {
     const created = await tx.opportunity.create({

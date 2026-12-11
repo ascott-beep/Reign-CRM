@@ -83,7 +83,7 @@ function Card({ c, onOpenDetail }: { c: BoardCandidate; onOpenDetail: (id: strin
         <span className="line-clamp-2 text-[13.5px] font-medium leading-tight">{c.candidateName}</span>
         <CardMenu candidate={c} onOpenDetail={onOpenDetail} />
       </div>
-      <span className="truncate text-xs text-[var(--color-muted)]">{[c.candidateTitle, c.candidateCompany].filter(Boolean).join(" · ")}</span>
+      <span className="text-xs text-[var(--color-muted)]">{[c.candidateTitle, c.candidateCompany].filter(Boolean).join(" · ")}</span>
     </BoardCard>
   );
 }

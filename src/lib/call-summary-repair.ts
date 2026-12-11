@@ -15,7 +15,13 @@ function hasStructuredSummary(raw: string | null): boolean {
   if (!trimmed.startsWith("{")) return false;
   try {
     const parsed = JSON.parse(trimmed);
-    return Boolean(parsed && typeof parsed === "object" && ("whatWasDiscussed" in parsed || "raw" in parsed));
+    // Round 11 Pack C review (item 7): "raw: true" means the pasted text was
+    // dumped straight into the summary unsummarised (misread as already a
+    // prepared summary, or saved before AI was configured) -- that still
+    // counts as needing repair, not as done, so it keeps getting a real AI
+    // summary attempt (using the transcriptText saved alongside it) rather
+    // than showing the raw dump forever.
+    return Boolean(parsed && typeof parsed === "object" && "whatWasDiscussed" in parsed && !parsed.raw);
   } catch {
     return false;
   }
@@ -46,13 +52,17 @@ async function repairOne(activityId: string): Promise<void> {
 
   const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: activity.workspaceId }, select: { defaultCurrency: true } });
 
+  // Round 11 Pack C review (item 1): a mandate or opportunity call keeps its
+  // own currency here too -- never the workspace default while one is set.
+  const summaryCurrency = (mandate ? mandate.fixedFeeCurrency ?? mandate.baseCurrency : opportunity?.estimatedFeeCurrency) || workspace.defaultCurrency;
+
   const read = await readCallTranscript({
     transcriptText: activity.transcriptText,
     kind,
     recordLabel,
     consultantName: `${activity.createdBy.firstName} ${activity.createdBy.lastName}`,
     occurredAtIso: activity.occurredAt.toISOString(),
-    summaryCurrency: workspace.defaultCurrency,
+    summaryCurrency,
   });
 
   await prisma.activity.update({ where: { id: activity.id }, data: { summary: JSON.stringify(read.summary) } });
@@ -80,8 +90,9 @@ export async function repairCallSummariesFor(where: { opportunityId?: string; ma
   });
   const broken = activities.filter((a) => !hasStructuredSummary(a.summary));
   for (const a of broken) {
-    await repairOne(a.id).catch(() => {
+    await repairOne(a.id).catch((err) => {
       // Leave it for the next time this record is opened, or the next hourly sweep -- never block the page on a failed repair.
+      console.error(`[call-summary-repair] activity ${a.id} failed to repair:`, err);
     });
   }
 }
@@ -104,8 +115,9 @@ export async function repairAllMissingCallSummaries(limit = 20): Promise<number>
     try {
       await repairOne(a.id);
       repaired += 1;
-    } catch {
+    } catch (err) {
       // Try again next sweep.
+      console.error(`[call-summary-repair] activity ${a.id} failed to repair:`, err);
     }
   }
   return repaired;

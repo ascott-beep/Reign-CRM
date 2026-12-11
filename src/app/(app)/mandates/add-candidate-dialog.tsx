@@ -117,7 +117,7 @@ export function AddCandidateDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button>
+        <Button variant="secondary">
           <Plus className="h-[14px] w-[14px]" /> Add candidate
         </Button>
       </DialogTrigger>

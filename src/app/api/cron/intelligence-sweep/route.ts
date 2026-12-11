@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { runSweepForWorkspace } from "@/lib/intelligence-sweep";
 import { repairAllMissingCallSummaries } from "@/lib/call-summary-repair";
+import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 
 /**
  * Round 2 section 5 "Daily sweep: a Vercel cron at a time set in Settings."
@@ -12,7 +13,7 @@ import { repairAllMissingCallSummaries } from "@/lib/call-summary-repair";
  * chosen hour.
  */
 export async function GET(req: NextRequest) {
-  if (req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isAuthorizedCronRequest(req, "intelligence-sweep")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   if (!process.env.ANTHROPIC_API_KEY) {

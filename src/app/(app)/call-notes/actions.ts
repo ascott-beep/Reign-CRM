@@ -187,9 +187,18 @@ export async function readCallNotesAction(input: SaveInput): Promise<ReadCallNot
   // suggestion rows below will -- the field's own currency when it has one,
   // the workspace's only when it's empty -- fetched once here, before the AI
   // call, and reused for both rather than re-derived twice.
+  // Round 11 Pack C review (item 1): a client call on a mandate has its own
+  // currency too (fixed fee, else base salary) -- it must never fall through
+  // to the workspace default just because it isn't an opportunity.
   const candidateProfileNow = ctx.kind === "candidate" && ctx.personId ? await candidateNow(ctx.personId) : null;
   const summaryCurrency =
-    (ctx.kind === "candidate" ? candidateProfileNow?.currentBaseCurrency : "opportunityNow" in ctx ? ctx.opportunityNow?.estimatedFeeCurrency : null) || workspace.defaultCurrency;
+    (ctx.kind === "candidate"
+      ? candidateProfileNow?.currentBaseCurrency
+      : "opportunityNow" in ctx
+        ? ctx.opportunityNow?.estimatedFeeCurrency
+        : "mandateNow" in ctx
+          ? ctx.mandateNow?.fixedFeeCurrency ?? ctx.mandateNow?.baseCurrency
+          : null) || workspace.defaultCurrency;
 
   // Round 11 Pack C (C8): fetched up front so the AI call itself can be told
   // about them (refine rather than duplicate), not just the review afterwards.
