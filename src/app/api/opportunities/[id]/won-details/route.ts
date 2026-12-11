@@ -18,6 +18,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
         stakeholders: { include: { person: { select: { firstName: true, lastName: true } } } },
         activities: { select: { activity: { select: { type: true } } } },
         documents: { select: { documentId: true } },
+        roles: { where: { mandateId: null }, orderBy: { position: "asc" }, select: { id: true, title: true, employmentType: true } },
       },
     }),
     prisma.user.findMany({ where: { workspaceId: user.workspaceId, active: true }, select: { id: true, firstName: true, lastName: true } }),
@@ -44,5 +45,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     activityCount,
     noteCount,
     documentCount,
+    // Round 11 Pack C (C13): the not-yet-converted roles on a company opportunity.
+    kind: opportunity.kind,
+    roles: opportunity.roles,
   });
 }

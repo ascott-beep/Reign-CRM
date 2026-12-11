@@ -1,27 +1,20 @@
 import { cookies } from "next/headers";
+import Link from "next/link";
+import { Plus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireUser, mandateVisibilityWhere } from "@/lib/permissions";
 import { mandateViewWhere } from "@/lib/saved-views";
 import { PageHeader } from "@/components/shell/page-header";
 import { FixBanner } from "@/components/shell/fix-banner";
-import {
-  LIVE_MANDATE_STATUSES,
-  CLOSED_MANDATE_STATUSES,
-  mandateStageBarStep,
-  mandateBoardColumn,
-  mandateBoardCardLine,
-  isCandidateHidden,
-  summariseCandidateProcesses,
-  mandateStatusLabel,
-} from "@/lib/rules";
-import { formatConvertedMoney, convertedLabel } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { formatShortDate } from "@/lib/datetime";
+import { LIVE_MANDATE_STATUSES, CLOSED_MANDATE_STATUSES, mandateBoardColumn, mandateBoardCardLine, isCandidateHidden, mandateStatusLabel } from "@/lib/rules";
+import { formatConvertedMoney, convertedLabel, formatMoney } from "@/lib/utils";
 import { normalizeExchangeRates, convertedTotal } from "@/lib/currency";
 import { DESK_COOKIE } from "@/lib/desk-cookie";
-import { PRACTICES, PRACTICE_LABEL, type Practice } from "@/lib/practices";
 import { MandatesView } from "./mandates-view";
 import type { BoardMandate } from "./mandate-board";
-import type { ClosedMandate } from "./mandates-view";
-import type { MandateListRow } from "./mandates-list";
+import type { LiveMandateListRow, ClosedMandateListRow } from "./mandates-list";
 import type { Prisma } from "@prisma/client";
 import type { Metadata } from "next";
 
@@ -61,16 +54,12 @@ export default async function MandatesPage({
   const sp = await searchParams;
   const display = sp.display === "list" ? "list" : "board";
   const viewId = typeof sp.view === "string" ? sp.view : undefined;
-  const practiceFilter = PRACTICES.includes(sp.practice as Practice) ? (sp.practice as Practice) : undefined;
 
-  const [activeView, workspace, cookieStore, consultants, practiceAreaFilter] = await Promise.all([
+  const [activeView, workspace, cookieStore, consultants] = await Promise.all([
     viewId ? prisma.savedView.findUnique({ where: { id: viewId } }) : Promise.resolve(null),
     prisma.workspace.findUniqueOrThrow({ where: { id: user.workspaceId }, select: { defaultCurrency: true, exchangeRatesToGbp: true } }),
     cookies(),
     prisma.user.findMany({ where: { workspaceId: user.workspaceId, active: true }, select: { id: true, firstName: true, lastName: true }, orderBy: { firstName: "asc" } }),
-    practiceFilter
-      ? prisma.practiceArea.findUnique({ where: { workspaceId_name: { workspaceId: user.workspaceId, name: PRACTICE_LABEL[practiceFilter] } }, select: { id: true } })
-      : Promise.resolve(null),
   ]);
   const displayCurrency = workspace.defaultCurrency;
   const ratesToGbp = normalizeExchangeRates(workspace.exchangeRatesToGbp);
@@ -81,7 +70,6 @@ export default async function MandatesPage({
   if (activeView) Object.assign(where, mandateViewWhere(activeView.filterJson as Record<string, unknown>, user.id));
   if (deskValue === "me") where.ownerId = user.id;
   else if (deskValue) where.ownerId = deskValue;
-  if (practiceAreaFilter) where.practiceAreaId = practiceAreaFilter.id;
 
   const fix = typeof sp.fix === "string" ? sp.fix : undefined;
   if (fix === "no-hiring-manager") where.hiringManagerPersonId = null;
@@ -96,6 +84,8 @@ export default async function MandatesPage({
       status: true,
       priority: true,
       targetCompletionDate: true,
+      filledDate: true,
+      cancelledDate: true,
       fixedFeeAmount: true,
       fixedFeeCurrency: true,
       feePercentage: true,
@@ -105,17 +95,17 @@ export default async function MandatesPage({
       hiringOrganization: { select: { name: true } },
       portfolioCompany: { select: { name: true } },
       owner: { select: { firstName: true, lastName: true } },
-      candidateProcesses: { select: { stage: true } },
+      candidateProcesses: { select: { stage: true, candidatePerson: { select: { firstName: true, lastName: true } } } },
       primaryNextTask: { select: { title: true, dueDate: true } },
     },
   });
 
-  const now = new Date();
   const liveMandates = mandates.filter((m) => (LIVE_MANDATE_STATUSES as readonly string[]).includes(m.status));
   const closedMandatesRaw = mandates.filter((m) => (CLOSED_MANDATE_STATUSES as string[]).includes(m.status));
 
   const boardData: BoardMandate[] = liveMandates.map((m) => {
     const stages = m.candidateProcesses.map((p) => p.stage);
+    const fee = mandateLikelyFee(m);
     return {
       id: m.id,
       reference: m.reference,
@@ -123,32 +113,39 @@ export default async function MandatesPage({
       column: mandateBoardColumn(stages),
       organizationName: clientLabel(m),
       cardLine: mandateBoardCardLine(stages),
+      feeAmount: fee?.amount ?? null,
+      feeCurrency: fee?.currency ?? null,
+      ownerName: `${m.owner.firstName} ${m.owner.lastName}`,
     };
   });
 
-  const closedMandates: ClosedMandate[] = closedMandatesRaw.map((m) => ({
-    id: m.id,
-    title: m.title,
-    organizationName: clientLabel(m),
-    status: m.status,
-  }));
-
-  const listRows: MandateListRow[] = mandates.map((m) => {
+  const liveListRows: LiveMandateListRow[] = liveMandates.map((m) => {
     const visibleStages = m.candidateProcesses.map((p) => p.stage);
     const candidateCount = visibleStages.filter((s) => !isCandidateHidden(s)).length;
-    const step = mandateStageBarStep(m.status);
-    const targetDatePassed = Boolean(m.targetCompletionDate && m.targetCompletionDate < now && m.status !== "FILLED");
+    const fee = mandateLikelyFee(m);
     return {
       id: m.id,
       title: m.title,
       organizationName: clientLabel(m),
-      isCritical: m.priority === "CRITICAL",
       stageLabel: mandateStatusLabel(m.status),
-      stepLabel: `Step ${step} of 7`,
-      targetDatePassed,
       candidateCount,
-      candidateSummary: summariseCandidateProcesses(visibleStages),
-      nextStepText: m.primaryNextTask?.title ?? null,
+      feeText: fee ? formatMoney(fee.amount, fee.currency) : null,
+      targetDateText: m.targetCompletionDate ? formatShortDate(m.targetCompletionDate) : null,
+      ownerName: `${m.owner.firstName} ${m.owner.lastName}`,
+    };
+  });
+
+  const closedListRows: ClosedMandateListRow[] = closedMandatesRaw.map((m) => {
+    const placed = m.candidateProcesses.find((p) => p.stage === "PLACED");
+    const fee = mandateLikelyFee(m);
+    return {
+      id: m.id,
+      title: m.title,
+      organizationName: clientLabel(m),
+      outcome: mandateStatusLabel(m.status),
+      placedCandidateName: placed ? `${placed.candidatePerson.firstName} ${placed.candidatePerson.lastName}` : null,
+      feeText: fee ? formatMoney(fee.amount, fee.currency) : null,
+      closedDateText: m.filledDate ? formatShortDate(m.filledDate) : m.cancelledDate ? formatShortDate(m.cancelledDate) : null,
       ownerName: `${m.owner.firstName} ${m.owner.lastName}`,
     };
   });
@@ -171,18 +168,24 @@ export default async function MandatesPage({
             {convertedLabel("in fees", feesTotal.approx, displayCurrency)}
           </>
         }
-        user={user}
-        hideDeskPicker
+        actions={
+          <Button asChild>
+            <Link href="/mandates/new">
+              <Plus className="h-[14px] w-[14px]" /> New mandate
+            </Link>
+          </Button>
+        }
       />
       {fix === "no-hiring-manager" ? <FixBanner label="Mandates without a hiring manager" clearHref="/mandates" /> : null}
       <MandatesView
         display={fix ? "list" : display}
         liveMandates={boardData}
-        closedMandates={closedMandates}
-        listRows={listRows}
+        liveListRows={liveListRows}
+        closedListRows={closedListRows}
         deskOptions={deskOptions}
         deskValue={deskValue}
-        practiceFilter={practiceFilter}
+        displayCurrency={displayCurrency}
+        ratesToGbp={ratesToGbp}
       />
     </div>
   );

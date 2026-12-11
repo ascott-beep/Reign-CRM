@@ -58,16 +58,29 @@ export const markSearchFilledSchema = z.object({
 
 export const processAssessmentSchema = z.object({
   candidateProcessId: z.string().min(1),
-  overallScore: z.coerce.number().int().min(1).max(5).optional().nullable(),
-  functionalFitScore: z.coerce.number().int().min(1).max(5).optional().nullable(),
-  peExperienceScore: z.coerce.number().int().min(1).max(5).optional().nullable(),
-  sectorFitScore: z.coerce.number().int().min(1).max(5).optional().nullable(),
-  motivationScore: z.coerce.number().int().min(1).max(5).optional().nullable(),
-  compensationFitScore: z.coerce.number().int().min(1).max(5).optional().nullable(),
-  locationFitScore: z.coerce.number().int().min(1).max(5).optional().nullable(),
+  // Round 11 Pack C (C9): scale moved from 1-5 to 1-10 (the migration doubled every existing
+  // value so it keeps its meaning). The six fixed scores below are no longer shown or edited
+  // anywhere -- the mandate's own criteria (CandidateCriterionScore) replace them -- but the
+  // columns and this validation stay, since nothing calling this schema should ever send a
+  // value outside the column's real range.
+  overallScore: z.coerce.number().int().min(1).max(10).optional().nullable(),
+  functionalFitScore: z.coerce.number().int().min(1).max(10).optional().nullable(),
+  peExperienceScore: z.coerce.number().int().min(1).max(10).optional().nullable(),
+  sectorFitScore: z.coerce.number().int().min(1).max(10).optional().nullable(),
+  motivationScore: z.coerce.number().int().min(1).max(10).optional().nullable(),
+  compensationFitScore: z.coerce.number().int().min(1).max(10).optional().nullable(),
+  locationFitScore: z.coerce.number().int().min(1).max(10).optional().nullable(),
   assessmentSummary: z.preprocess(emptyToUndefined, z.string().trim().max(4000).optional()),
   risksConcerns: z.preprocess(emptyToUndefined, z.string().trim().max(2000).optional()),
   clientFeedback: z.preprocess(emptyToUndefined, z.string().trim().max(2000).optional()),
+});
+
+/** Round 11 Pack C (C9 item 8): one mandate criterion's manually edited score on a candidate's process. */
+export const criterionScoreSchema = z.object({
+  candidateProcessId: z.string().min(1),
+  criterionId: z.string().min(1),
+  score: z.coerce.number().int().min(1).max(10),
+  evidence: z.preprocess(emptyToUndefined, z.string().trim().max(2000).optional().default("")),
 });
 
 export const interviewFormSchema = z.object({

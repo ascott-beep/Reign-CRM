@@ -9,7 +9,6 @@ import { label } from "@/lib/labels";
 import { normalizeExchangeRates, convertedTotal } from "@/lib/currency";
 import { OPEN_OPPORTUNITY_STAGES, CLOSED_OPPORTUNITY_STAGES, weightedOpportunityValue, daysAtStage } from "@/lib/rules";
 import { DESK_COOKIE } from "@/lib/desk-cookie";
-import { PRACTICES, PRACTICE_LABEL, type Practice } from "@/lib/practices";
 import { OpportunitiesView } from "./opportunities-view";
 import type { BoardOpportunity } from "./opportunity-board";
 import type { ClosedOpportunity } from "./opportunities-view";
@@ -33,16 +32,12 @@ export default async function OpportunitiesPage({
   const sp = await searchParams;
   const display = sp.display === "table" ? "table" : "board";
   const viewId = typeof sp.view === "string" ? sp.view : undefined;
-  const practiceFilter = PRACTICES.includes(sp.practice as Practice) ? (sp.practice as Practice) : undefined;
 
-  const [activeView, workspace, cookieStore, consultants, practiceAreaFilter] = await Promise.all([
+  const [activeView, workspace, cookieStore, consultants] = await Promise.all([
     viewId ? prisma.savedView.findUnique({ where: { id: viewId } }) : Promise.resolve(null),
     prisma.workspace.findUniqueOrThrow({ where: { id: user.workspaceId }, select: { defaultCurrency: true, exchangeRatesToGbp: true } }),
     cookies(),
     prisma.user.findMany({ where: { workspaceId: user.workspaceId, active: true }, select: { id: true, firstName: true, lastName: true }, orderBy: { firstName: "asc" } }),
-    practiceFilter
-      ? prisma.practiceArea.findUnique({ where: { workspaceId_name: { workspaceId: user.workspaceId, name: PRACTICE_LABEL[practiceFilter] } }, select: { id: true } })
-      : Promise.resolve(null),
   ]);
   const displayCurrency = workspace.defaultCurrency;
   const ratesToGbp = normalizeExchangeRates(workspace.exchangeRatesToGbp);
@@ -53,7 +48,6 @@ export default async function OpportunitiesPage({
   if (activeView) Object.assign(where, opportunityViewWhere(activeView.filterJson as Record<string, unknown>, user.id));
   if (deskValue === "me") where.ownerId = user.id;
   else if (deskValue) where.ownerId = deskValue;
-  if (practiceAreaFilter) where.practiceAreaId = practiceAreaFilter.id;
 
   const fix = typeof sp.fix === "string" ? sp.fix : undefined;
   if (fix === "no-next-action") {
@@ -75,12 +69,14 @@ export default async function OpportunitiesPage({
       probabilityOverride: true,
       isProbabilityOverridden: true,
       wonMandateId: true,
+      kind: true,
       hiringOrganization: { select: { name: true } },
       portfolioCompany: { select: { name: true } },
       owner: { select: { firstName: true, lastName: true } },
       primaryNextTask: { select: { title: true, dueDate: true } },
-      wonMandate: { select: { id: true, status: true } },
+      mandates: { select: { id: true, status: true }, take: 1 },
       leadContactPerson: { select: { firstName: true, lastName: true, clientContactProfile: { select: { roleAtFirm: true } } } },
+      roles: { select: { title: true }, orderBy: { position: "asc" } },
     },
   });
 
@@ -102,19 +98,20 @@ export default async function OpportunitiesPage({
     id: o.id,
     name: o.name,
     stage: o.stage,
-    // Round 6 Q2 (R6 screen 05): the card's title (o.name) already reads "Portfolio
-    // company · Role" when there is one, preferring it over the hiring organisation
-    // the same way the record page's own header does — so the line underneath is
-    // just the client (the hiring organisation/fund), not clientLabel()'s "Hiring
-    // org · Portfolio company" combination, which would otherwise repeat the
-    // portfolio company a second time on the same card.
-    organizationName: o.hiringOrganization.name,
+    // Round 11 Pack C (C1): the card's own top line is the company alone (the
+    // portfolio company when there is one, same preference as everywhere else that
+    // names "the company" over the fund commissioning the search), not o.name
+    // (which, post Pack C, reads "Role at Company" for a role opportunity).
+    organizationName: o.portfolioCompany?.name ?? o.hiringOrganization.name,
+    kind: o.kind,
     potentialRoleTitle: o.potentialRoleTitle,
+    roleTitles: o.roles.map((r) => r.title),
     estimatedFeeAmount: o.estimatedFeeAmount?.toString() ?? null,
     estimatedFeeCurrency: o.estimatedFeeCurrency,
     weightedValue: weightedOpportunityValue(o),
     contactName: o.leadContactPerson ? `${o.leadContactPerson.firstName} ${o.leadContactPerson.lastName}` : null,
     contactRole: o.leadContactPerson?.clientContactProfile?.roleAtFirm ? label(o.leadContactPerson.clientContactProfile.roleAtFirm) : null,
+    ownerName: `${o.owner.firstName} ${o.owner.lastName}`,
   }));
 
   const closedOpportunities: ClosedOpportunity[] = closedOpportunitiesRaw.map((o) => ({
@@ -124,8 +121,8 @@ export default async function OpportunitiesPage({
     stage: o.stage,
     estimatedFeeAmount: o.estimatedFeeAmount?.toString() ?? null,
     estimatedFeeCurrency: o.estimatedFeeCurrency,
-    mandateId: o.wonMandate?.id ?? null,
-    mandateStatus: o.wonMandate?.status ?? null,
+    mandateId: o.mandates[0]?.id ?? null,
+    mandateStatus: o.mandates[0]?.status ?? null,
   }));
 
   const listRows: OpportunityListRow[] = opportunities.map((o) => ({
@@ -164,7 +161,6 @@ export default async function OpportunitiesPage({
         ratesToGbp={ratesToGbp}
         deskOptions={deskOptions}
         deskValue={deskValue}
-        practiceFilter={practiceFilter}
       />
     </div>
   );

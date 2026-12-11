@@ -7,8 +7,6 @@ import { Button } from "@/components/ui/button";
 import { LinkSegmentedToggle } from "@/components/ui/segmented-toggle";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { DeskPicker, type DeskOption } from "@/components/shell/desk-picker";
-import { PracticeFilter } from "@/components/ui/practice-filter";
-import type { Practice } from "@/lib/practices";
 import { formatMoney, cn } from "@/lib/utils";
 import { OpportunityBoard, type BoardOpportunity } from "./opportunity-board";
 import { OpportunitiesTable, type OpportunityListRow } from "./opportunities-table";
@@ -33,7 +31,6 @@ export function OpportunitiesView({
   ratesToGbp,
   deskOptions,
   deskValue,
-  practiceFilter,
 }: {
   display: "board" | "table";
   openOpportunities: BoardOpportunity[];
@@ -43,7 +40,6 @@ export function OpportunitiesView({
   ratesToGbp: Record<string, number>;
   deskOptions: DeskOption[];
   deskValue: string;
-  practiceFilter: Practice | undefined;
 }) {
   const [closedOpen, setClosedOpen] = useState(false);
 
@@ -68,7 +64,6 @@ export function OpportunitiesView({
             <ChevronDown className="h-3.5 w-3.5 text-[var(--color-muted)]" />
           </button>
           <DeskPicker options={deskOptions} initialValue={deskValue} />
-          <PracticeFilter value={practiceFilter} />
           <Button asChild>
             <Link href="/opportunities/new">
               <Plus className="h-[14px] w-[14px]" /> New opportunity

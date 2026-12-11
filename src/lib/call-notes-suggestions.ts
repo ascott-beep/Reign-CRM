@@ -6,7 +6,8 @@ import { COUNTRIES } from "@/lib/iso";
 import { noticePeriodDisplayLabel } from "@/lib/notice-period";
 import { formatShortWeekdayDate } from "@/lib/datetime";
 import { candidateBoardColumn, CANDIDATE_BOARD_COLUMNS, type CandidateBoardColumn } from "@/lib/rules";
-import type { CandidateProcessStage, OpportunityStage, MandateStatus } from "@prisma/client";
+import type { CandidateProcessStage, OpportunityStage, MandateStatus, CriterionPriority } from "@prisma/client";
+import type { MandateBriefJson } from "@/lib/mandate-brief";
 
 /**
  * Round 8 Part E review page (R8CallReview/R8CallClient): one flat, uniform
@@ -16,7 +17,7 @@ import type { CandidateProcessStage, OpportunityStage, MandateStatus } from "@pr
  * page, the batch page and the apply-on-save code all working off the same
  * shape instead of four bespoke ones.
  */
-export type SuggestionGroup = "update" | "brief" | "task" | "stage";
+export type SuggestionGroup = "update" | "brief" | "criterion" | "task" | "stage";
 
 export type SuggestionRow = {
   /** Stable within one draft, e.g. "update:base", "task:0", "stage:move". */
@@ -232,21 +233,126 @@ export async function applyCandidateUpdateRows(personId: string, rows: { id: str
 export type ClientRecordKind = "opportunity" | "mandate";
 
 export const OPPORTUNITY_UPDATE_KEYS = ["estimatedFee", "chance", "expectedClose"] as const;
-export const BRIEF_FIELD_KEYS = ["base", "reportsTo", "location", "mustHave"] as const;
-export type BriefFieldKey = (typeof BRIEF_FIELD_KEYS)[number];
-export const BRIEF_FIELD_LABELS: Record<BriefFieldKey, string> = {
-  base: "Base",
-  reportsTo: "Reports to",
-  location: "Location",
-  mustHave: "Must have",
-};
 
+/** Round 11 Pack C (C8): one criterion the AI pulled out of a client brief call -- title under 12 words, written as what the candidate has done or is. */
+export type ExtractedCriterion = { title: string; description: string; priority: CriterionPriority };
+
+/**
+ * Round 11 Pack C (C8): a client call's brief fields, in the exact shape
+ * `mandateFieldsFromBriefJson` already maps onto Mandate's own columns (see
+ * mandate-brief.ts) -- the AI call, the mandate-dedicated review dialog and
+ * an opportunity's briefJson column all share this one shape, so the
+ * mapping is only ever written once. Replaces the old, narrower
+ * "brief: {base, reportsTo, location, mustHave}" shape from Round 8.
+ */
 export type ClientExtractedFields = {
   estimatedFee?: string;
   chance?: string;
   expectedClose?: string;
-  brief?: Partial<Record<BriefFieldKey, string>>;
+  brief?: MandateBriefJson;
+  criteria?: ExtractedCriterion[];
 };
+
+function workArrangementLabel(v: string | null | undefined): string | undefined {
+  if (!v) return undefined;
+  try {
+    return label(v);
+  } catch {
+    return v;
+  }
+}
+
+function baseSalaryText(brief: MandateBriefJson): string | null {
+  if (brief.minBaseAmount == null && brief.maxBaseAmount == null) return null;
+  const currency = brief.baseCurrency ?? "GBP";
+  if (brief.minBaseAmount != null && brief.maxBaseAmount != null && brief.minBaseAmount !== brief.maxBaseAmount) {
+    return `${formatMoney(brief.minBaseAmount, currency)} to ${formatMoney(brief.maxBaseAmount, currency)}`;
+  }
+  return formatMoney(brief.minBaseAmount ?? brief.maxBaseAmount ?? 0, currency);
+}
+
+function bonusEquityText(brief: MandateBriefJson): string | null {
+  const parts = [brief.bonusInformation, brief.equityInformation].filter(Boolean);
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
+function locationText(brief: MandateBriefJson): string | null {
+  const parts = [brief.city, countryNameFromCode(brief.countryCode), workArrangementLabel(brief.workArrangement)].filter(Boolean);
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
+function countryNameFromCode(code: string | undefined): string | undefined {
+  if (!code) return undefined;
+  return COUNTRIES.find((c) => c.code.toLowerCase() === code.toLowerCase())?.name ?? code;
+}
+
+/**
+ * Round 11 Pack C (C8 item 7): on an opportunity, brief fields and criteria
+ * appear as ordinary rows in the existing "Suggested updates" list (the
+ * opportunity keeps R11CallReview.png, unlike a mandate's own dedicated
+ * brief+criteria review -- see add-call-notes-dialog.tsx's MandateBriefReview).
+ * Each row's `meta` carries the untouched structured value so applying never
+ * has to re-parse a possibly-edited display string for a number or enum.
+ */
+export function buildBriefSuggestions(extracted: ClientExtractedFields): SuggestionRow[] {
+  const brief = extracted.brief;
+  const rows: SuggestionRow[] = [];
+  if (brief) {
+    if (brief.roleSummary) rows.push({ id: "brief:roleSummary", group: "brief", label: "Role summary", oldValue: null, newValue: brief.roleSummary, checkedByDefault: true, meta: { field: "roleSummary" } });
+    if (brief.businessContext)
+      rows.push({ id: "brief:businessContext", group: "brief", label: "Business context", oldValue: null, newValue: brief.businessContext, checkedByDefault: true, meta: { field: "businessContext" } });
+    if (brief.requiredExperience)
+      rows.push({ id: "brief:requiredExperience", group: "brief", label: "Must haves", oldValue: null, newValue: brief.requiredExperience, checkedByDefault: true, meta: { field: "requiredExperience" } });
+    if (brief.preferredExperience)
+      rows.push({ id: "brief:preferredExperience", group: "brief", label: "Nice to have", oldValue: null, newValue: brief.preferredExperience, checkedByDefault: true, meta: { field: "preferredExperience" } });
+    const baseSalary = baseSalaryText(brief);
+    if (baseSalary)
+      rows.push({
+        id: "brief:baseSalary",
+        group: "brief",
+        label: "Base salary",
+        oldValue: null,
+        newValue: baseSalary,
+        checkedByDefault: true,
+        meta: { field: "baseSalary", minBaseAmount: brief.minBaseAmount, maxBaseAmount: brief.maxBaseAmount, baseCurrency: brief.baseCurrency },
+      });
+    const bonusEquity = bonusEquityText(brief);
+    if (bonusEquity)
+      rows.push({
+        id: "brief:bonusEquity",
+        group: "brief",
+        label: "Bonus and equity",
+        oldValue: null,
+        newValue: bonusEquity,
+        checkedByDefault: true,
+        meta: { field: "bonusEquity", bonusInformation: brief.bonusInformation, equityInformation: brief.equityInformation },
+      });
+    if (brief.reportsTo) rows.push({ id: "brief:reportsTo", group: "brief", label: "Reports to", oldValue: null, newValue: brief.reportsTo, checkedByDefault: true, meta: { field: "reportsTo" } });
+    const location = locationText(brief);
+    if (location)
+      rows.push({
+        id: "brief:location",
+        group: "brief",
+        label: "Location",
+        oldValue: null,
+        newValue: location,
+        checkedByDefault: true,
+        meta: { field: "location", city: brief.city, countryCode: brief.countryCode, workArrangement: brief.workArrangement },
+      });
+  }
+  (extracted.criteria ?? []).forEach((c, i) => {
+    rows.push({
+      id: `criterion:${i}`,
+      group: "criterion",
+      label: label(c.priority),
+      oldValue: null,
+      newValue: c.title,
+      checkedByDefault: true,
+      meta: { title: c.title, description: c.description, priority: c.priority },
+    });
+  });
+  return rows;
+}
 
 export function buildOpportunityUpdateSuggestions(
   now: { estimatedFeeAmount: unknown; estimatedFeeCurrency: string | null; probabilityOverride: number | null; stageProbabilityDefault: number; expectedDecisionDate: Date | null },
@@ -294,19 +400,6 @@ export function buildOpportunityUpdateSuggestions(
   return rows;
 }
 
-export function buildBriefSuggestions(extracted: ClientExtractedFields): SuggestionRow[] {
-  const brief = extracted.brief;
-  if (!brief) return [];
-  return BRIEF_FIELD_KEYS.filter((k) => brief[k]).map((k) => ({
-    id: `brief:${k}`,
-    group: "brief" as const,
-    label: BRIEF_FIELD_LABELS[k],
-    oldValue: null,
-    newValue: brief[k]!.trim(),
-    checkedByDefault: true,
-  }));
-}
-
 export async function applyOpportunityUpdateRows(opportunityId: string, rows: { id: string; newValue: string; meta?: Record<string, unknown> }[]) {
   const update: Record<string, unknown> = {};
   for (const row of rows) {
@@ -333,22 +426,87 @@ export async function applyOpportunityUpdateRows(opportunityId: string, rows: { 
   if (Object.keys(update).length > 0) await prisma.opportunity.update({ where: { id: opportunityId }, data: update });
 }
 
-export async function applyBriefRowsToOpportunity(opportunityId: string, rows: { label: string; newValue: string }[]) {
-  if (rows.length === 0) return;
-  const org = await prisma.opportunity.findUnique({ where: { id: opportunityId }, select: { notes: true } });
-  const lines = rows.map((r) => `${r.label}: ${r.newValue}`);
-  const addition = `Brief (from call):\n${lines.map((l) => `- ${l}`).join("\n")}`;
-  const next = org?.notes ? `${org.notes}\n\n${addition}` : addition;
-  await prisma.opportunity.update({ where: { id: opportunityId }, data: { notes: next } });
+function briefJsonPatchFromRows(rows: { newValue: string; meta?: Record<string, unknown> }[]): Partial<MandateBriefJson> {
+  const patch: Partial<MandateBriefJson> = {};
+  for (const row of rows) {
+    const field = row.meta?.field as string | undefined;
+    if (!field) continue;
+    if (field === "baseSalary") {
+      if (typeof row.meta?.minBaseAmount === "number") patch.minBaseAmount = row.meta.minBaseAmount;
+      if (typeof row.meta?.maxBaseAmount === "number") patch.maxBaseAmount = row.meta.maxBaseAmount;
+      if (typeof row.meta?.baseCurrency === "string") patch.baseCurrency = row.meta.baseCurrency;
+    } else if (field === "bonusEquity") {
+      if (typeof row.meta?.bonusInformation === "string") patch.bonusInformation = row.meta.bonusInformation;
+      if (typeof row.meta?.equityInformation === "string") patch.equityInformation = row.meta.equityInformation;
+    } else if (field === "location") {
+      if (typeof row.meta?.city === "string") patch.city = row.meta.city;
+      if (typeof row.meta?.countryCode === "string") patch.countryCode = row.meta.countryCode;
+      if (typeof row.meta?.workArrangement === "string") patch.workArrangement = row.meta.workArrangement as MandateBriefJson["workArrangement"];
+    } else {
+      // roleSummary/businessContext/requiredExperience/preferredExperience/reportsTo: a single
+      // editable string, so the (possibly hand-edited) `newValue` itself is the value to save.
+      (patch as Record<string, unknown>)[field] = row.newValue;
+    }
+  }
+  return patch;
 }
 
-export async function applyBriefRowsToMandate(mandateId: string, rows: { label: string; newValue: string }[]) {
-  if (rows.length === 0) return;
-  const mandate = await prisma.mandate.findUnique({ where: { id: mandateId }, select: { businessContext: true } });
-  const lines = rows.map((r) => `${r.label}: ${r.newValue}`);
-  const addition = `Brief (from call):\n${lines.map((l) => `- ${l}`).join("\n")}`;
-  const next = mandate?.businessContext ? `${mandate.businessContext}\n\n${addition}` : addition;
-  await prisma.mandate.update({ where: { id: mandateId }, data: { businessContext: next } });
+/**
+ * Round 11 Pack C (C8 item 7): ticked "brief"/"criterion" rows from an
+ * opportunity's own Suggested updates list, merged into Opportunity.briefJson
+ * (a second brief call refines the same JSON blob rather than overwriting
+ * fields a first call already found) and new MandateCriterion rows linked to
+ * the opportunity. On Convert to mandate, both already get copied onto the
+ * new mandate (mandateFieldsFromBriefJson + the existing criteria-reparenting
+ * code in opportunities/actions.ts) -- this function only has to get them
+ * onto the opportunity in the first place.
+ *
+ * Simplification: a COMPANY-kind opportunity with more than one still-open
+ * role links new criteria to the opportunity itself rather than picking a
+ * single role automatically (the brief's "AI assigns each item to the role
+ * it belongs to" would need the model to see each role's own title and
+ * return a per-role split, which this pass does not attempt) -- a role-kind
+ * opportunity, or a company opportunity with exactly one open role, links
+ * correctly to that one role.
+ */
+export async function applyBriefAndCriteriaToOpportunity(opportunityId: string, rows: Pick<SuggestionRow, "group" | "label" | "newValue" | "meta">[]) {
+  const briefRows = rows.filter((r) => r.group === "brief");
+  const criterionRows = rows.filter((r) => r.group === "criterion");
+  if (briefRows.length === 0 && criterionRows.length === 0) return;
+
+  const opportunity = await prisma.opportunity.findUniqueOrThrow({
+    where: { id: opportunityId },
+    select: { kind: true, briefJson: true, roles: { where: { mandateId: null }, select: { id: true, briefJson: true } } },
+  });
+  const singleOpenRole = opportunity.kind === "COMPANY" && opportunity.roles.length === 1 ? opportunity.roles[0] : null;
+  const targetRoleId = opportunity.kind === "COMPANY" ? (singleOpenRole?.id ?? null) : null;
+
+  if (briefRows.length > 0) {
+    const patch = briefJsonPatchFromRows(briefRows);
+    if (targetRoleId) {
+      const existing = JSON.parse(singleOpenRole?.briefJson || "{}") as Partial<MandateBriefJson>;
+      await prisma.opportunityRole.update({ where: { id: targetRoleId }, data: { briefJson: JSON.stringify({ ...existing, ...patch }) } });
+    } else {
+      const existing = JSON.parse(opportunity.briefJson || "{}") as Partial<MandateBriefJson>;
+      await prisma.opportunity.update({ where: { id: opportunityId }, data: { briefJson: JSON.stringify({ ...existing, ...patch }) } });
+    }
+  }
+
+  if (criterionRows.length > 0) {
+    const existingCount = targetRoleId
+      ? await prisma.mandateCriterion.count({ where: { opportunityRoleId: targetRoleId } })
+      : await prisma.mandateCriterion.count({ where: { opportunityId } });
+    await prisma.mandateCriterion.createMany({
+      data: criterionRows.map((r, i) => ({
+        opportunityId: targetRoleId ? null : opportunityId,
+        opportunityRoleId: targetRoleId,
+        title: String(r.meta?.title ?? r.newValue),
+        description: String(r.meta?.description ?? ""),
+        priority: (r.meta?.priority as CriterionPriority) ?? "IMPORTANT",
+        position: existingCount + i,
+      })),
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -361,7 +519,7 @@ const CANDIDATE_COLUMN_TO_STAGE: Record<CandidateBoardColumn, CandidateProcessSt
   Approached: "CONTACTED",
   Interested: "INTERESTED",
   Shortlist: "CLIENT_REVIEW",
-  "Client interviews": "FIRST_INTERVIEW",
+  Interviews: "FIRST_INTERVIEW",
   Offer: "OFFER",
   Placed: "PLACED",
 };

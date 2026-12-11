@@ -26,17 +26,9 @@ function backLinkFor(data: {
   return "/tasks";
 }
 
-export async function createTaskAction(_prev: TaskFormState, formData: FormData): Promise<TaskFormState> {
-  const user = await requireUser();
-  if (!canMutate(user.role)) throw new PermissionError();
+type ParsedTaskData = ReturnType<typeof taskFormSchema.parse>;
 
-  const raw = Object.fromEntries(formData.entries());
-  const parsed = taskFormSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { errors: parsed.error.flatten().fieldErrors as Record<string, string[]>, formValues: raw };
-  }
-  const data = parsed.data;
-
+async function buildAndCreateTask(user: { workspaceId: string; id: string; firstName: string }, data: ParsedTaskData) {
   const relatedRecordType = data.mandateId
     ? "MANDATE"
     : data.opportunityId
@@ -76,12 +68,51 @@ export async function createTaskAction(_prev: TaskFormState, formData: FormData)
   });
 
   await notifyTaskAssigned({ taskId: task.id, assignedUserId: data.assignedUserId, actorId: user.id, actorName: user.firstName, taskType: task.type, taskTitle: task.title });
-
   await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Task", entityId: task.id, action: "CREATE" });
   await syncPrimaryNextTask({ opportunityId: data.opportunityId, mandateId: data.mandateId, candidateProcessId: data.candidateProcessId, intelligenceItemId: data.intelligenceItemId });
 
+  return task;
+}
+
+export async function createTaskAction(_prev: TaskFormState, formData: FormData): Promise<TaskFormState> {
+  const user = await requireUser();
+  if (!canMutate(user.role)) throw new PermissionError();
+
+  const raw = Object.fromEntries(formData.entries());
+  const parsed = taskFormSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { errors: parsed.error.flatten().fieldErrors as Record<string, string[]>, formValues: raw };
+  }
+  const data = parsed.data;
+
+  await buildAndCreateTask(user, data);
+
   revalidatePath("/tasks");
   redirect(backLinkFor(data));
+}
+
+/**
+ * C5: the "New task" pop-up opened from a record (NextUpCard's "Add task")
+ * stays on the record page instead of navigating away, so it needs a
+ * non-redirecting twin of createTaskAction -- same validation and creation,
+ * just returns instead of redirecting.
+ */
+export async function createTaskPopupAction(formData: FormData): Promise<void> {
+  const user = await requireUser();
+  if (!canMutate(user.role)) throw new PermissionError();
+
+  const raw = Object.fromEntries(formData.entries());
+  const parsed = taskFormSchema.safeParse(raw);
+  if (!parsed.success) {
+    const firstError = Object.values(parsed.error.flatten().fieldErrors)[0]?.[0];
+    throw new Error(firstError ?? "Couldn't create that task.");
+  }
+  const data = parsed.data;
+
+  await buildAndCreateTask(user, data);
+
+  revalidatePath("/tasks");
+  revalidatePath(backLinkFor(data));
 }
 
 export type QuickAddResult = { id: string; dueDate: string };

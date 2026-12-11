@@ -106,10 +106,47 @@ export async function listMessagesDelta(connection: MailboxConnection): Promise<
   return { messages, nextCursor };
 }
 
-export async function sendMail(connection: MailboxConnection, input: { to: string; subject: string; body: string; inReplyToMessageId?: string }): Promise<string> {
-  const lines = [`To: ${input.to}`, `Subject: ${input.subject}`, "Content-Type: text/plain; charset=utf-8", ""];
-  if (input.inReplyToMessageId) lines.splice(2, 0, `In-Reply-To: ${input.inReplyToMessageId}`, `References: ${input.inReplyToMessageId}`);
-  const raw = Buffer.from([...lines, input.body].join("\r\n")).toString("base64url");
+export type OutgoingAttachment = { filename: string; mimeType: string; data: string };
+
+/** C6: "To" takes several addresses now (plus optional Cc/Bcc and file attachments), so the raw RFC822 message is built as multipart/mixed whenever there's at least one attachment. */
+export async function sendMail(
+  connection: MailboxConnection,
+  input: { to: string[]; cc?: string[]; bcc?: string[]; subject: string; body: string; attachments?: OutgoingAttachment[]; inReplyToMessageId?: string },
+): Promise<string> {
+  const headerLines = [
+    `To: ${input.to.join(", ")}`,
+    input.cc?.length ? `Cc: ${input.cc.join(", ")}` : null,
+    input.bcc?.length ? `Bcc: ${input.bcc.join(", ")}` : null,
+    `Subject: ${input.subject}`,
+    input.inReplyToMessageId ? `In-Reply-To: ${input.inReplyToMessageId}` : null,
+    input.inReplyToMessageId ? `References: ${input.inReplyToMessageId}` : null,
+  ].filter((l): l is string => l !== null);
+
+  let raw: string;
+  if (input.attachments?.length) {
+    const boundary = `atlas_${Math.random().toString(36).slice(2)}`;
+    const bodyLines = [
+      `--${boundary}`,
+      "Content-Type: text/plain; charset=utf-8",
+      "",
+      input.body,
+      "",
+      ...input.attachments.flatMap((a) => [
+        `--${boundary}`,
+        `Content-Type: ${a.mimeType}`,
+        "Content-Transfer-Encoding: base64",
+        `Content-Disposition: attachment; filename="${a.filename}"`,
+        "",
+        a.data,
+        "",
+      ]),
+      `--${boundary}--`,
+    ];
+    raw = Buffer.from([...headerLines, `Content-Type: multipart/mixed; boundary="${boundary}"`, "", ...bodyLines].join("\r\n")).toString("base64url");
+  } else {
+    raw = Buffer.from([...headerLines, "Content-Type: text/plain; charset=utf-8", "", input.body].join("\r\n")).toString("base64url");
+  }
+
   const sent = await gmailFetch(connection, "/messages/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ raw }) });
   const full = await gmailFetch(connection, `/messages/${sent.id}?format=metadata&metadataHeaders=Message-Id`);
   return headerValue(full?.payload?.headers ?? [], "Message-Id") ?? sent.id;

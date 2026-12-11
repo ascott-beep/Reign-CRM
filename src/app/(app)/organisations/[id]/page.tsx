@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArchiveRestore } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { requireUser, canViewAuditLog } from "@/lib/permissions";
+import { requireUser } from "@/lib/permissions";
 import { EmptyState } from "@/components/shell/states";
 import { RecordViewTracker } from "@/components/shell/record-view-tracker";
 import { CreatedToast } from "@/components/shell/created-toast";
@@ -18,7 +18,7 @@ import { countryName } from "@/lib/iso";
 import { formatMoneyCompact, formatConvertedMoney, convertedLabel } from "@/lib/utils";
 import { normalizeExchangeRates, convertedTotal } from "@/lib/currency";
 import { getOrganizationTimeline } from "@/lib/timeline";
-import { formatMonthYear, formatDate, formatDateTime, formatRelativeShort } from "@/lib/datetime";
+import { formatMonthYear, formatDate, formatRelativeShort } from "@/lib/datetime";
 import { curatedStrategyLabel } from "@/lib/investor-strategy";
 import { LIVE_MANDATE_STATUSES, OPEN_OPPORTUNITY_STAGES, mandateStatusLabel } from "@/lib/rules";
 import { UploadDocumentDialog } from "../../documents/upload-document-dialog";
@@ -152,14 +152,11 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
   const displayCurrency = workspace.defaultCurrency;
   const ratesToGbp = normalizeExchangeRates(workspace.exchangeRatesToGbp);
 
-  const [timeline, opportunities, mandates, documents, auditLogs, users, currentEmployees] = await Promise.all([
+  const [timeline, opportunities, mandates, documents, users, currentEmployees] = await Promise.all([
     getOrganizationTimeline(org.id, user.id, user.role),
     prisma.opportunity.findMany({ where: { hiringOrganizationId: org.id, archivedAt: null }, orderBy: { updatedAt: "desc" } }),
     prisma.mandate.findMany({ where: { hiringOrganizationId: org.id, archivedAt: null }, orderBy: { updatedAt: "desc" } }),
     prisma.documentOrganization.findMany({ where: { organizationId: org.id }, include: { document: true } }),
-    canViewAuditLog(user.role)
-      ? prisma.auditLog.findMany({ where: { entityType: "Organization", entityId: org.id }, include: { actor: true }, orderBy: { timestamp: "desc" }, take: 50 })
-      : Promise.resolve([]),
     prisma.user.findMany({ where: { workspaceId: user.workspaceId, active: true }, select: { id: true, firstName: true, lastName: true } }),
     // Round 10 item 7: "Nadia Hassan is at Stonebridge" but didn't show -- her
     // employment was logged with the employer typed as free text
@@ -295,7 +292,6 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
               <TabsTrigger value="timeline">Timeline</TabsTrigger>
               <TabsTrigger value="opportunities">Opportunities and mandates</TabsTrigger>
               <TabsTrigger value="documents">Documents</TabsTrigger>
-              {canViewAuditLog(user.role) ? <TabsTrigger value="audit">Audit</TabsTrigger> : null}
             </TabsList>
 
             {org.type === "PE_FUND" ? (
@@ -447,33 +443,6 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
                 </Table>
               )}
             </TabsContent>
-
-            {canViewAuditLog(user.role) ? (
-              <TabsContent value="audit">
-                {auditLogs.length === 0 ? (
-                  <EmptyState title="No audit history" />
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Action</TableHead>
-                        <TableHead>Actor</TableHead>
-                        <TableHead>Timestamp</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {auditLogs.map((a) => (
-                        <TableRow key={a.id}>
-                          <TableCell>{label(a.action)}</TableCell>
-                          <TableCell>{a.actor ? `${a.actor.firstName} ${a.actor.lastName}` : "System"}</TableCell>
-                          <TableCell>{formatDateTime(a.timestamp)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </TabsContent>
-            ) : null}
           </Tabs>
         </div>
 

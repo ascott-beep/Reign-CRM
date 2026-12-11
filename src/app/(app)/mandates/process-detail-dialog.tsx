@@ -24,8 +24,9 @@ function stageLabel(stage: string): string {
 import { InterviewDialog } from "./interview-dialog";
 import { OfferDialog } from "./offer-dialog";
 import { PlaceCandidateDialog } from "./place-candidate-dialog";
-import { updateProcessAssessmentAction, changeProcessStageAction } from "./candidate-process-actions";
+import { updateProcessAssessmentAction, updateCriterionScoreAction, changeProcessStageAction } from "./candidate-process-actions";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { CriterionPriority } from "@prisma/client";
 
 const SIMPLE_STAGES = [
   "SOURCED",
@@ -54,13 +55,11 @@ type ProcessDetail = {
   candidateRating: string | null;
   candidateStatus: string | null;
   overallScore: number | null;
-  functionalFitScore: number | null;
-  peExperienceScore: number | null;
-  sectorFitScore: number | null;
-  motivationScore: number | null;
-  compensationFitScore: number | null;
-  locationFitScore: number | null;
   assessmentSummary: string | null;
+  // Round 11 Pack C (C9 item 8): the mandate's own criteria replace the six fixed scores -- every
+  // criterion in the mandate's order, with this candidate's score/evidence when they have one.
+  mandateCriteria: { id: string; title: string; description: string; priority: CriterionPriority }[];
+  criterionScores: { criterionId: string; score: number; evidence: string }[];
   risksConcerns: string | null;
   clientFeedback: string | null;
   rejectionReason: string | null;
@@ -72,16 +71,6 @@ type ProcessDetail = {
   offers: { id: string; status: string; baseAmount: string | null; baseCurrency: string | null; offerDate: string | null }[];
   placement: { id: string; placementDate: string; status: string } | null;
 };
-
-const SCORE_FIELDS: { key: keyof ProcessDetail; label: string }[] = [
-  { key: "overallScore", label: "Overall" },
-  { key: "functionalFitScore", label: "Functional Fit" },
-  { key: "peExperienceScore", label: "PE Experience" },
-  { key: "sectorFitScore", label: "Sector Fit" },
-  { key: "motivationScore", label: "Motivation" },
-  { key: "compensationFitScore", label: "Compensation Fit" },
-  { key: "locationFitScore", label: "Location Fit" },
-];
 
 export function ProcessDetailDialog({
   candidateProcessId,
@@ -166,31 +155,69 @@ export function ProcessDetailDialog({
             ) : null}
 
             <div>
-              <h3 className="mb-2 text-sm font-semibold">Assessment</h3>
-              <form action={async (fd) => { await updateProcessAssessmentAction(fd); load(); }} className="flex flex-col gap-3">
-                <input type="hidden" name="candidateProcessId" value={detail.id} />
-                <div className="grid grid-cols-4 gap-2">
-                  {SCORE_FIELDS.map((f) => (
-                    <div key={String(f.key)} className="flex flex-col gap-1">
-                      <Label className="text-[10px]">{f.label}</Label>
-                      <Input name={String(f.key)} type="number" min={1} max={5} defaultValue={(detail[f.key] as number | null) ?? undefined} />
-                    </div>
-                  ))}
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label>Assessment summary</Label>
-                  <Textarea name="assessmentSummary" rows={2} defaultValue={detail.assessmentSummary ?? ""} />
-                </div>
+              <h3 className="mb-2 text-sm font-semibold">Assessment against the brief</h3>
+              <div className="flex flex-col gap-3">
+                <form action={async (fd) => { await updateProcessAssessmentAction(fd); load(); }} className="flex items-start justify-between gap-3 rounded-md border border-[var(--color-line)] p-3">
+                  <input type="hidden" name="candidateProcessId" value={detail.id} />
+                  <div className="min-w-0 flex-1">
+                    <Label className="text-[13px] font-medium">Overall</Label>
+                    <Textarea name="assessmentSummary" rows={2} defaultValue={detail.assessmentSummary ?? ""} className="mt-1" />
+                  </div>
+                  <div className="flex flex-col items-center gap-1.5">
+                    <Input name="overallScore" type="number" min={1} max={10} defaultValue={detail.overallScore ?? undefined} className="h-9 w-16 text-center text-[16px] font-medium" />
+                    <Button type="submit" variant="secondary" className="h-7 px-2 text-xs">
+                      Save
+                    </Button>
+                  </div>
+                </form>
+
+                {detail.mandateCriteria.length === 0 ? (
+                  <p className="text-sm text-[var(--color-ink-subtle)]">No assessment criteria yet.</p>
+                ) : (
+                  detail.mandateCriteria.map((c) => {
+                    const score = detail.criterionScores.find((s) => s.criterionId === c.id);
+                    return (
+                      <form
+                        key={c.id}
+                        action={async (fd) => {
+                          await updateCriterionScoreAction(fd);
+                          load();
+                        }}
+                        className="flex items-start justify-between gap-3 rounded-md border border-[var(--color-line)] p-3"
+                      >
+                        <input type="hidden" name="candidateProcessId" value={detail.id} />
+                        <input type="hidden" name="criterionId" value={c.id} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <Label className="text-[13px] font-medium">{c.title}</Label>
+                            <span className="shrink-0 text-xs text-[var(--color-ink-subtle)]">{label(c.priority)}</span>
+                          </div>
+                          <Textarea name="evidence" rows={2} defaultValue={score?.evidence ?? ""} placeholder="Not scored yet" className="mt-1" />
+                        </div>
+                        <div className="flex flex-col items-center gap-1.5">
+                          <Input name="score" type="number" min={1} max={10} defaultValue={score?.score ?? undefined} className="h-9 w-16 text-center text-[16px]" />
+                          <Button type="submit" variant="secondary" className="h-7 px-2 text-xs">
+                            Save
+                          </Button>
+                        </div>
+                      </form>
+                    );
+                  })
+                )}
+
                 <div className="flex flex-col gap-1.5">
                   <Label>Client feedback</Label>
-                  <Textarea name="clientFeedback" rows={2} defaultValue={detail.clientFeedback ?? ""} />
+                  <form action={async (fd) => { await updateProcessAssessmentAction(fd); load(); }} className="flex flex-col gap-1.5">
+                    <input type="hidden" name="candidateProcessId" value={detail.id} />
+                    <Textarea name="clientFeedback" rows={2} defaultValue={detail.clientFeedback ?? ""} />
+                    <div>
+                      <Button type="submit" variant="secondary" className="h-7 px-2 text-xs">
+                        Save
+                      </Button>
+                    </div>
+                  </form>
                 </div>
-                <div>
-                  <Button type="submit" variant="secondary">
-                    Save assessment
-                  </Button>
-                </div>
-              </form>
+              </div>
             </div>
 
             <div>

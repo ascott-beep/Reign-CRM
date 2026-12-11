@@ -7,6 +7,7 @@ import {
   addCandidateToMandateSchema,
   processStageChangeSchema,
   processAssessmentSchema,
+  criterionScoreSchema,
   interviewFormSchema,
   interviewOutcomeSchema,
   offerFormSchema,
@@ -232,6 +233,16 @@ export async function changeProcessStageAction(input: {
   revalidatePath(`/mandates/${process.mandateId}`);
 }
 
+/**
+ * Round 11 Pack C (C9): the six fixed scores (functionalFitScore,
+ * peExperienceScore, sectorFitScore, motivationScore, compensationFitScore,
+ * locationFitScore) are no longer shown or edited anywhere -- the mandate's
+ * own criteria (CandidateCriterionScore, via updateCriterionScoreAction
+ * below) replace them. This no longer writes those six columns at all, so a
+ * save here can never null out whatever value they already hold -- "never
+ * delete an existing value" holds the same way it does for every migration
+ * in this project, just by this action simply not touching them.
+ */
 export async function updateProcessAssessmentAction(formData: FormData) {
   const user = await requireUser();
   if (!canMutate(user.role)) throw new PermissionError();
@@ -241,23 +252,50 @@ export async function updateProcessAssessmentAction(formData: FormData) {
   if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join(", "));
   const data = parsed.data;
 
+  // Round 11 Pack C (C9): this action is now submitted from several small
+  // per-field forms in process-detail-dialog.tsx (Overall, each criterion's
+  // own form, Client feedback), not one form with every field together --
+  // so a field absent from THIS particular submission is left untouched
+  // rather than nulled, the same "never delete an existing value" rule as
+  // everywhere else in this project.
   const process = await prisma.candidateProcess.update({
     where: { id: data.candidateProcessId },
     data: {
-      overallScore: data.overallScore ?? null,
-      functionalFitScore: data.functionalFitScore ?? null,
-      peExperienceScore: data.peExperienceScore ?? null,
-      sectorFitScore: data.sectorFitScore ?? null,
-      motivationScore: data.motivationScore ?? null,
-      compensationFitScore: data.compensationFitScore ?? null,
-      locationFitScore: data.locationFitScore ?? null,
-      assessmentSummary: data.assessmentSummary ?? null,
-      risksConcerns: data.risksConcerns ?? null,
-      clientFeedback: data.clientFeedback ?? null,
+      ...("overallScore" in raw ? { overallScore: data.overallScore ?? null } : {}),
+      ...("assessmentSummary" in raw ? { assessmentSummary: data.assessmentSummary ?? null } : {}),
+      ...("risksConcerns" in raw ? { risksConcerns: data.risksConcerns ?? null } : {}),
+      ...("clientFeedback" in raw ? { clientFeedback: data.clientFeedback ?? null } : {}),
     },
   });
 
   await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "CandidateProcess", entityId: process.id, action: "UPDATE" });
+  revalidatePath(`/mandates/${process.mandateId}`);
+}
+
+/**
+ * Round 11 Pack C (C9 item 8): the candidate pop-up's own "Edit" on a single
+ * criterion row (title/priority come from the mandate's MandateCriterion,
+ * never edited here) -- a manual edit here, or a score from a later call's
+ * own Save, both just upsert the same row by its
+ * `@@unique([candidateProcessId, criterionId])`.
+ */
+export async function updateCriterionScoreAction(formData: FormData) {
+  const user = await requireUser();
+  if (!canMutate(user.role)) throw new PermissionError();
+
+  const raw = Object.fromEntries(formData.entries());
+  const parsed = criterionScoreSchema.safeParse(raw);
+  if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join(", "));
+  const data = parsed.data;
+
+  const process = await prisma.candidateProcess.findUniqueOrThrow({ where: { id: data.candidateProcessId }, select: { mandateId: true } });
+  await prisma.candidateCriterionScore.upsert({
+    where: { candidateProcessId_criterionId: { candidateProcessId: data.candidateProcessId, criterionId: data.criterionId } },
+    update: { score: data.score, evidence: data.evidence },
+    create: { candidateProcessId: data.candidateProcessId, criterionId: data.criterionId, score: data.score, evidence: data.evidence },
+  });
+
+  await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "CandidateProcess", entityId: data.candidateProcessId, action: "UPDATE", changedFields: { criterionId: data.criterionId, score: data.score } });
   revalidatePath(`/mandates/${process.mandateId}`);
 }
 

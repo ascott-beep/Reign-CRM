@@ -308,6 +308,12 @@ enum OpportunityType {
   UNKNOWN
 }
 
+/** Round 11 Pack C (C2): a company opportunity carries several roles (OpportunityRole), a role opportunity keeps using potentialRoleTitle/employmentType directly. */
+enum OpportunityKind {
+  COMPANY
+  ROLE
+}
+
 enum OpportunityStage {
   SIGNAL_IDENTIFIED
   CONTACT_IDENTIFIED
@@ -344,6 +350,13 @@ enum OpportunityLossReason {
   NO_RESPONSE
   OUTSIDE_SCOPE
   OTHER
+}
+
+/** Round 11 Pack C (C8): how strongly the client spoke about a criterion on the brief call. */
+enum CriterionPriority {
+  ESSENTIAL
+  IMPORTANT
+  USEFUL
 }
 
 enum MandateStatus {
@@ -536,6 +549,8 @@ enum TaskType {
   INTERVIEW
   ADMIN
   OTHER
+  // Round 11 Pack C (C2): the opportunity form's own "Next step" type list.
+  SEND_PROPOSAL
 }
 
 enum TaskStatus {
@@ -982,6 +997,7 @@ model PracticeArea {
   employmentHistories EmploymentHistory[]
   candidateProfiles   CandidateProfilePracticeArea[]
   opportunities       Opportunity[]
+  opportunityPractices OpportunityPractice[]
   mandates            Mandate[]
   people              PersonPracticeArea[]
   organizations       OrganizationPracticeArea[]
@@ -1511,6 +1527,12 @@ model Opportunity {
   portfolioCompanyId      String?
   portfolioCompany        Organization?          @relation("OpportunityPortfolioCompany", fields: [portfolioCompanyId], references: [id])
   type                    OpportunityType        @default(UNKNOWN)
+  // Round 11 Pack C (C2): defaults ROLE for the (pre-Pack-C) common case; the migration sets
+  // COMPANY wherever potentialRoleTitle was empty, since that's always meant a company opportunity.
+  kind                    OpportunityKind        @default(ROLE)
+  // Round 11 Pack C (C8): a brief taken on a call before the mandate exists, for a role
+  // opportunity (a company opportunity's own brief lives per-role on OpportunityRole instead).
+  briefJson               String?
   stage                   OpportunityStage       @default(SIGNAL_IDENTIFIED)
   stageEnteredAt          DateTime               @default(now())
   stageProbabilityDefault Int                    @default(5)
@@ -1552,7 +1574,14 @@ model Opportunity {
   archivedBy              User?                  @relation("OpportunityArchivedBy", fields: [archivedById], references: [id])
   archiveReason           String?
 
-  wonMandate                Mandate?                  @relation("MandateSourceOpportunity")
+  // Round 11 Pack C (C13): was `wonMandate Mandate?` (sourceOpportunityId was @unique) -- a
+  // company opportunity with several roles now converts to several mandates, all linked back
+  // here. wonMandateId above still points at the first mandate created, for reads that only
+  // ever need "the" mandate.
+  mandates                  Mandate[]                 @relation("MandateSourceOpportunity")
+  roles                     OpportunityRole[]
+  practices                 OpportunityPractice[]
+  criteria                  MandateCriterion[]        @relation("OpportunityCriteria")
   relatedFunds              OpportunityFund[]
   functionalSpecialisms     OpportunitySpecialism[]
   stakeholders              OpportunityStakeholder[]
@@ -1570,6 +1599,40 @@ model Opportunity {
   @@index([hiringOrganizationId])
   @@index([portfolioCompanyId])
   @@index([ownerId])
+}
+
+/**
+ * Round 11 Pack C (C2): one row per role on a company opportunity (a role
+ * opportunity keeps using Opportunity.potentialRoleTitle/employmentType
+ * directly, unchanged). mandateId is set once Convert to mandate (C13)
+ * turns this specific role into its own mandate.
+ */
+model OpportunityRole {
+  id             String          @id @default(cuid())
+  opportunityId  String
+  opportunity    Opportunity     @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  title          String
+  employmentType EmploymentType?
+  position       Int
+  mandateId      String?         @unique
+  mandate        Mandate?        @relation("OpportunityRoleMandate", fields: [mandateId], references: [id])
+  // Round 11 Pack C (C8): a brief taken on a call before the mandate exists, for this role.
+  briefJson      String?
+  createdAt      DateTime        @default(now())
+
+  criteria MandateCriterion[] @relation("OpportunityRoleCriteria")
+
+  @@index([opportunityId])
+}
+
+/** Round 11 Pack C (C2): practices become multi-select; Opportunity.practiceAreaId/practiceArea stay in the schema but code stops reading and writing them once this join table is populated. */
+model OpportunityPractice {
+  opportunityId  String
+  opportunity    Opportunity  @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  practiceAreaId String
+  practiceArea   PracticeArea @relation(fields: [practiceAreaId], references: [id])
+
+  @@id([opportunityId, practiceAreaId])
 }
 
 model OpportunityFund {
@@ -1633,7 +1696,9 @@ model Mandate {
   // the portfolio company the role actually sits at, when that's a distinct organisation.
   portfolioCompanyId      String?
   portfolioCompany        Organization?          @relation("MandatePortfolioCompany", fields: [portfolioCompanyId], references: [id])
-  sourceOpportunityId     String?                @unique
+  // Round 11 Pack C (C13): no longer @unique -- a company opportunity with several roles
+  // converts into several mandates, all sharing this same source opportunity.
+  sourceOpportunityId     String?
   sourceOpportunity       Opportunity?           @relation("MandateSourceOpportunity", fields: [sourceOpportunityId], references: [id])
   // Required (enforced in the form) when there is no sourceOpportunity.
   source                  MandateSource?
@@ -1664,6 +1729,9 @@ model Mandate {
   requiredExperience      String?
   preferredExperience     String?
   assessmentCriteria      String?
+  // Round 11 Pack C (C8): who the role reports to, from the brief call. Replaces free text that
+  // used to live nowhere structured.
+  reportsTo               String?
   searchExclusions        String?
   minBaseAmount           Decimal?               @db.Decimal(14, 2)
   maxBaseAmount           Decimal?               @db.Decimal(14, 2)
@@ -1720,6 +1788,10 @@ model Mandate {
   placements            Placement[]
   customFieldValues     CustomFieldValue[]     @relation("CustomFieldValueMandate")
   feeInstalments        MandateFeeInstalment[]
+  criteria              MandateCriterion[]
+  // Round 11 Pack C (C13): set when this mandate was created from one specific role on a
+  // company opportunity (Convert to mandates), distinct from sourceOpportunity above.
+  roleOnOpportunity     OpportunityRole?       @relation("OpportunityRoleMandate")
 
   @@unique([workspaceId, reference])
   @@index([workspaceId, status])
@@ -1781,6 +1853,59 @@ model MandateStakeholder {
   role      StakeholderRole @default(UNKNOWN)
 
   @@unique([mandateId, personId])
+}
+
+/**
+ * Round 11 Pack C (C8): what candidates are scored against. Exactly one of
+ * mandateId, opportunityId, opportunityRoleId is set -- a criterion is
+ * taken on a brief call before the mandate exists (linked to the
+ * opportunity or, for a company opportunity, to the specific role) and
+ * copied across to the mandate's own criteria on Convert to mandate(s)
+ * (C13). Replaces Mandate.assessmentCriteria (kept, unused, in the schema).
+ */
+model MandateCriterion {
+  id                String            @id @default(cuid())
+  mandateId         String?
+  mandate           Mandate?          @relation(fields: [mandateId], references: [id], onDelete: Cascade)
+  opportunityId     String?
+  opportunity       Opportunity?      @relation("OpportunityCriteria", fields: [opportunityId], references: [id], onDelete: Cascade)
+  opportunityRoleId String?
+  opportunityRole   OpportunityRole?  @relation("OpportunityRoleCriteria", fields: [opportunityRoleId], references: [id], onDelete: Cascade)
+  title             String
+  description       String
+  priority          CriterionPriority
+  position          Int
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  scores CandidateCriterionScore[]
+
+  @@index([mandateId])
+  @@index([opportunityId])
+  @@index([opportunityRoleId])
+}
+
+/**
+ * Round 11 Pack C (C9): a candidate's score and evidence against one
+ * mandate criterion, from a candidate call. A later call replaces the
+ * score here; the earlier call keeps its own copy in its own summary
+ * (the timeline item), so history isn't lost. sourceActivityId is a plain
+ * reference to the call's Activity row (not a Prisma relation, to avoid
+ * widening the already large Activity model for an optional back link).
+ */
+model CandidateCriterionScore {
+  id                 String           @id @default(cuid())
+  candidateProcessId String
+  candidateProcess   CandidateProcess @relation(fields: [candidateProcessId], references: [id], onDelete: Cascade)
+  criterionId        String
+  criterion          MandateCriterion @relation(fields: [criterionId], references: [id], onDelete: Cascade)
+  score              Int
+  evidence           String
+  sourceActivityId   String?
+  updatedAt          DateTime         @updatedAt
+
+  @@unique([candidateProcessId, criterionId])
+  @@index([criterionId])
 }
 
 model MandateAssignedUser {
@@ -1861,13 +1986,14 @@ model CandidateProcess {
   createdAt                     DateTime                @default(now())
   updatedAt                     DateTime                @updatedAt
 
-  stageHistory CandidateProcessStageHistory[]
-  interviews   Interview[]
-  offers       Offer[]
-  placement    Placement?
-  activities   ActivityCandidateProcess[]
-  tasks        TaskCandidateProcess[]
-  documents    DocumentCandidateProcess[]
+  stageHistory    CandidateProcessStageHistory[]
+  interviews      Interview[]
+  offers          Offer[]
+  placement       Placement?
+  activities      ActivityCandidateProcess[]
+  tasks           TaskCandidateProcess[]
+  documents       DocumentCandidateProcess[]
+  criterionScores CandidateCriterionScore[]
 
   @@unique([mandateId, candidatePersonId])
   @@index([workspaceId, stage])

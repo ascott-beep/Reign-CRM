@@ -31,7 +31,7 @@ export async function createMandateAction(_prev: MandateFormState, formData: For
   const user = await requireUser();
   if (!canMutate(user.role)) throw new PermissionError();
 
-  const raw = { ...Object.fromEntries(formData.entries()), tagIds: formData.getAll("tagIds") };
+  const raw = { ...Object.fromEntries(formData.entries()), tagIds: formData.getAll("tagIds"), criteriaTitles: formData.getAll("criteriaTitles") };
   const parsed = mandateFormSchema.safeParse(raw);
   if (!parsed.success) return { errors: parsed.error.flatten().fieldErrors as Record<string, string[]>, formValues: raw };
   const data = parsed.data;
@@ -40,6 +40,7 @@ export async function createMandateAction(_prev: MandateFormState, formData: For
 
   const reference = await generateMandateReference(user.workspaceId);
   const practiceAreaId = await practiceAreaIdForPracticeKey(user.workspaceId, data.practiceAreaId);
+  const criteriaTitles = data.criteriaTitles.filter((t) => t.length > 0);
 
   let mandate: Awaited<ReturnType<typeof prisma.mandate.create>>;
   try {
@@ -67,18 +68,28 @@ export async function createMandateAction(_prev: MandateFormState, formData: For
         roleSummary: data.roleSummary ?? null,
         businessContext: data.businessContext ?? null,
         requiredExperience: data.requiredExperience ?? null,
+        preferredExperience: data.preferredExperience ?? null,
         minBaseAmount: data.minBaseAmount ?? null,
         maxBaseAmount: data.maxBaseAmount ?? null,
         baseCurrency: data.baseCurrency ?? null,
+        bonusInformation: data.bonusInformation ?? null,
+        equityInformation: data.equityInformation ?? null,
         engagementModel: data.engagementModel,
         feeType: data.feeType,
         feePercentage: data.feePercentage ?? null,
-        signedTerms: data.signedTerms ?? false,
+        paymentTermsDays: data.paymentTermsDays ?? null,
+        // Round 11 Pack C (C11): the form's one "Terms signed" field is a date; signedTerms is just whether it's set.
+        signedTerms: Boolean(data.termsSignedDate),
+        termsSignedDate: data.termsSignedDate ?? null,
         targetShortlistDate: data.targetShortlistDate ?? null,
         targetCompletionDate: data.targetCompletionDate ?? null,
         createdById: user.id,
         statusHistory: { create: [{ toStatus: "BRIEF_RECEIVED", changedById: user.id, notes: "Mandate opened." }] },
         tags: data.tagIds.length > 0 ? { create: data.tagIds.map((tagId) => ({ tagId })) } : undefined,
+        criteria:
+          criteriaTitles.length > 0
+            ? { create: criteriaTitles.map((title, i) => ({ title, description: "", priority: "IMPORTANT" as const, position: i })) }
+            : undefined,
       },
     });
 
@@ -96,13 +107,14 @@ export async function updateMandateAction(mandateId: string, _prev: MandateFormS
   if (!canMutate(user.role)) throw new PermissionError();
   if (!(await canViewMandate(user, mandateId))) throw new PermissionError("You do not have access to this mandate.");
 
-  const raw = { ...Object.fromEntries(formData.entries()), tagIds: formData.getAll("tagIds") };
+  const raw = { ...Object.fromEntries(formData.entries()), tagIds: formData.getAll("tagIds"), criteriaTitles: formData.getAll("criteriaTitles") };
   const parsed = mandateFormSchema.safeParse(raw);
   if (!parsed.success) return { errors: parsed.error.flatten().fieldErrors as Record<string, string[]>, formValues: raw };
   const data = parsed.data;
 
   const before = await prisma.mandate.findUniqueOrThrow({ where: { id: mandateId } });
   const practiceAreaId = await practiceAreaIdForPracticeKey(user.workspaceId, data.practiceAreaId);
+  const criteriaTitles = data.criteriaTitles.filter((t) => t.length > 0);
 
   try {
     const updated = await prisma.$transaction(async (tx) => {
@@ -128,13 +140,18 @@ export async function updateMandateAction(mandateId: string, _prev: MandateFormS
           roleSummary: data.roleSummary ?? null,
           businessContext: data.businessContext ?? null,
           requiredExperience: data.requiredExperience ?? null,
+          preferredExperience: data.preferredExperience ?? null,
           minBaseAmount: data.minBaseAmount ?? null,
           maxBaseAmount: data.maxBaseAmount ?? null,
           baseCurrency: data.baseCurrency ?? null,
+          bonusInformation: data.bonusInformation ?? null,
+          equityInformation: data.equityInformation ?? null,
           engagementModel: data.engagementModel,
           feeType: data.feeType,
           feePercentage: data.feePercentage ?? null,
-          signedTerms: data.signedTerms ?? false,
+          paymentTermsDays: data.paymentTermsDays ?? null,
+          signedTerms: Boolean(data.termsSignedDate),
+          termsSignedDate: data.termsSignedDate ?? null,
           targetShortlistDate: data.targetShortlistDate ?? null,
           targetCompletionDate: data.targetCompletionDate ?? null,
         },
@@ -144,6 +161,25 @@ export async function updateMandateAction(mandateId: string, _prev: MandateFormS
       if (data.tagIds.length > 0) {
         await tx.tagOnMandate.createMany({ data: data.tagIds.map((tagId) => ({ mandateId, tagId })) });
       }
+
+      // Round 11 Pack C (C11 point 3): the form's criteria rows are titles only -- update each
+      // existing criterion's title in place (by position) so a description or priority already
+      // set elsewhere (the Overview tab, or a brief call, C8) survives a resave of this form.
+      // Only a genuine count change adds or removes rows.
+      const existingCriteria = await tx.mandateCriterion.findMany({ where: { mandateId }, orderBy: { position: "asc" } });
+      for (let i = 0; i < Math.min(existingCriteria.length, criteriaTitles.length); i++) {
+        if (existingCriteria[i]!.title !== criteriaTitles[i]) {
+          await tx.mandateCriterion.update({ where: { id: existingCriteria[i]!.id }, data: { title: criteriaTitles[i]! } });
+        }
+      }
+      if (criteriaTitles.length < existingCriteria.length) {
+        await tx.mandateCriterion.deleteMany({ where: { id: { in: existingCriteria.slice(criteriaTitles.length).map((c) => c.id) } } });
+      } else if (criteriaTitles.length > existingCriteria.length) {
+        await tx.mandateCriterion.createMany({
+          data: criteriaTitles.slice(existingCriteria.length).map((title, i) => ({ mandateId, title, description: "", priority: "IMPORTANT" as const, position: existingCriteria.length + i })),
+        });
+      }
+
       return result;
     });
 

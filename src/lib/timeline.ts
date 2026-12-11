@@ -4,6 +4,7 @@ import type { Prisma, UserRole } from "@prisma/client";
 import { label } from "@/lib/labels";
 import { candidateStageLabel, mandateStatusLabel } from "@/lib/rules";
 import { canMutate } from "@/lib/permission-rules";
+import { repairCallSummariesFor } from "@/lib/call-summary-repair";
 
 export type TimelineItem =
   | {
@@ -20,6 +21,8 @@ export type TimelineItem =
       canTogglePrivacy: boolean;
       /** Round 8 Part E -- set only for a CALL activity that has a transcript attached. */
       transcriptDocumentId: string | null;
+      /** Round 11 Pack C (C6) -- the provider's Message-ID, used to build an "Open email" link on an EMAIL activity that was actually sent (not hand-logged). */
+      externalMessageId: string | null;
       /** Round 10 item 5 -- the ⋯ menu's Edit/Delete, gated the same way as the record ⋯ menus (canMutate / admin-only). */
       canEdit: boolean;
       canDelete: boolean;
@@ -77,6 +80,7 @@ function mapActivity(activity: ActivityWithPeople, viewerId: string, viewerRole:
     private: activity.private,
     canTogglePrivacy,
     transcriptDocumentId: activity.transcriptDocumentId,
+    externalMessageId: activity.externalMessageId,
     canEdit: canMutate(viewerRole),
     canDelete: viewerRole === "ADMIN",
   };
@@ -84,6 +88,11 @@ function mapActivity(activity: ActivityWithPeople, viewerId: string, viewerRole:
 
 /** Opportunity-specific for now — extend with mandate/person/org variants as those pages adopt the same timeline. */
 export async function getOpportunityTimeline(opportunityId: string, viewerId: string, viewerRole: UserRole): Promise<TimelineItem[]> {
+  // Round 11 Pack C (C7 item 5): self-healing repair for a call saved with a
+  // transcript but no proper summary -- fixed in place before the timeline
+  // below reads it, so this always shows the repaired version.
+  await repairCallSummariesFor({ opportunityId });
+
   const [activityLinks, taskLinks, stageHistory, documentLinks] = await Promise.all([
     prisma.activityOpportunity.findMany({
       where: { opportunityId, activity: { archivedAt: null } },
@@ -139,6 +148,8 @@ export async function getOpportunityTimeline(opportunityId: string, viewerId: st
 }
 
 export async function getPersonTimeline(personId: string, viewerId: string, viewerRole: UserRole): Promise<TimelineItem[]> {
+  await repairCallSummariesFor({ personId });
+
   const [activityLinks, taskLinks, candidateStageHistory] = await Promise.all([
     prisma.activityPerson.findMany({
       where: { personId, activity: { archivedAt: null } },
@@ -188,6 +199,8 @@ export async function getPersonTimeline(personId: string, viewerId: string, view
 }
 
 export async function getOrganizationTimeline(organizationId: string, viewerId: string, viewerRole: UserRole): Promise<TimelineItem[]> {
+  await repairCallSummariesFor({ organizationId });
+
   const [activityLinks, taskLinks] = await Promise.all([
     prisma.activityOrganization.findMany({
       where: { organizationId, activity: { archivedAt: null } },
@@ -219,6 +232,8 @@ export async function getOrganizationTimeline(organizationId: string, viewerId: 
 }
 
 export async function getMandateTimeline(mandateId: string, viewerId: string, viewerRole: UserRole): Promise<TimelineItem[]> {
+  await repairCallSummariesFor({ mandateId });
+
   const [activityLinks, taskLinks, statusHistory, documentLinks] = await Promise.all([
     prisma.activityMandate.findMany({
       where: { mandateId, activity: { archivedAt: null } },
