@@ -1,8 +1,8 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { ClaudeIntelligenceProvider } from "@/lib/intelligence-claude-provider";
+import { ClaudeIntelligenceProvider, generateHeadline } from "@/lib/intelligence-claude-provider";
 import type { IntelligenceProvider, ResearchSignal } from "@/lib/intelligence-provider";
-import { shortHeadline } from "@/lib/intelligence-signal";
+import { firstSentenceHeadline } from "@/lib/intelligence-signal";
 import type { IntelligenceType } from "@prisma/client";
 
 /** The agent's full summary is stored first in `details`, so a later sweep can still tell it found the same story again. */
@@ -134,16 +134,21 @@ export async function researchOrganization(workspaceId: string, organizationId: 
       }
 
       const mentionedPerson = await findMentionedPerson(workspaceId, signal.mentionedPersonName);
-      // Round 11 Pack B fix 1: Market signals (and every other signal list)
-      // show `title` as a headline, at most a couple of lines -- the agent's
-      // own `summary` is often a full sentence or two, so that becomes a
-      // short (12 words max) headline here instead, with the full summary
-      // kept in `details` so nothing the agent found is lost.
+      // Round 11 Pack B fix 1 (revised): Market signals (and every other
+      // signal list) show `title` as a headline, at most a couple of lines
+      // -- the agent's own `summary` is often a full sentence or two, so
+      // that becomes a short headline here instead, with the full summary
+      // kept in `details` so nothing the agent found is lost. The headline
+      // must read as a complete phrase: the summary's own first sentence
+      // when that's short enough on its own, otherwise a short rewrite from
+      // the same model (never a flat word-count cut, which used to slice
+      // mid-sentence).
       const details = signal.likelyRole ? `${signal.summary}${LIKELY_ROLE_SEPARATOR}${signal.likelyRole}` : signal.summary;
+      const headline = firstSentenceHeadline(signal.summary) ?? (await generateHeadline(signal.summary));
       const item = await prisma.intelligenceItem.create({
         data: {
           workspaceId,
-          title: shortHeadline(signal.summary),
+          title: headline,
           organizationId,
           type: signal.type,
           confidence: signal.confidence,

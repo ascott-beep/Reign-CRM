@@ -78,8 +78,9 @@ export function TaskRow({
           <Check className="h-3 w-3" strokeWidth={3} />
         </button>
       </div>
-      {/* Done when: "thin divider between rows starts at task text, not box edge" -- the border lives on this content column, which starts right after the tick-box column above, not on the row as a whole. Never drawn above the group's first row, so no line ever sits under the group title. */}
-      <div className={cn("relative flex min-w-0 flex-1 items-center gap-4 py-3 pr-5 text-[13.5px]", !isFirst && "border-t border-[var(--color-line)]")}>
+      <div className="relative flex min-w-0 flex-1 items-center gap-4 py-3 pr-5 text-[13.5px]">
+        {/* Done when: "thin divider between rows starts at task text, not box edge" -- an inset line, not a border on the column itself (which would run through this column's own right padding out to the box's true edge): it starts at the column's left edge (the task text's own left edge) and ends at the column's inner padding boundary (right-5 matches the column's own pr-5), not the card's outer edge. Never drawn above the group's first row, so no line ever sits under the group title. */}
+        {!isFirst ? <div className="absolute left-0 right-5 top-0 border-t border-[var(--color-line)]" /> : null}
         <div className="min-w-0 flex-1">
           <div className="truncate text-[var(--color-ink)]">{t.title}</div>
           {linked ? (

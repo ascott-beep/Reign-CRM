@@ -85,6 +85,35 @@ function toSignal(raw: unknown): ResearchSignal | null {
   };
 }
 
+/**
+ * Round 11 Pack B fix (headline rewrite): used only when a signal
+ * summary's own first sentence runs past firstSentenceHeadline's word
+ * limit (see intelligence-signal.ts) -- asks the same model the sweep
+ * already uses for a short, complete headline phrase (12 words or fewer)
+ * instead of a naive word-count cut, which used to slice mid-sentence.
+ */
+export async function generateHeadline(summary: string): Promise<string> {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set, the research agent is not configured yet.");
+
+  const client = new Anthropic({ apiKey });
+  const message = await client.messages.create({
+    model: MODEL,
+    max_tokens: 60,
+    system:
+      "Write a headline of 12 words or fewer that reads as a complete phrase (never a sentence fragment cut off mid-way) summarising the text you're given. Respond with nothing but the headline itself -- no quotes, no markdown, no trailing punctuation, no prose.",
+    messages: [{ role: "user", content: summary }],
+  });
+
+  const text = message.content
+    .filter((block): block is Anthropic.TextBlock => block.type === "text")
+    .map((block) => block.text)
+    .join(" ")
+    .trim();
+  if (!text) throw new Error("The research agent returned no headline text.");
+  return text;
+}
+
 /** Round 2 section 5 — the Claude-API-backed research provider; see lib/intelligence-provider.ts for the interface Grok would implement alongside this. */
 export class ClaudeIntelligenceProvider implements IntelligenceProvider {
   readonly name = "claude";

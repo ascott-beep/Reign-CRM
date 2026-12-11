@@ -69,16 +69,26 @@ function practiceForRoleTitle(title: string): Practice | undefined {
  * the organisation's name (never invents a headline that isn't there).
  */
 /**
- * Round 11 Pack B fix 1: the research agent's own `summary` is often a full
- * sentence or two, not a headline -- this is what turns one into the short
- * (12 words max) line Market signals and every other signal list actually
- * show as `title`. The agent's full summary still isn't lost: callers store
- * it in `details` alongside this.
+ * Round 11 Pack B fix 1 (revised): the research agent's own `summary` is
+ * often a full sentence or two, not a headline -- this is what turns one
+ * into the short line Market signals and every other signal list actually
+ * show as `title`. A flat word-count cut used to slice mid-sentence (e.g.
+ * "...build-out. These"), so this only ever returns a complete phrase: the
+ * summary's own first sentence, and only when that sentence is itself
+ * short enough (<=maxWords) to stand alone as a headline. When the first
+ * sentence runs longer than that, this returns null and the caller (the
+ * intelligence sweep, server-side) asks the model for a short rewrite
+ * instead -- see generateHeadline in intelligence-claude-provider.ts. The
+ * agent's full summary still isn't lost either way: callers store it in
+ * `details` alongside the headline.
  */
-export function shortHeadline(summary: string, maxWords = 12): string {
-  const words = summary.trim().split(/\s+/).filter(Boolean);
-  if (words.length <= maxWords) return words.join(" ");
-  return words.slice(0, maxWords).join(" ");
+export function firstSentenceHeadline(summary: string, maxWords = 14): string | null {
+  const trimmed = summary.trim();
+  if (!trimmed) return null;
+  const firstSentence = (trimmed.match(/^[^.!?]*[.!?]/)?.[0] ?? trimmed).trim();
+  const words = firstSentence.split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.length > maxWords) return null;
+  return firstSentence.replace(/[.!?]+$/, "").trim();
 }
 
 export function signalHeadline(title: string, organizationName: string): string {
