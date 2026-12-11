@@ -179,6 +179,14 @@ export function formatRelativeShort(date: Date | string | number): string {
   return formatShortDate(date);
 }
 
+/** "Today, 11:42" / "Mon 7th Dec" (within the last week) / "24th Nov" (older) -- Round 11 Pack C2 E3 email thread list date column. */
+export function formatEmailListDate(date: Date | string | number): string {
+  if (isTodayInLondon(date)) return `Today, ${formatTime(date)}`;
+  const days = Math.round((startOfTodayInLondon().getTime() - fromZonedTime(`${londonDayKey(date)} 00:00:00`, LONDON).getTime()) / (24 * 60 * 60 * 1000));
+  if (days > 0 && days < 7) return formatInLondon(date, "EEE do MMM");
+  return formatInLondon(date, "do MMM");
+}
+
 /**
  * Round 6 U3: date-fns renders anything under a second old as "0 seconds" (or
  * "0 seconds ago" with addSuffix) -- technically correct right after a record

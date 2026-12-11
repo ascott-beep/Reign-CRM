@@ -20,6 +20,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { label } from "@/lib/labels";
 import { formatMoney } from "@/lib/utils";
 import { getOpportunityTimeline } from "@/lib/timeline";
+import { getOpportunityEmailThreads } from "@/lib/email-threads";
+import { EmailsTab } from "@/components/ui/emails-tab";
 import {
   OPPORTUNITY_STAGE_BAR_STEPS,
   OPPORTUNITY_STAGE_BAR_LABELS,
@@ -37,9 +39,10 @@ import { OpportunityStageBar } from "../opportunity-stage-bar";
 import { isAiConfigured } from "@/lib/ai-config";
 import { opportunityDisplayTitle } from "@/lib/opportunity-title";
 
-export default async function OpportunityDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function OpportunityDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; thread?: string }> }) {
   const user = await requireUser();
   const { id } = await params;
+  const { tab, thread } = await searchParams;
 
   const opportunity = await prisma.opportunity.findFirst({
     where: { id, workspaceId: user.workspaceId },
@@ -66,8 +69,9 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
 
   const wonMandate = opportunity.mandates[0] ?? null;
 
-  const [timeline, documents, stageHistory, taskUsers, mailboxConnection] = await Promise.all([
+  const [timeline, emailThreads, documents, stageHistory, taskUsers, mailboxConnection] = await Promise.all([
     getOpportunityTimeline(opportunity.id, user.id, user.role),
+    getOpportunityEmailThreads(opportunity.id, user.id),
     prisma.documentOpportunity.findMany({ where: { opportunityId: opportunity.id }, include: { document: true } }),
     prisma.opportunityStageHistory.findMany({ where: { opportunityId: opportunity.id }, orderBy: { changedAt: "asc" } }),
     prisma.user.findMany({ where: { workspaceId: user.workspaceId, active: true }, select: { id: true, firstName: true, lastName: true } }),
@@ -238,9 +242,10 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
         </div>
       ) : null}
 
-      <Tabs defaultValue="activity">
+      <Tabs defaultValue={tab ?? "activity"} key={`${tab ?? "activity"}-${thread ?? ""}`}>
         <TabsList>
           <TabsTrigger value="activity">Timeline</TabsTrigger>
+          <TabsTrigger value="emails">Emails</TabsTrigger>
           <TabsTrigger value="documents">Documents</TabsTrigger>
         </TabsList>
 
@@ -462,6 +467,17 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
             ) : null}
             </div>
           </div>
+        </TabsContent>
+
+        <TabsContent value="emails">
+          <EmailsTab
+            threads={emailThreads}
+            linkContext={{ opportunityId: opportunity.id, organizationId: opportunity.hiringOrganizationId }}
+            emailPeople={emailPeople}
+            fromEmail={mailboxConnection?.emailAddress ?? null}
+            mailboxConnected={Boolean(mailboxConnection)}
+            defaultOpenThreadKey={thread}
+          />
         </TabsContent>
 
         <TabsContent value="documents">

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
+import Link from "next/link";
 import {
   Phone,
   Mail,
@@ -214,6 +216,7 @@ function CallActivityRow({ item, parsed, plainSummary }: { item: Extract<Timelin
 }
 
 function TimelineRow({ item }: { item: TimelineItem }) {
+  const pathname = usePathname();
   if (item.kind === "activity") {
     const Icon = ACTIVITY_ICONS[item.activityType] ?? ActivityIcon;
     const callSummary = item.activityType === "CALL" ? parseCallSummary(item.summary) : null;
@@ -249,16 +252,14 @@ function TimelineRow({ item }: { item: TimelineItem }) {
           ) : (
             <>
               {item.summary ? <p className="mt-0.5 whitespace-pre-wrap text-[13.5px] leading-[21px] text-[var(--color-ink-muted)]">{item.summary}</p> : null}
-              {/* C6: only a sent email has a provider Message-ID to open -- a hand-logged one has nowhere to link to. */}
-              {item.activityType === "EMAIL" && item.externalMessageId ? (
-                <a
-                  href={`https://mail.google.com/mail/u/0/#search/rfc822msgid:${encodeURIComponent(item.externalMessageId)}`}
-                  target="_blank"
-                  rel="noreferrer"
+              {/* Round 11 Pack C2 E6: a sent/synced email switches to the Emails tab with its thread open, instead of leaving Atlas for a Gmail search -- a hand-logged email (no emailThreadKey) has no thread to open. */}
+              {item.activityType === "EMAIL" && item.emailThreadKey ? (
+                <Link
+                  href={`${pathname}?tab=emails&thread=${encodeURIComponent(item.emailThreadKey)}#thread-${encodeURIComponent(item.emailThreadKey)}`}
                   className="mt-1.5 inline-block text-[12.5px] text-[var(--color-ai-icon)] underline-offset-2 hover:underline"
                 >
                   Open email
-                </a>
+                </Link>
               ) : null}
             </>
           )}

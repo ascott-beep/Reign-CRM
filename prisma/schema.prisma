@@ -2299,6 +2299,12 @@ model Activity {
   private           Boolean @default(false)
   /// The provider's Message-ID, for idempotent re-sync and reply-threading. Unset for hand-logged activities.
   externalMessageId String? @unique
+  /// Round 11 Pack C2 "Emails on records" -- the provider's thread id, so
+  /// every message belonging to the same Gmail/Outlook conversation can be
+  /// grouped into one thread on the Emails tab. Unset for hand-logged
+  /// activities and, until backfilled at read time, for emails synced
+  /// before this field existed (see repairMissingThreadIds).
+  externalThreadId String?
 
   /// Round 8 Part E "Call notes" -- the transcript/notes text attached to a
   /// CALL activity, kept as a Document (always text/plain, extracted from
@@ -2333,8 +2339,27 @@ model Activity {
   sourcedOpportunityBacklink   Opportunity?               @relation("ActivitySourcedOpportunityBacklink", fields: [sourcedOpportunityBacklinkId], references: [id])
   sourcedOpportunityBacklinkId String?
 
+  attachments EmailAttachment[]
+
   @@index([workspaceId, occurredAt])
   @@index([assignedOwnerId])
+  @@index([workspaceId, externalThreadId])
+}
+
+/// Round 11 Pack C2 "Emails on records" E2 -- attachment metadata only for an
+/// EMAIL activity's message. File contents are never stored; they're fetched
+/// from the provider (by providerAttachmentId) when a user opens/downloads one.
+model EmailAttachment {
+  id                   String   @id @default(cuid())
+  activityId           String
+  activity             Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  filename             String
+  mimeType             String
+  sizeBytes            Int
+  providerAttachmentId String
+  createdAt            DateTime @default(now())
+
+  @@index([activityId])
 }
 
 model ActivityPerson {

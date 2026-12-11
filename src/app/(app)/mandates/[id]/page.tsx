@@ -12,6 +12,8 @@ import { OrganizationHoverCard } from "@/components/shell/entity-hover-card";
 import { label } from "@/lib/labels";
 import { formatMoney } from "@/lib/utils";
 import { getMandateTimeline } from "@/lib/timeline";
+import { getMandateEmailThreads } from "@/lib/email-threads";
+import { EmailsTab } from "@/components/ui/emails-tab";
 import { InterviewsTab } from "../interviews-tab";
 import { OfferTab } from "../offer-tab";
 import { DocumentsTab } from "../../documents/documents-tab";
@@ -49,9 +51,10 @@ function currentCompany(person: { employmentHistories: { organization: { name: s
   return person.employmentHistories[0]?.organization?.name ?? person.employmentHistories[0]?.employerNameFallback ?? null;
 }
 
-export default async function MandateDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function MandateDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; thread?: string }> }) {
   const user = await requireUser();
   const { id } = await params;
+  const { tab, thread } = await searchParams;
 
   if (!(await canViewMandate(user, id))) {
     return <PermissionDeniedState description="This mandate is highly confidential and you are not assigned to it." />;
@@ -94,8 +97,9 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
   // something to read -- see fees-actions.ts for why this isn't a form.
   await ensureMandateFeeInstalments(mandate.id);
 
-  const [timeline, interviews, documents, allCandidatesRaw, feeInstalments, taskUsers, mailboxConnection] = await Promise.all([
+  const [timeline, emailThreads, interviews, documents, allCandidatesRaw, feeInstalments, taskUsers, mailboxConnection] = await Promise.all([
     getMandateTimeline(mandate.id, user.id, user.role),
+    getMandateEmailThreads(mandate.id, user.id),
     prisma.interview.findMany({
       where: { candidateProcess: { mandateId: mandate.id } },
       include: {
@@ -266,11 +270,12 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
         <StageBar steps={MANDATE_STAGE_BAR_STEPS.map((s) => ({ key: s, label: MANDATE_STAGE_BAR_STEP_LABELS[s] }))} currentIndex={mandateStageBarCurrentIndex(mandate.status)} />
       </div>
 
-      <MandateTabsRoot defaultValue="overview">
+      <MandateTabsRoot defaultValue={tab ?? "overview"} key={`${tab ?? "overview"}-${thread ?? ""}`}>
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="candidates">Candidates</TabsTrigger>
           <TabsTrigger value="activity-view">Timeline</TabsTrigger>
+          <TabsTrigger value="emails">Emails</TabsTrigger>
           <TabsTrigger value="interviews" className="gap-1.5">
             {interviewsDone ? <DoneTick /> : null} Interviews
           </TabsTrigger>
@@ -349,6 +354,17 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
               emptyLabel="Nothing logged yet."
             />
           </div>
+        </TabsContent>
+
+        <TabsContent value="emails">
+          <EmailsTab
+            threads={emailThreads}
+            linkContext={{ mandateId: mandate.id, organizationId: mandate.hiringOrganizationId }}
+            emailPeople={emailPeople}
+            fromEmail={mailboxConnection?.emailAddress ?? null}
+            mailboxConnected={Boolean(mailboxConnection)}
+            defaultOpenThreadKey={thread}
+          />
         </TabsContent>
 
         <TabsContent value="candidates">

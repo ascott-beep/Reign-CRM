@@ -17,6 +17,8 @@ import { countryName } from "@/lib/iso";
 import { formatMoney } from "@/lib/utils";
 import { noticePeriodDisplayLabel } from "@/lib/notice-period";
 import { getPersonTimeline } from "@/lib/timeline";
+import { getPersonEmailThreads } from "@/lib/email-threads";
+import { EmailsTab } from "@/components/ui/emails-tab";
 import { formatDateTime } from "@/lib/datetime";
 import { candidateNextStepFallback, LIVE_MANDATE_STATUSES, mandateStatusLabel } from "@/lib/rules";
 import { MergeButton } from "../merge-button";
@@ -123,9 +125,10 @@ function searchStatus(stage: string, mandateStatus: string): { label: string } {
   return { label: "On hold" };
 }
 
-export default async function PersonDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PersonDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; thread?: string }> }) {
   const user = await requireUser();
   const { id } = await params;
+  const { tab, thread } = await searchParams;
 
   const person = await prisma.person.findFirst({
     where: { id, workspaceId: user.workspaceId },
@@ -143,8 +146,9 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
   });
   if (!person) notFound();
 
-  const [timeline, processes, documents, users, liveMandatesRaw, contactMandates, contactOpportunities] = await Promise.all([
+  const [timeline, emailThreads, processes, documents, users, liveMandatesRaw, contactMandates, contactOpportunities, mailboxConnection] = await Promise.all([
     getPersonTimeline(person.id, user.id, user.role),
+    getPersonEmailThreads(person.id, user.id),
     prisma.candidateProcess.findMany({
       where: { candidatePersonId: person.id },
       include: { mandate: { include: { hiringOrganization: true } }, primaryNextTask: true },
@@ -159,6 +163,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
     }),
     prisma.mandate.findMany({ where: { hiringManagerPersonId: person.id, archivedAt: null }, orderBy: { updatedAt: "desc" } }),
     prisma.opportunity.findMany({ where: { leadContactPersonId: person.id, archivedAt: null }, orderBy: { updatedAt: "desc" } }),
+    prisma.mailboxConnection.findFirst({ where: { userId: user.id, emailSyncEnabled: true, status: "ACTIVE" }, select: { emailAddress: true } }),
   ]);
 
   // Round 8 Part E "Add call notes": pre-filled "With" is this record itself; "Add someone" searches the whole workspace.
@@ -369,6 +374,17 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
         </Table>
       )}
     </>
+  );
+
+  const emailsTabContent = (
+    <EmailsTab
+      threads={emailThreads}
+      linkContext={{ personId: person.id }}
+      emailPeople={[{ id: person.id, name: `${person.firstName} ${person.lastName}`, email: person.primaryEmail }]}
+      fromEmail={mailboxConnection?.emailAddress ?? null}
+      mailboxConnected={Boolean(mailboxConnection)}
+      defaultOpenThreadKey={thread}
+    />
   );
 
   const timelineTabContent = (
@@ -629,18 +645,21 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
       ) : null}
 
       <PersonTabs
-        defaultTab={isCandidate ? "searches" : "timeline"}
+        key={`${tab ?? (isCandidate ? "searches" : "timeline")}-${thread ?? ""}`}
+        defaultTab={tab ?? (isCandidate ? "searches" : "timeline")}
         fullWidthTabs={isCandidate ? ["documents"] : []}
         tabs={[
           ...(isCandidate ? [{ value: "searches", label: "Searches" }] : []),
           ...(isClientContact ? [{ value: "opportunities", label: "Opportunities and mandates" }] : []),
           { value: "timeline", label: "Timeline" },
+          { value: "emails", label: "Emails" },
           { value: "documents", label: isCandidate ? "CV and documents" : "Documents" },
         ]}
         contents={{
           ...(isCandidate ? { searches: searchesTabContent } : {}),
           ...(isClientContact ? { opportunities: opportunitiesTabContent } : {}),
           timeline: timelineTabContent,
+          emails: emailsTabContent,
           documents: documentsTabContent,
         }}
         aside={asideContent}

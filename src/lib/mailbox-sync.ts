@@ -132,6 +132,9 @@ function linkCreateInput(matchedPersonIds: string[], links: PersonLinks[]) {
 
 type RawEmail = {
   messageId: string;
+  /** Round 11 Pack C2 E2 -- only populated for Gmail; Graph/Outlook threading isn't in scope for this pack, so a Microsoft-synced email always shows as its own one-message thread. */
+  threadId: string | null;
+  attachments: { filename: string; mimeType: string; sizeBytes: number; providerAttachmentId: string }[];
   subject: string | null;
   bodyText: string;
   from: string;
@@ -143,6 +146,8 @@ type RawEmail = {
 function normalizeGraphMessage(m: graph.GraphMessage): RawEmail {
   return {
     messageId: m.internetMessageId,
+    threadId: null,
+    attachments: [],
     subject: m.subject,
     bodyText: m.body?.content ?? m.bodyPreview ?? "",
     from: m.from?.emailAddress?.address ?? "",
@@ -153,7 +158,7 @@ function normalizeGraphMessage(m: graph.GraphMessage): RawEmail {
 }
 
 function normalizeGmailMessage(m: gmail.NormalizedEmail): RawEmail {
-  return { messageId: m.messageId, subject: m.subject, bodyText: m.bodyText, from: m.from ?? "", to: m.to, cc: m.cc, occurredAt: m.date };
+  return { messageId: m.messageId, threadId: m.threadId, attachments: m.attachments, subject: m.subject, bodyText: m.bodyText, from: m.from ?? "", to: m.to, cc: m.cc, occurredAt: m.date };
 }
 
 /** One connection's email sync: fetch what changed, keep only matched/non-internal/not-never-synced mail, upsert as EMAIL activities (idempotent on externalMessageId). */
@@ -179,7 +184,7 @@ export async function syncMailboxEmail(connection: MailboxConnection, workspaceI
     if (existing) continue;
 
     const links = await Promise.all(matchedPersonIds.map((id) => linksForPerson(workspaceId, id)));
-    await prisma.activity.create({
+    const created = await prisma.activity.create({
       data: {
         workspaceId,
         type: "EMAIL",
@@ -189,11 +194,15 @@ export async function syncMailboxEmail(connection: MailboxConnection, workspaceI
         summary: email.bodyText.slice(0, 2000),
         fullNotes: email.bodyText,
         externalMessageId: email.messageId,
+        externalThreadId: email.threadId,
         createdById: connection.userId,
         assignedOwnerId: connection.userId,
         ...linkCreateInput(matchedPersonIds, links),
       },
     });
+    if (email.attachments.length) {
+      await prisma.emailAttachment.createMany({ data: email.attachments.map((a) => ({ activityId: created.id, ...a })) });
+    }
     synced += 1;
   }
 
@@ -281,4 +290,41 @@ export async function syncMailboxConnection(connectionId: string) {
 
   if (!emailOutcome && !calendarOutcome) throw new Error("Both email and calendar sync failed -- see the connection's own error messages.");
   return { emailSynced: emailOutcome?.synced ?? 0, calendarSynced: calendarOutcome?.synced ?? 0 };
+}
+
+/**
+ * Round 11 Pack C2 E2 "Existing emails without a thread id: fill it in as
+ * they are read ... No script." Called from the Emails tab's own data layer
+ * with just the activities it's about to show -- a Gmail-synced email from
+ * before externalThreadId existed only has its RFC822 Message-Id header
+ * saved, so the thread id is found by searching Gmail for that header, one
+ * connection lookup per distinct mailbox owner. Not fatal: a disconnected
+ * mailbox or a failed lookup just leaves that email as its own one-message
+ * thread for this read, same as before the backfill existed.
+ */
+export async function backfillMissingThreadIds(
+  activities: { id: string; externalMessageId: string | null; externalThreadId: string | null; assignedOwnerId: string }[],
+): Promise<Map<string, string>> {
+  const resolved = new Map<string, string>();
+  const missing = activities.filter((a) => !a.externalThreadId && a.externalMessageId).slice(0, 50);
+  if (missing.length === 0) return resolved;
+
+  const ownerIds = [...new Set(missing.map((a) => a.assignedOwnerId))];
+  const connections = await prisma.mailboxConnection.findMany({ where: { userId: { in: ownerIds }, provider: "GOOGLE", status: "ACTIVE" } });
+  const connectionByUser = new Map(connections.map((c) => [c.userId, c]));
+
+  for (const activity of missing) {
+    const connection = connectionByUser.get(activity.assignedOwnerId);
+    if (!connection) continue;
+    try {
+      const threadId = await gmail.getThreadIdForMessageId(connection, activity.externalMessageId!);
+      if (!threadId) continue;
+      await prisma.activity.update({ where: { id: activity.id }, data: { externalThreadId: threadId } });
+      resolved.set(activity.id, threadId);
+    } catch {
+      // Not fatal -- tried again next time this record's Emails tab is read.
+    }
+  }
+
+  return resolved;
 }

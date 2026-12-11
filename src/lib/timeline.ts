@@ -23,6 +23,8 @@ export type TimelineItem =
       transcriptDocumentId: string | null;
       /** Round 11 Pack C (C6) -- the provider's Message-ID, used to build an "Open email" link on an EMAIL activity that was actually sent (not hand-logged). */
       externalMessageId: string | null;
+      /** Round 11 Pack C2 E6 -- the same thread-grouping key the Emails tab uses (externalThreadId, or "single:<activityId>" when there isn't one yet), so "Open email" can open the right thread there. */
+      emailThreadKey: string | null;
       /** Round 10 item 5 -- the ⋯ menu's Edit/Delete, gated the same way as the record ⋯ menus (canMutate / admin-only). */
       canEdit: boolean;
       canDelete: boolean;
@@ -81,6 +83,7 @@ function mapActivity(activity: ActivityWithPeople, viewerId: string, viewerRole:
     canTogglePrivacy,
     transcriptDocumentId: activity.transcriptDocumentId,
     externalMessageId: activity.externalMessageId,
+    emailThreadKey: activity.type === "EMAIL" ? (activity.externalThreadId ?? `single:${activity.id}`) : null,
     canEdit: canMutate(viewerRole),
     canDelete: viewerRole === "ADMIN",
   };

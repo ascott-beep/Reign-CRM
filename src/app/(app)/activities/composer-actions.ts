@@ -7,32 +7,15 @@ import { syncPrimaryNextTask } from "@/lib/next-task";
 import * as graph from "@/lib/graph-client";
 import * as gmail from "@/lib/gmail-client";
 import type { ActivityType, ActivityOutcome, TaskType, RelatedRecordType } from "@prisma/client";
+import { linkInclude, type ComposerLinkContext } from "./activity-link";
 
-export type ComposerLinkContext = {
-  organizationId?: string;
-  personId?: string;
-  opportunityId?: string;
-  mandateId?: string;
-  candidateProcessId?: string;
-  intelligenceItemId?: string;
-};
+export type { ComposerLinkContext };
 
 export type ComposerKind = "CALL" | "MEETING" | "TASK" | "EMAIL" | "DEADLINE";
 
 /** Round 2 section 4 composer: Call/Meeting/Email can be logged as already done (an Activity) or left scheduled (a Task); Task/Deadline are always scheduled. */
 const ACTIVITY_TYPE_FOR: Partial<Record<ComposerKind, ActivityType>> = { CALL: "CALL", MEETING: "MEETING", EMAIL: "EMAIL" };
 const TASK_TYPE_FOR: Record<ComposerKind, TaskType> = { CALL: "CALL", MEETING: "MEETING", EMAIL: "EMAIL", TASK: "OTHER", DEADLINE: "OTHER" };
-
-function linkInclude(link: ComposerLinkContext, personId?: string | null) {
-  return {
-    organizations: link.organizationId ? { create: [{ organizationId: link.organizationId }] } : undefined,
-    people: personId ? { create: [{ personId }] } : undefined,
-    opportunities: link.opportunityId ? { create: [{ opportunityId: link.opportunityId }] } : undefined,
-    mandates: link.mandateId ? { create: [{ mandateId: link.mandateId }] } : undefined,
-    candidateProcesses: link.candidateProcessId ? { create: [{ candidateProcessId: link.candidateProcessId }] } : undefined,
-    intelligenceItems: link.intelligenceItemId ? { create: [{ intelligenceItemId: link.intelligenceItemId }] } : undefined,
-  };
-}
 
 function relatedRecord(link: ComposerLinkContext): { relatedRecordType?: RelatedRecordType; relatedRecordId?: string } {
   if (link.mandateId) return { relatedRecordType: "MANDATE", relatedRecordId: link.mandateId };
