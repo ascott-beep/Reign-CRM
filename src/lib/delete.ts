@@ -100,7 +100,7 @@ async function mandateImpact(id: string, workspaceId: string): Promise<DeleteImp
 async function opportunityImpact(id: string, workspaceId: string): Promise<DeleteImpact> {
   const opportunity = await prisma.opportunity.findFirstOrThrow({
     where: { id, workspaceId },
-    include: { hiringOrganization: { select: { name: true } }, wonMandate: { select: { id: true, reference: true } } },
+    include: { hiringOrganization: { select: { name: true } }, mandates: { select: { id: true, reference: true } } },
   });
   const [openTaskCount, documentCount] = await Promise.all([
     prisma.taskOpportunity.count({ where: { opportunityId: id, task: { status: { in: ["TODO", "IN_PROGRESS"] } } } }),
@@ -108,9 +108,9 @@ async function opportunityImpact(id: string, workspaceId: string): Promise<Delet
   ]);
 
   const blocked: BlockedInfo | null =
-    opportunity.stage === "WON" && opportunity.wonMandate
+    opportunity.stage === "WON" && opportunity.mandates.length > 0
       ? {
-          message: `This opportunity is marked Won and has a live mandate (${opportunity.wonMandate.reference}). Deleting it would break that link and take it out of win/loss reporting.`,
+          message: `This opportunity is marked Won and has a live mandate${opportunity.mandates.length === 1 ? "" : "s"} (${opportunity.mandates.map((m) => m.reference).join(", ")}). Deleting it would break that link and take it out of win/loss reporting.`,
           alternativeLabel: "Edit opportunity",
           alternativeHref: `/opportunities/${id}/edit`,
         }

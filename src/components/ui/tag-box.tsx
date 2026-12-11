@@ -19,12 +19,14 @@ export function TagBox({
   onChange,
   placeholder = "Add",
   allowCustom = false,
+  autoFocus = false,
 }: {
   options: readonly Option[];
   value: string[];
   onChange: (value: string[]) => void;
   placeholder?: string;
   allowCustom?: boolean;
+  autoFocus?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -78,6 +80,7 @@ export function TagBox({
           onBlur={() => setTimeout(() => setOpen(false), 150)}
           onKeyDown={onKeyDown}
           placeholder={value.length === 0 ? placeholder : ""}
+          autoFocus={autoFocus}
           className="h-7 min-w-[100px] flex-1 bg-transparent px-1 text-[13px] outline-none placeholder:text-[var(--color-ink-subtle)]"
         />
       </div>

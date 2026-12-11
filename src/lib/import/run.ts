@@ -364,7 +364,8 @@ async function processOpportunity(workspaceId: string, userId: string, fields: R
 
   const orgRow = await prisma.organization.findUniqueOrThrow({ where: { id: org.id }, select: { name: true } });
   const companyName = portfolioCompanyId ? (await prisma.organization.findUnique({ where: { id: portfolioCompanyId }, select: { name: true } }))?.name ?? orgRow.name : orgRow.name;
-  const name = fields.name || (fields.potentialRoleTitle ? `${companyName} · ${fields.potentialRoleTitle}` : companyName);
+  // Round 11 Pack C review (item 8): "Role at Company", matching opportunityDisplayName() in opportunities/actions.ts.
+  const name = fields.name || (fields.potentialRoleTitle ? `${fields.potentialRoleTitle} at ${companyName}` : companyName);
 
   const created = await prisma.opportunity.create({
     data: {

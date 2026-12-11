@@ -43,6 +43,25 @@ export async function ensureChangeNotifications(connection: MailboxConnection) {
   }
 }
 
+/**
+ * Round 11 Pack C review (item 18): never show the raw error text on the
+ * Connections page -- one short plain line instead, matched against the
+ * handful of failures that actually happen (an API switched off in Google
+ * Cloud, a token that needs reconnecting, a rate limit), falling back to a
+ * generic line for anything else. The raw error is still logged server-side
+ * for diagnosis.
+ */
+function friendlySyncErrorMessage(kind: "email" | "calendar", error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  console.error(`[mailbox-sync:${kind}] sync failed:`, error);
+  const label = kind === "email" ? "Email sync" : "Calendar sync";
+  if (/calendar api.*(disabled|has not been used)/i.test(raw)) return `${label} failed: Google Calendar API is switched off in Google Cloud.`;
+  if (/gmail api.*(disabled|has not been used)/i.test(raw)) return `${label} failed: Gmail API is switched off in Google Cloud.`;
+  if (/invalid_grant|unauthorized|401|invalid credentials|token.*expired/i.test(raw)) return `${label} failed: this account needs reconnecting.`;
+  if (/429|rate limit|quota/i.test(raw)) return `${label} failed: too many requests right now -- it will retry automatically.`;
+  return `${label} failed. Try reconnecting this account if this keeps happening.`;
+}
+
 function isInternal(address: string) {
   return address.toLowerCase().endsWith(`@${INTERNAL_EMAIL_DOMAIN}`);
 }
@@ -233,24 +252,33 @@ export async function syncMailboxCalendar(connection: MailboxConnection, workspa
     synced += 1;
   }
 
-  await prisma.mailboxConnection.update({ where: { id: connection.id }, data: { calendarSyncCursor: nextCursor || connection.calendarSyncCursor, lastCalendarSyncAt: new Date(), status: "ACTIVE", lastErrorMessage: null } });
+  await prisma.mailboxConnection.update({ where: { id: connection.id }, data: { calendarSyncCursor: nextCursor || connection.calendarSyncCursor, lastCalendarSyncAt: new Date(), calendarStatus: "ACTIVE", calendarLastErrorMessage: null } });
   return { synced };
 }
 
-/** The polling fallback (and webhook handlers) call this for one connection; errors are recorded on the connection rather than thrown, so one broken mailbox doesn't stop the batch. */
+/**
+ * The polling fallback (and webhook handlers) call this for one connection;
+ * errors are recorded on the connection rather than thrown, so one broken
+ * mailbox doesn't stop the batch. Round 11 Pack C review (item 18): email
+ * and calendar are synced and failed independently -- a broken calendar
+ * (e.g. the Calendar API switched off in Google Cloud) must never stop
+ * email from syncing, or mark email as needing attention too.
+ */
 export async function syncMailboxConnection(connectionId: string) {
   const connection = await prisma.mailboxConnection.findUniqueOrThrow({ where: { id: connectionId }, include: { user: { select: { workspaceId: true } } } });
   if (connection.status === "DISCONNECTED") return;
 
-  try {
-    const emailResult = await syncMailboxEmail(connection, connection.user.workspaceId);
-    const calendarResult = await syncMailboxCalendar(connection, connection.user.workspaceId);
-    return { emailSynced: emailResult.synced, calendarSynced: calendarResult.synced };
-  } catch (error) {
-    await prisma.mailboxConnection.update({
-      where: { id: connectionId },
-      data: { status: "ERROR", lastErrorMessage: error instanceof Error ? error.message : String(error) },
-    });
-    throw error;
-  }
+  const [emailOutcome, calendarOutcome] = await Promise.all([
+    syncMailboxEmail(connection, connection.user.workspaceId).catch(async (error) => {
+      await prisma.mailboxConnection.update({ where: { id: connectionId }, data: { status: "ERROR", lastErrorMessage: friendlySyncErrorMessage("email", error) } });
+      return null;
+    }),
+    syncMailboxCalendar(connection, connection.user.workspaceId).catch(async (error) => {
+      await prisma.mailboxConnection.update({ where: { id: connectionId }, data: { calendarStatus: "ERROR", calendarLastErrorMessage: friendlySyncErrorMessage("calendar", error) } });
+      return null;
+    }),
+  ]);
+
+  if (!emailOutcome && !calendarOutcome) throw new Error("Both email and calendar sync failed -- see the connection's own error messages.");
+  return { emailSynced: emailOutcome?.synced ?? 0, calendarSynced: calendarOutcome?.synced ?? 0 };
 }

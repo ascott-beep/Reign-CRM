@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArchiveRestore, Phone } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { requireUser, canViewAuditLog, canMergeRecords, canMutate } from "@/lib/permissions";
+import { requireUser, canMergeRecords, canMutate } from "@/lib/permissions";
 import { findPersonDuplicates } from "@/lib/duplicates";
 import { EmptyState } from "@/components/shell/states";
 import { restoreRecordAction } from "@/lib/delete-actions";
@@ -117,7 +117,7 @@ function searchStatus(stage: string, mandateStatus: string): { label: string } {
   if (stage === "QUALIFIED") return { label: "Qualified" };
   if (stage === "SUBMITTED") return { label: "Submitted" };
   if (stage === "CLIENT_REVIEW" || stage === "FIRST_INTERVIEW" || stage === "FURTHER_INTERVIEW" || stage === "FINAL_INTERVIEW") {
-    return { label: "Client interviews" };
+    return { label: "Interviews" };
   }
   if (stage === "OFFER") return { label: "Offer out" };
   return { label: "On hold" };
@@ -143,7 +143,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
   });
   if (!person) notFound();
 
-  const [timeline, processes, documents, auditLogs, users, liveMandatesRaw, contactMandates, contactOpportunities] = await Promise.all([
+  const [timeline, processes, documents, users, liveMandatesRaw, contactMandates, contactOpportunities] = await Promise.all([
     getPersonTimeline(person.id, user.id, user.role),
     prisma.candidateProcess.findMany({
       where: { candidatePersonId: person.id },
@@ -151,9 +151,6 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
       orderBy: { updatedAt: "desc" },
     }),
     prisma.documentPerson.findMany({ where: { personId: person.id }, include: { document: true } }),
-    canViewAuditLog(user.role)
-      ? prisma.auditLog.findMany({ where: { entityType: "Person", entityId: person.id }, include: { actor: true }, orderBy: { timestamp: "desc" }, take: 50 })
-      : Promise.resolve([]),
     prisma.user.findMany({ where: { workspaceId: user.workspaceId, active: true }, select: { id: true, firstName: true, lastName: true } }),
     prisma.mandate.findMany({
       where: { workspaceId: user.workspaceId, archivedAt: null, status: { in: [...LIVE_MANDATE_STATUSES] } },
@@ -433,47 +430,6 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
     </>
   );
 
-  const auditTabContent = (
-    <>
-      {isCandidate && candidateProfile ? (
-        <div>
-          <h2 className="m-0 mb-2 text-base font-medium">Consent</h2>
-          <Card>
-            <CardContent className="flex items-center justify-between p-4">
-              <div>
-                <p className="text-[13.5px]">
-                  {label(candidateProfile.consentStatus)} · {label(candidateProfile.legalBasis)}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      ) : null}
-      {auditLogs.length === 0 ? (
-        <EmptyState title="No audit history" />
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Action</TableHead>
-              <TableHead>Actor</TableHead>
-              <TableHead>Timestamp</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {auditLogs.map((a) => (
-              <TableRow key={a.id}>
-                <TableCell>{label(a.action)}</TableCell>
-                <TableCell>{a.actor ? `${a.actor.firstName} ${a.actor.lastName}` : "System"}</TableCell>
-                <TableCell>{formatDateTime(a.timestamp)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </>
-  );
-
   const asideContent = (
     <>
       {isCandidate ? <CvCard personId={person.id} personName={`${person.firstName} ${person.lastName}`} firstName={person.firstName} cv={cvCardData} aiConfigured={aiConfigured} /> : null}
@@ -680,14 +636,12 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
           ...(isClientContact ? [{ value: "opportunities", label: "Opportunities and mandates" }] : []),
           { value: "timeline", label: "Timeline" },
           { value: "documents", label: isCandidate ? "CV and documents" : "Documents" },
-          ...(canViewAuditLog(user.role) ? [{ value: "audit", label: "Audit" }] : []),
         ]}
         contents={{
           ...(isCandidate ? { searches: searchesTabContent } : {}),
           ...(isClientContact ? { opportunities: opportunitiesTabContent } : {}),
           timeline: timelineTabContent,
           documents: documentsTabContent,
-          ...(canViewAuditLog(user.role) ? { audit: auditTabContent } : {}),
         }}
         aside={asideContent}
       />

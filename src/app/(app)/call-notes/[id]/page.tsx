@@ -3,15 +3,9 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/permissions";
 import { isAiConfigured } from "@/lib/ai-config";
-import { formatDateTime, isTodayInLondon, isYesterdayInLondon, formatTime } from "@/lib/datetime";
 import { Button } from "@/components/ui/button";
 import { CallReviewClient } from "../review-client";
-
-function friendlyDateTime(date: Date): string {
-  if (isTodayInLondon(date)) return `Today, ${formatTime(date)}`;
-  if (isYesterdayInLondon(date)) return `Yesterday, ${formatTime(date)}`;
-  return formatDateTime(date);
-}
+import { buildCallDisplayMeta } from "../call-review-meta";
 
 export default async function CallNoteReviewPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -37,25 +31,17 @@ export default async function CallNoteReviewPage({ params }: { params: Promise<{
     );
   }
 
-  const [withPeople, opportunity, mandate] = await Promise.all([
-    draft.withPersonIds.length > 0 ? prisma.person.findMany({ where: { id: { in: draft.withPersonIds } }, select: { id: true, firstName: true, lastName: true } }) : Promise.resolve([]),
-    draft.opportunityId ? prisma.opportunity.findUnique({ where: { id: draft.opportunityId }, include: { hiringOrganization: true } }) : Promise.resolve(null),
-    draft.mandateId ? prisma.mandate.findUnique({ where: { id: draft.mandateId }, include: { hiringOrganization: true } }) : Promise.resolve(null),
+  const [{ recordLabel, metaLine, isClientCall }, opportunity, mandate, withPeople] = await Promise.all([
+    buildCallDisplayMeta({
+      recordContext: { personId: draft.personId, opportunityId: draft.opportunityId, mandateId: draft.mandateId },
+      withPersonIds: draft.withPersonIds,
+      occurredAt: draft.occurredAt,
+      currentUserFullName: `${user.firstName} ${user.lastName}`,
+    }),
+    draft.opportunityId ? prisma.opportunity.findUnique({ where: { id: draft.opportunityId }, select: { id: true } }) : Promise.resolve(null),
+    draft.mandateId ? prisma.mandate.findUnique({ where: { id: draft.mandateId }, select: { id: true } }) : Promise.resolve(null),
+    draft.withPersonIds.length > 0 ? prisma.person.findMany({ where: { id: { in: draft.withPersonIds } }, select: { id: true } }) : Promise.resolve([]),
   ]);
-
-  const isClientCall = Boolean(opportunity || mandate);
-  const recordLabel = opportunity
-    ? `${opportunity.potentialRoleTitle ?? opportunity.name}`
-    : mandate
-      ? mandate.title
-      : withPeople.map((p) => `${p.firstName} ${p.lastName}`).join(", ") || "this call";
-
-  const orgLine = opportunity ? `${opportunity.hiringOrganization.name} · ${opportunity.potentialRoleTitle ?? opportunity.name}` : mandate ? `${mandate.hiringOrganization.name} · ${mandate.title}` : null;
-  const durationLabel = "";
-  const metaParts = isClientCall
-    ? [orgLine, friendlyDateTime(draft.occurredAt), durationLabel]
-    : [friendlyDateTime(draft.occurredAt), durationLabel, `${user.firstName} ${user.lastName}`];
-  const metaLine = metaParts.filter(Boolean).join(" · ");
 
   const summary = JSON.parse(draft.summaryJson || "{}");
   const rows = JSON.parse(draft.suggestionsJson || "[]");

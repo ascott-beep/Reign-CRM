@@ -52,14 +52,25 @@ export async function listMessagesDelta(connection: MailboxConnection): Promise<
   return { messages, nextCursor };
 }
 
-export async function sendMail(connection: MailboxConnection, input: { to: string; subject: string; body: string; inReplyToInternetMessageId?: string }): Promise<string> {
+export type OutgoingAttachment = { filename: string; mimeType: string; data: string };
+
+/** C6: "To" takes several addresses now, plus optional Cc/Bcc and file attachments (sent as Graph's own fileAttachment objects, each already base64). */
+export async function sendMail(
+  connection: MailboxConnection,
+  input: { to: string[]; cc?: string[]; bcc?: string[]; subject: string; body: string; attachments?: OutgoingAttachment[]; inReplyToInternetMessageId?: string },
+): Promise<string> {
   await graphFetch(connection, "/me/sendMail", {
     method: "POST",
     body: JSON.stringify({
       message: {
         subject: input.subject,
         body: { contentType: "Text", content: input.body },
-        toRecipients: [{ emailAddress: { address: input.to } }],
+        toRecipients: input.to.map((address) => ({ emailAddress: { address } })),
+        ccRecipients: input.cc?.length ? input.cc.map((address) => ({ emailAddress: { address } })) : undefined,
+        bccRecipients: input.bcc?.length ? input.bcc.map((address) => ({ emailAddress: { address } })) : undefined,
+        attachments: input.attachments?.length
+          ? input.attachments.map((a) => ({ "@odata.type": "#microsoft.graph.fileAttachment", name: a.filename, contentType: a.mimeType, contentBytes: a.data }))
+          : undefined,
       },
       saveToSentItems: true,
     }),

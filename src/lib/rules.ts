@@ -93,7 +93,8 @@ export function candidatePlainStatus(stage: CandidateProcessStage): { label: str
 // manual stage, used only while there are no candidates yet).
 // ---------------------------------------------------------------------------
 
-export const CANDIDATE_BOARD_COLUMNS = ["Longlist", "Approached", "Interested", "Shortlist", "Client interviews", "Offer", "Placed"] as const;
+// Round 11 Pack C (C10): "Client interviews" renamed to "Interviews" everywhere it appears.
+export const CANDIDATE_BOARD_COLUMNS = ["Longlist", "Approached", "Interested", "Shortlist", "Interviews", "Offer", "Placed"] as const;
 export type CandidateBoardColumn = (typeof CANDIDATE_BOARD_COLUMNS)[number];
 
 /** Null for a stage shown in the collapsed "Not progressed"/"Withdrawn" list under the board instead of a column. */
@@ -114,7 +115,7 @@ export function candidateBoardColumn(stage: CandidateProcessStage): CandidateBoa
     case "FIRST_INTERVIEW":
     case "FURTHER_INTERVIEW":
     case "FINAL_INTERVIEW":
-      return "Client interviews";
+      return "Interviews";
     case "OFFER":
       return "Offer";
     case "PLACED":
@@ -171,7 +172,7 @@ const CANDIDATE_TO_MANDATE_BOARD_COLUMN: Record<CandidateBoardColumn, MandateLiv
   Approached: "Searching",
   Interested: "Searching",
   Shortlist: "Shortlist",
-  "Client interviews": "Interviews",
+  Interviews: "Interviews",
   Offer: "Offer",
   Placed: "Offer",
 };
@@ -199,14 +200,8 @@ export function mandateBoardColumn(candidateStages: CandidateProcessStage[]): Ma
 export function mandateBoardCardLine(candidateStages: CandidateProcessStage[]): string {
   const visible = candidateStages.filter((s) => !isCandidateHidden(s));
   if (visible.length === 0) return "No candidates yet";
-  const column = mandateBoardColumn(candidateStages);
-  if (column === "Offer") {
-    const atOffer = visible.filter((s) => {
-      const c = candidateBoardColumn(s);
-      return c ? CANDIDATE_TO_MANDATE_BOARD_COLUMN[c] === column : false;
-    }).length;
-    return `${atOffer} at offer`;
-  }
+  // Round 11 Pack C review (item 11): always the candidate count -- never a
+  // column-specific wording like "N at offer".
   return `${visible.length} candidate${visible.length === 1 ? "" : "s"}`;
 }
 
@@ -369,7 +364,7 @@ export const OPPORTUNITY_STAGE_BAR_LABELS: Record<(typeof OPPORTUNITY_STAGE_BAR_
 /** Round 6 Q5 (R6 screen 04): "Medium · 50%" next to Key facts' Chance row — the band name plus the live percentage, which can differ from the three seeded bands when an admin has set a custom probability override. */
 export function chanceOfWinningLabel(probability: number): string {
   const band = probability <= 35 ? "Low" : probability >= 65 ? "High" : "Medium";
-  return `${band} · ${probability}%`;
+  return `${band}, ${probability}%`;
 }
 
 /** Step number (1–7). Lost/On hold fall back to the last open stage reached, from the history. */
@@ -515,10 +510,31 @@ export const MANDATE_STAGE_BAR_LABELS: Record<(typeof MANDATE_STAGE_BAR_STEPS)[n
   FILLED: "Filled",
 };
 
+/**
+ * Round 11 Pack C (C4): the stage bar's own 7th circle reads "Placed" (matching the candidate
+ * board's last column), distinct from MANDATE_STAGE_BAR_LABELS/mandateStatusLabel above, which
+ * stay "Filled" everywhere a mandate's status is named as a word (lists, search, the Mandates
+ * list's own Outcome column, which the brief names "Filled or Cancelled" directly).
+ */
+export const MANDATE_STAGE_BAR_STEP_LABELS: Record<(typeof MANDATE_STAGE_BAR_STEPS)[number], string> = {
+  ...MANDATE_STAGE_BAR_LABELS,
+  FILLED: "Placed",
+};
+
 /** Step number (1–7) for a mandate's status on the record page's stage bar. On hold/Cancelled show at their last active step. */
 export function mandateStageBarStep(status: MandateStatus): number {
   const index = (MANDATE_STAGE_BAR_STEPS as readonly MandateStatus[]).indexOf(status);
   return index >= 0 ? index + 1 : 1;
+}
+
+/**
+ * Round 11 Pack C (C4): the 0-based "current step" index the new shared
+ * StageBar component takes -- MANDATE_STAGE_BAR_STEPS.length (every step
+ * complete, including Placed) once the mandate is filled, otherwise the
+ * stage worked out from the candidates (mandateStageBarStep) minus one.
+ */
+export function mandateStageBarCurrentIndex(status: MandateStatus): number {
+  return status === "FILLED" ? MANDATE_STAGE_BAR_STEPS.length : mandateStageBarStep(status) - 1;
 }
 
 /**

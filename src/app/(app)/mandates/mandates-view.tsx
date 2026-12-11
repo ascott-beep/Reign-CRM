@@ -1,96 +1,83 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { LayoutGrid, List as ListIcon, ChevronDown, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { LayoutGrid, List as ListIcon } from "lucide-react";
 import { LinkSegmentedToggle } from "@/components/ui/segmented-toggle";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { DeskPicker, type DeskOption } from "@/components/shell/desk-picker";
-import { PracticeFilter } from "@/components/ui/practice-filter";
-import type { Practice } from "@/lib/practices";
 import { cn } from "@/lib/utils";
 import { MandateBoard, type BoardMandate } from "./mandate-board";
-import { MandatesList, type MandateListRow } from "./mandates-list";
+import { LiveMandatesList, ClosedMandatesList, type LiveMandateListRow, type ClosedMandateListRow } from "./mandates-list";
 
-export type ClosedMandate = { id: string; title: string; organizationName: string; status: string };
+/** Round 11 Pack C (C10): Live/Closed segmented toggle, the same shape as Board/List but local state, not a link -- only shown in List view, beside it. */
+function LiveClosedToggle({ value, onChange, liveCount, closedCount }: { value: "live" | "closed"; onChange: (v: "live" | "closed") => void; liveCount: number; closedCount: number }) {
+  return (
+    <div role="radiogroup" aria-label="Live or closed" className="inline-flex overflow-hidden rounded-md border border-[var(--color-line)]">
+      {(["live", "closed"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          onClick={() => onChange(v)}
+          className={cn(
+            "flex h-9 items-center gap-1.5 px-[14px] text-[13px] font-medium transition-colors",
+            value === v ? "bg-[var(--color-navy)] text-[var(--color-navy-ink)]" : "bg-[var(--color-card)] text-[var(--color-ink)] hover:bg-[var(--color-active)]",
+          )}
+        >
+          {v === "live" ? "Live" : "Closed"} <span className={value === v ? "text-[var(--color-navy-ink)] opacity-70" : "text-[var(--color-muted)]"}>{v === "live" ? liveCount : closedCount}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function MandatesView({
   display,
   liveMandates,
-  closedMandates,
-  listRows,
+  liveListRows,
+  closedListRows,
   deskOptions,
   deskValue,
-  practiceFilter,
+  displayCurrency,
+  ratesToGbp,
 }: {
   display: "board" | "list";
   liveMandates: BoardMandate[];
-  closedMandates: ClosedMandate[];
-  listRows: MandateListRow[];
+  liveListRows: LiveMandateListRow[];
+  closedListRows: ClosedMandateListRow[];
   deskOptions: DeskOption[];
   deskValue: string;
-  practiceFilter: Practice | undefined;
+  displayCurrency: string;
+  ratesToGbp: Record<string, number>;
 }) {
-  const [closedOpen, setClosedOpen] = useState(false);
+  const [liveClosed, setLiveClosed] = useState<"live" | "closed">("live");
 
   return (
     <div className="flex flex-1 flex-col gap-4">
       <div data-toolbar className="flex flex-wrap items-center justify-between gap-3">
-        <LinkSegmentedToggle
-          name="Board or list"
-          value={display}
-          options={[
-            { value: "board", label: "Board", icon: LayoutGrid, href: "?display=board" },
-            { value: "list", label: "List", icon: ListIcon, href: "?display=list" },
-          ]}
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          <LinkSegmentedToggle
+            name="Board or list"
+            value={display}
+            options={[
+              { value: "board", label: "Board", icon: LayoutGrid, href: "?display=board" },
+              { value: "list", label: "List", icon: ListIcon, href: "?display=list" },
+            ]}
+          />
+          {display === "list" ? <LiveClosedToggle value={liveClosed} onChange={setLiveClosed} liveCount={liveListRows.length} closedCount={closedListRows.length} /> : null}
+        </div>
         <div className="flex flex-1 flex-wrap items-center justify-end gap-2.5">
-          <button
-            type="button"
-            onClick={() => setClosedOpen((v) => !v)}
-            className="flex h-9 items-center gap-1.5 rounded-md border border-[var(--color-line)] bg-[var(--color-card)] px-[14px] text-[13px] text-[var(--color-ink)]"
-          >
-            Closed <span className="text-[var(--color-muted)]">{closedMandates.length}</span>
-            <ChevronDown className="h-3.5 w-3.5 text-[var(--color-muted)]" />
-          </button>
           <DeskPicker options={deskOptions} initialValue={deskValue} />
-          <PracticeFilter value={practiceFilter} />
-          <Button asChild>
-            <Link href="/mandates/new">
-              <Plus className="h-[14px] w-[14px]" /> New mandate
-            </Link>
-          </Button>
         </div>
       </div>
 
-
-      {closedOpen ? (
-        <div className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)]">
-          {closedMandates.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-[var(--color-muted)]">No closed searches.</p>
-          ) : (
-            closedMandates.map((m, i) => (
-              <Link
-                key={m.id}
-                href={`/mandates/${m.id}`}
-                className={cn(
-                  "flex min-h-[46px] items-center justify-between gap-3 px-4 py-2 text-[var(--color-ink)] no-underline",
-                  i > 0 && "border-t border-[var(--color-line)]",
-                )}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm">{m.title}</span>
-                  <span className="block truncate text-xs text-[var(--color-muted)]">{m.organizationName}</span>
-                </span>
-                <StatusBadge value={m.status} />
-              </Link>
-            ))
-          )}
-        </div>
-      ) : null}
-
-      {display === "board" ? <MandateBoard mandates={liveMandates} /> : <MandatesList rows={listRows} />}
+      {display === "board" ? (
+        <MandateBoard mandates={liveMandates} displayCurrency={displayCurrency} ratesToGbp={ratesToGbp} />
+      ) : liveClosed === "live" ? (
+        <LiveMandatesList rows={liveListRows} />
+      ) : (
+        <ClosedMandatesList rows={closedListRows} />
+      )}
     </div>
   );
 }

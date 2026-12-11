@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { changeProcessStageAction } from "./candidate-process-actions";
 import { ProcessStageDialog, type ProcessStageDialogResult } from "./process-stage-dialog";
 import { ProcessDetailDialog } from "./process-detail-dialog";
+import { PlaceCandidateDialog } from "./place-candidate-dialog";
 import type { CandidateProcessStage } from "@prisma/client";
 
 export type BoardCandidate = {
@@ -39,7 +40,7 @@ const CANONICAL_STAGE_FOR_COLUMN: Record<CandidateBoardColumn, CandidateProcessS
   Approached: "CONTACTED",
   Interested: "INTERESTED",
   Shortlist: "SUBMITTED",
-  "Client interviews": "FIRST_INTERVIEW",
+  Interviews: "FIRST_INTERVIEW",
   Offer: "OFFER",
   Placed: "PLACED",
 };
@@ -82,7 +83,7 @@ function Card({ c, onOpenDetail }: { c: BoardCandidate; onOpenDetail: (id: strin
         <span className="line-clamp-2 text-[13.5px] font-medium leading-tight">{c.candidateName}</span>
         <CardMenu candidate={c} onOpenDetail={onOpenDetail} />
       </div>
-      <span className="truncate text-xs text-[var(--color-muted)]">{[c.candidateTitle, c.candidateCompany].filter(Boolean).join(" · ")}</span>
+      <span className="text-xs text-[var(--color-muted)]">{[c.candidateTitle, c.candidateCompany].filter(Boolean).join(" · ")}</span>
     </BoardCard>
   );
 }
@@ -170,6 +171,7 @@ export function CandidateBoard({ candidates }: { candidates: BoardCandidate[] })
   const [items, setItems] = useState(candidates);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [hiddenOpen, setHiddenOpen] = useState(false);
+  const [placeDialogId, setPlaceDialogId] = useState<string | null>(null);
 
   // Round 6 Part A item 4 (M1): `items` is only ever seeded from `candidates`
   // on first mount, so a candidate added after this board was first rendered
@@ -204,7 +206,14 @@ export function CandidateBoard({ candidates }: { candidates: BoardCandidate[] })
     const id = String(active.id);
     const toColumn = over.id as CandidateBoardColumn;
     const current = items.find((i) => i.id === id);
-    if (!current || candidateBoardColumn(current.stage) === toColumn || toColumn === "Placed") return;
+    if (!current || candidateBoardColumn(current.stage) === toColumn) return;
+    // C14: dropping onto Placed opens the Place candidate pop-up instead of
+    // moving the card straight away -- the move only happens once that form
+    // is saved (see the dialog's onDone below).
+    if (toColumn === "Placed") {
+      setPlaceDialogId(id);
+      return;
+    }
     const toStage = CANONICAL_STAGE_FOR_COLUMN[toColumn];
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, stage: toStage } : i)));
     changeProcessStageAction({ candidateProcessId: id, toStage }).catch(() => setItems(candidates));
@@ -264,6 +273,15 @@ export function CandidateBoard({ candidates }: { candidates: BoardCandidate[] })
       ) : null}
 
       <ProcessDetailDialog candidateProcessId={detailId} onClose={() => setDetailId(null)} />
+      <PlaceCandidateDialog
+        open={placeDialogId !== null}
+        candidateProcessId={placeDialogId}
+        onClose={() => setPlaceDialogId(null)}
+        onDone={() => {
+          setItems((prev) => prev.map((i) => (i.id === placeDialogId ? { ...i, stage: "PLACED" } : i)));
+          setPlaceDialogId(null);
+        }}
+      />
     </div>
   );
 }

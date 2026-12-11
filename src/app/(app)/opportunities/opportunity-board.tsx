@@ -2,113 +2,57 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { MoreHorizontal, Pencil } from "lucide-react";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { restrictToFirstScrollableAncestor } from "@dnd-kit/modifiers";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-} from "@/components/ui/dropdown-menu";
-import { formatMoney, formatConvertedMoney, convertedLabel } from "@/lib/utils";
+import { formatMoney, formatConvertedMoney, convertedLabel, initials } from "@/lib/utils";
 import { convertedTotal } from "@/lib/currency";
-import { OPEN_OPPORTUNITY_STAGES, OPPORTUNITY_STAGE_SHORT_LABEL, OPPORTUNITY_STAGE_BAR_LABELS } from "@/lib/rules";
+import { OPEN_OPPORTUNITY_STAGES, OPPORTUNITY_STAGE_BAR_LABELS } from "@/lib/rules";
 import { OPPORTUNITY_STAGE_PROBABILITY } from "@/lib/labels";
 import { BoardColumn } from "@/components/ui/board-column";
 import { BoardCard } from "@/components/ui/board-card";
 import { changeOpportunityStageAction } from "./actions";
-import { LostReasonDialog, type LostReasonResult } from "./lost-reason-dialog";
-import { CreateMandateDialog } from "./create-mandate-dialog";
 
 export type BoardOpportunity = {
   id: string;
-  /** Already "Company · Role" (round 6 Q1/Q2) — the same title the card, the record header and the Convert dialog all show. */
+  /** "Role at Company" (role) or "Company" (company) — the same title the record header and the Convert dialog use. Not shown directly on the card (see organizationName/roleTitles below). */
   name: string;
   stage: string;
+  kind: "COMPANY" | "ROLE";
   organizationName: string;
   potentialRoleTitle: string | null;
+  /** Company opportunity's own roles, in position order; empty for a role opportunity (which uses potentialRoleTitle instead). */
+  roleTitles: string[];
   estimatedFeeAmount: string | null;
   estimatedFeeCurrency: string | null;
   /** value × probability, pre-computed server-side (lib/rules.ts weightedOpportunityValue). */
   weightedValue: number;
   contactName: string | null;
   contactRole: string | null;
+  ownerName: string;
 };
 
-/** Round 6 Q4 (R6 screen 05): ⋯ menu on every card — Move to, Convert to mandate, Mark lost, Edit — so none of the three depends on a successful drag. */
-function CardMenu({
-  opp,
-  onMove,
-  onConvert,
-  onMarkLost,
-}: {
-  opp: BoardOpportunity;
-  onMove: (toStage: string) => void;
-  onConvert: () => void;
-  onMarkLost: () => void;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="Opportunity actions"
-          onClick={(e) => e.stopPropagation()}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--color-muted)] hover:bg-[var(--color-active)]"
-        >
-          <MoreHorizontal className="h-4 w-4" />
-        </button>
-      </DropdownMenuTrigger>
-      {/*
-        React replays a portaled element's events along the React tree, not the
-        DOM tree -- so without this, selecting any item here (Convert to mandate
-        above all, since it opens a dialog the stray click then lands behind)
-        also bubbles up to the card's own onClick and navigates to the record.
-      */}
-      <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>Move to</DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            {OPEN_OPPORTUNITY_STAGES.filter((s) => s !== opp.stage).map((s) => (
-              <DropdownMenuItem key={s} onSelect={() => onMove(s)}>
-                {OPPORTUNITY_STAGE_SHORT_LABEL[s]}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuItem onSelect={onConvert}>Convert to mandate</DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onMarkLost} className="text-[var(--color-warn)]">
-          Mark lost
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href={`/opportunities/${opp.id}/edit`}>
-            <Pencil className="h-3.5 w-3.5" /> Edit
-          </Link>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+/** Round 11 Pack C (C1): the role line under the company name — the role title for a role opportunity, "N roles" for 2+ on a company opportunity, the single role title for exactly 1, nothing for 0. */
+function roleLine(opp: BoardOpportunity): string | null {
+  if (opp.kind === "ROLE") return opp.potentialRoleTitle;
+  if (opp.roleTitles.length === 0) return null;
+  if (opp.roleTitles.length === 1) return opp.roleTitles[0]!;
+  return `${opp.roleTitles.length} roles`;
 }
 
 /**
- * R7 01: the role title and the company are two separate clamped lines
- * again (not the combined "Company · Role" opp.name string, which is kept
- * for the record page title, the Convert dialog, etc. — see BoardOpportunity
- * above), then the contact, then a footer row pinned to the card's bottom
- * with the fee on the left and the next-action dot on the right. Fixed
- * height, whatever the content, per the shared "every card is 128px" rule.
+ * Round 11 Pack C (C1): full rebuild to the new card -- company name first,
+ * then the role line, then the contact, then a divider with the fee on the
+ * left and the owner's initials on the right. No ⋯ menu and no dot; the
+ * whole card opens the opportunity, and every line wraps in full instead of
+ * clipping (BoardCard's minHeightPx is a minimum, not a fixed height).
  */
-function Card({ opp, onMove, onConvert, onMarkLost }: { opp: BoardOpportunity; onMove: (toStage: string) => void; onConvert: () => void; onMarkLost: () => void }) {
+function Card({ opp }: { opp: BoardOpportunity }) {
   const router = useRouter();
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: opp.id });
   const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`, zIndex: 20 } : undefined;
+  const [first, ...restName] = opp.ownerName.split(" ");
+  const ownerInitials = initials(first ?? "", restName.join(" "));
+  const role = roleLine(opp);
 
   function handleClick() {
     if (isDragging) return;
@@ -116,12 +60,6 @@ function Card({ opp, onMove, onConvert, onMarkLost }: { opp: BoardOpportunity; o
   }
 
   return (
-    // Round 6 Q4: select-none (part of the shared BoardCard shell) keeps a
-    // short, accidental mouse drag from highlighting the card's text instead
-    // of picking the card up — the activationConstraint distance below stops
-    // it registering as a drag at all, but without this the browser's own
-    // text selection can still kick in first and make a real drag feel like
-    // it "didn't work".
     <BoardCard
       ref={setNodeRef}
       style={style}
@@ -130,15 +68,22 @@ function Card({ opp, onMove, onConvert, onMarkLost }: { opp: BoardOpportunity; o
       onClick={handleClick}
       isDragging={isDragging}
       draggingClassName="shadow-[0_10px_28px_rgba(0,0,0,0.18)]"
-      footer={<span className="truncate">{formatMoney(opp.estimatedFeeAmount, opp.estimatedFeeCurrency)}</span>}
-      footerClassName="text-sm"
+      minHeightPx={168}
+      paddingClassName="p-3.5 pb-3"
+      roundedClassName="rounded-[8px]"
+      footer={
+        <>
+          <span>{opp.estimatedFeeAmount ? formatMoney(opp.estimatedFeeAmount, opp.estimatedFeeCurrency) : null}</span>
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-chip)] text-[10px] font-semibold text-[var(--color-ink2)]">
+            {ownerInitials}
+          </span>
+        </>
+      }
+      footerClassName="text-[13px] text-[var(--color-ink2)]"
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="line-clamp-2 text-[14.5px] font-medium leading-tight">{opp.potentialRoleTitle ?? opp.name}</span>
-        <CardMenu opp={opp} onMove={onMove} onConvert={onConvert} onMarkLost={onMarkLost} />
-      </div>
-      <span className="truncate text-[13px] leading-tight text-[var(--color-muted)]">{opp.organizationName}</span>
-      {opp.contactName ? <span className="truncate text-[13px] leading-tight text-[var(--color-muted)]">{opp.contactName}</span> : null}
+      <span className="text-[13.5px] font-medium leading-tight">{opp.organizationName}</span>
+      {role ? <span className="text-[12.5px] leading-tight text-[var(--color-ink2)]">{role}</span> : null}
+      {opp.contactName ? <span className="text-[12.5px] leading-tight text-[var(--color-muted)]">{opp.contactName}</span> : null}
     </BoardCard>
   );
 }
@@ -152,10 +97,7 @@ export function OpportunityBoard({
   displayCurrency: string;
   ratesToGbp: Record<string, number>;
 }) {
-  const router = useRouter();
   const [items, setItems] = useState(initialOpportunities);
-  const [pendingLost, setPendingLost] = useState<string | null>(null);
-  const [pendingConvert, setPendingConvert] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Round 6 Q4: the same activationConstraint pattern as the Mandates candidate
   // board (candidate-board.tsx) — a few pixels of pointer movement are needed
@@ -168,7 +110,7 @@ export function OpportunityBoard({
     return grouped;
   }, [items]);
 
-  function applyMove(id: string, toStage: string, extra?: Record<string, unknown>) {
+  function applyMove(id: string, toStage: string) {
     // Round 9 bug 2: weightedValue is pre-computed server-side from the fee and
     // the stage's probability, so moving a card client-side has to recompute it
     // for the new stage too -- otherwise it keeps contributing its old stage's
@@ -181,7 +123,7 @@ export function OpportunityBoard({
           : i,
       ),
     );
-    changeOpportunityStageAction({ opportunityId: id, toStage, ...extra }).catch((e) => {
+    changeOpportunityStageAction({ opportunityId: id, toStage }).catch((e) => {
       setError(e instanceof Error ? e.message : "Failed to move opportunity.");
       setItems(initialOpportunities);
     });
@@ -199,9 +141,6 @@ export function OpportunityBoard({
     if (!current || current.stage === toStage) return;
     applyMove(id, toStage);
   }
-
-  const pendingLostOpp = items.find((i) => i.id === pendingLost);
-  const pendingConvertOpp = items.find((i) => i.id === pendingConvert);
 
   return (
     <div className="flex flex-1 flex-col">
@@ -223,10 +162,7 @@ export function OpportunityBoard({
           overflow-x-auto takes over rather than squashing columns thinner
           than that.
         */}
-        <div
-          className="grid flex-1 grid-cols-[repeat(6,minmax(170px,1fr))] items-stretch gap-2 overflow-x-auto xl:grid-cols-6"
-          style={{ minHeight: 420 }}
-        >
+        <div className="grid flex-1 grid-cols-[repeat(6,minmax(170px,1fr))] items-start gap-2 overflow-x-auto xl:grid-cols-6">
           {OPEN_OPPORTUNITY_STAGES.map((stage) => {
             const stageItems = columns[stage] ?? [];
             // Round 6 Q2: totals convert into the workspace's own default currency —
@@ -237,41 +173,10 @@ export function OpportunityBoard({
               displayCurrency,
               ratesToGbp,
             );
-            return (
-              <ColumnShell
-                key={stage}
-                stage={stage}
-                items={stageItems}
-                weighted={weighted}
-                approx={approx}
-                displayCurrency={displayCurrency}
-                onMove={(id, toStage) => applyMove(id, toStage)}
-                onConvert={setPendingConvert}
-                onMarkLost={setPendingLost}
-              />
-            );
+            return <ColumnShell key={stage} stage={stage} items={stageItems} weighted={weighted} approx={approx} displayCurrency={displayCurrency} />;
           })}
         </div>
       </DndContext>
-
-      <LostReasonDialog
-        open={pendingLostOpp !== undefined}
-        context={pendingLostOpp ? `${pendingLostOpp.name} · ${formatMoney(pendingLostOpp.estimatedFeeAmount, pendingLostOpp.estimatedFeeCurrency)}` : undefined}
-        onCancel={() => setPendingLost(null)}
-        onConfirm={(result: LostReasonResult) => {
-          if (pendingLost) applyMove(pendingLost, "LOST", result);
-          setPendingLost(null);
-        }}
-      />
-      <CreateMandateDialog
-        open={pendingConvert !== null}
-        opportunityId={pendingConvert}
-        context={pendingConvertOpp?.name}
-        onClose={() => {
-          setPendingConvert(null);
-          router.refresh();
-        }}
-      />
     </div>
   );
 }
@@ -282,18 +187,12 @@ function ColumnShell({
   weighted,
   approx,
   displayCurrency,
-  onMove,
-  onConvert,
-  onMarkLost,
 }: {
   stage: (typeof OPEN_OPPORTUNITY_STAGES)[number];
   items: BoardOpportunity[];
   weighted: number;
   approx: boolean;
   displayCurrency: string;
-  onMove: (id: string, toStage: string) => void;
-  onConvert: (id: string) => void;
-  onMarkLost: (id: string) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
   const probability = OPPORTUNITY_STAGE_PROBABILITY[stage] ?? 0;
@@ -304,21 +203,16 @@ function ColumnShell({
       isOver={isOver}
       header={
         <>
-          <span className="truncate text-[14px] font-medium">{OPPORTUNITY_STAGE_BAR_LABELS[stage as keyof typeof OPPORTUNITY_STAGE_BAR_LABELS]}</span>
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[13px] text-[var(--color-muted)]">{probability}% likely</span>
-            <span title={convertedLabel("Likely fees", approx, displayCurrency)} className="text-[13px] text-[var(--color-muted)]">
-              {formatConvertedMoney(weighted, approx, displayCurrency)}
-            </span>
+          <span className="truncate text-[13.5px] font-medium">{OPPORTUNITY_STAGE_BAR_LABELS[stage as keyof typeof OPPORTUNITY_STAGE_BAR_LABELS]}</span>
+          <div className="flex items-baseline justify-between gap-2 text-[12px] text-[var(--color-muted)]">
+            <span>{probability}% likely</span>
+            <span title={convertedLabel("Likely fees", approx, displayCurrency)}>{formatConvertedMoney(weighted, approx, displayCurrency)}</span>
           </div>
-          <span className="h-1 w-full overflow-hidden rounded-full bg-[var(--color-track)]">
-            <span className="block h-full rounded-full bg-[var(--color-navy)]" style={{ width: `${probability}%` }} />
-          </span>
         </>
       }
     >
       {items.map((o) => (
-        <Card key={o.id} opp={o} onMove={(toStage) => onMove(o.id, toStage)} onConvert={() => onConvert(o.id)} onMarkLost={() => onMarkLost(o.id)} />
+        <Card key={o.id} opp={o} />
       ))}
     </BoardColumn>
   );

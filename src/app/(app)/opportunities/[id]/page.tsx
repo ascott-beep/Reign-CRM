@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArchiveRestore, CheckCircle2, ArrowRight } from "lucide-react";
+import { ArchiveRestore, ArrowRight } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { requireUser, canViewAuditLog } from "@/lib/permissions";
+import { requireUser } from "@/lib/permissions";
 import { PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/shell/states";
 import { RecordViewTracker } from "@/components/shell/record-view-tracker";
@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { restoreRecordAction } from "@/lib/delete-actions";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { StageProgressBar } from "@/components/ui/stage-progress-bar";
+import { StageBar } from "@/components/ui/stage-bar";
 import { PersonHoverCard, OrganizationHoverCard, UserHoverCard } from "@/components/shell/entity-hover-card";
 import { NextUpCard } from "@/components/ui/next-up-card";
 import { HistoryWithFilters } from "@/components/ui/history-filters";
@@ -25,18 +25,17 @@ import {
   OPPORTUNITY_STAGE_BAR_LABELS,
   OPEN_OPPORTUNITY_STAGES,
   opportunityStageBarStep,
-  daysPerStage,
   opportunityProbability,
   chanceOfWinningLabel,
   mandateStatusLabel,
 } from "@/lib/rules";
-import { formatDate, formatAuditWhen } from "@/lib/datetime";
-import { describeAuditLog } from "@/lib/audit";
+import { formatDate } from "@/lib/datetime";
 import { UploadDocumentDialog } from "../../documents/upload-document-dialog";
 import { RecordTimelineCard } from "@/components/ui/record-timeline-card";
 import { OpportunityHeaderActions } from "../opportunity-header-actions";
 import { OpportunityStageBar } from "../opportunity-stage-bar";
 import { isAiConfigured } from "@/lib/ai-config";
+import { opportunityDisplayTitle } from "@/lib/opportunity-title";
 
 export default async function OpportunityDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -47,39 +46,45 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
     include: {
       hiringOrganization: true,
       portfolioCompany: true,
-      practiceArea: true,
       owner: true,
       createdBy: true,
       leadContactPerson: { include: { clientContactProfile: true } },
       sourcePerson: true,
       relatedFunds: { include: { organization: true } },
       stakeholders: { include: { person: true } },
-      wonMandate: true,
+      mandates: { orderBy: { createdAt: "asc" } },
+      roles: { orderBy: { position: "asc" } },
+      practices: { include: { practiceArea: true } },
     },
   });
   if (!opportunity) notFound();
 
-  const [timeline, documents, auditLogs, stageHistory, openTasks] = await Promise.all([
+  // Round 11 Pack C review (item 8): computed at read time, not trusted from
+  // the stored `name` column -- a role opportunity reads "Role at Company"
+  // regardless of how (or when) the record was created.
+  const displayTitle = opportunityDisplayTitle(opportunity);
+
+  const wonMandate = opportunity.mandates[0] ?? null;
+
+  const [timeline, documents, stageHistory, taskUsers, mailboxConnection] = await Promise.all([
     getOpportunityTimeline(opportunity.id, user.id, user.role),
     prisma.documentOpportunity.findMany({ where: { opportunityId: opportunity.id }, include: { document: true } }),
-    canViewAuditLog(user.role)
-      ? prisma.auditLog.findMany({ where: { entityType: "Opportunity", entityId: opportunity.id }, include: { actor: true }, orderBy: { timestamp: "desc" } })
-      : Promise.resolve([]),
     prisma.opportunityStageHistory.findMany({ where: { opportunityId: opportunity.id }, orderBy: { changedAt: "asc" } }),
-    prisma.task.findMany({
-      where: { opportunities: { some: { opportunityId: opportunity.id } }, status: { in: ["TODO", "IN_PROGRESS"] }, archivedAt: null },
-      include: { assignedUser: true },
-      orderBy: { dueDate: "asc" },
-    }),
+    prisma.user.findMany({ where: { workspaceId: user.workspaceId, active: true }, select: { id: true, firstName: true, lastName: true } }),
+    prisma.mailboxConnection.findFirst({ where: { userId: user.id, emailSyncEnabled: true, status: "ACTIVE" }, select: { emailAddress: true } }),
   ]);
 
+  const primaryNextTask = opportunity.primaryNextTaskId
+    ? await prisma.task.findUnique({ where: { id: opportunity.primaryNextTaskId }, include: { assignedUser: true } })
+    : null;
+
   const barStep = opportunityStageBarStep(opportunity.stage, stageHistory);
-  const days = daysPerStage(stageHistory.map((h) => ({ stage: h.toStage, at: h.changedAt })));
   // Round 6 Q5 (R6 screen 04): the design's header/Key facts layout (Client,
   // Contact in the header, Chance, etc) is for an open, unconverted
   // opportunity; Lost/On hold/already-converted keep their own existing
   // layout below, since no R6 screen covers those states.
-  const isOpenUnconverted = !opportunity.wonMandateId && (OPEN_OPPORTUNITY_STAGES as string[]).includes(opportunity.stage);
+  const isOpenUnconverted = !wonMandate && (OPEN_OPPORTUNITY_STAGES as string[]).includes(opportunity.stage);
+  const practiceNames = opportunity.practices.map((p) => p.practiceArea.name);
 
   // Section 4 composer "With" picker — the record's contacts.
   const composerPeople = [
@@ -87,6 +92,16 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
     ...opportunity.stakeholders
       .filter((s) => s.personId !== opportunity.leadContactPerson?.id)
       .map((s) => ({ id: s.personId, name: `${s.person.firstName} ${s.person.lastName}` })),
+  ];
+
+  // C6: same contacts, with an email address where there is one, for the New email pop-up's To/Cc/Bcc chips.
+  const emailPeople = [
+    ...(opportunity.leadContactPerson
+      ? [{ id: opportunity.leadContactPerson.id, name: `${opportunity.leadContactPerson.firstName} ${opportunity.leadContactPerson.lastName}`, email: opportunity.leadContactPerson.primaryEmail }]
+      : []),
+    ...opportunity.stakeholders
+      .filter((s) => s.personId !== opportunity.leadContactPerson?.id)
+      .map((s) => ({ id: s.personId, name: `${s.person.firstName} ${s.person.lastName}`, email: s.person.primaryEmail })),
   ];
 
   // Round 8 Part E "Add call notes": pre-filled "With" is the relevant people linked to the opportunity (lead contact + stakeholders, deduped).
@@ -99,12 +114,12 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
 
   return (
     <div>
-      <RecordViewTracker type="opportunity" id={opportunity.id} label={opportunity.name} meta={opportunity.hiringOrganization.name} href={`/opportunities/${opportunity.id}`} />
+      <RecordViewTracker type="opportunity" id={opportunity.id} label={displayTitle} meta={opportunity.hiringOrganization.name} href={`/opportunities/${opportunity.id}`} />
       <CreatedToast />
       <PageHeader
         title={
           <div className="flex items-center gap-2">
-            {opportunity.name}
+            {displayTitle}
             {/* Round 6 Q5: the stage bar (or, for Lost, the absence of one) already
                 says where an open opportunity stands — this badge is kept only for
                 Lost and On hold, which have no other visible status marker on this
@@ -114,26 +129,18 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
         }
         description={
           isOpenUnconverted ? (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <OrganizationHoverCard organizationId={opportunity.hiringOrganizationId} name={opportunity.hiringOrganization.name} typeLabel={label(opportunity.hiringOrganization.type)}>
-                <Link href={`/organisations/${opportunity.hiringOrganizationId}`} className="text-[var(--color-accent)]">
-                  {opportunity.hiringOrganization.name}
-                </Link>
-              </OrganizationHoverCard>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               {opportunity.leadContactPerson ? (
                 <PersonHoverCard personId={opportunity.leadContactPerson.id} firstName={opportunity.leadContactPerson.firstName} lastName={opportunity.leadContactPerson.lastName}>
-                  <span>
-                    Contact{" "}
-                    <Link href={`/people/${opportunity.leadContactPerson.id}`} className="text-[var(--color-accent)]">
-                      {opportunity.leadContactPerson.firstName} {opportunity.leadContactPerson.lastName}
-                    </Link>
-                    {opportunity.leadContactPerson.clientContactProfile?.roleAtFirm ? ` · ${label(opportunity.leadContactPerson.clientContactProfile.roleAtFirm)}` : ""}
-                  </span>
+                  <Link href={`/people/${opportunity.leadContactPerson.id}`} className="text-[var(--color-accent)]">
+                    {opportunity.leadContactPerson.firstName} {opportunity.leadContactPerson.lastName}
+                  </Link>
                 </PersonHoverCard>
               ) : null}
               {opportunity.estimatedFeeAmount ? (
                 <span>
-                  {formatMoney(opportunity.estimatedFeeAmount, opportunity.estimatedFeeCurrency)} · {opportunityProbability(opportunity)}%
+                  {opportunity.leadContactPerson ? "· " : ""}
+                  {formatMoney(opportunity.estimatedFeeAmount, opportunity.estimatedFeeCurrency)} · {chanceOfWinningLabel(opportunityProbability(opportunity))}
                 </span>
               ) : null}
             </div>
@@ -159,10 +166,10 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                 </>
               ) : null}
               <span>
-                {opportunity.wonMandateId && opportunity.wonMandate
-                  ? formatMoney(opportunity.wonMandate.fixedFeeAmount ?? opportunity.estimatedFeeAmount, opportunity.wonMandate.fixedFeeCurrency ?? opportunity.estimatedFeeCurrency)
+                {wonMandate
+                  ? formatMoney(wonMandate.fixedFeeAmount ?? opportunity.estimatedFeeAmount, wonMandate.fixedFeeCurrency ?? opportunity.estimatedFeeCurrency)
                   : formatMoney(opportunity.estimatedFeeAmount, opportunity.estimatedFeeCurrency)}{" "}
-                {opportunity.wonMandateId ? "agreed fee" : "estimated fee"}
+                {wonMandate ? "agreed fee" : "estimated fee"}
               </span>
               <UserHoverCard firstName={opportunity.owner.firstName} lastName={opportunity.owner.lastName}>
                 <span>Owner {opportunity.owner.firstName} {opportunity.owner.lastName}</span>
@@ -175,12 +182,12 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
             <OpportunityHeaderActions
               opportunityId={opportunity.id}
               currentStage={opportunity.stage}
-              context={`${opportunity.potentialRoleTitle ?? opportunity.name} · ${opportunity.hiringOrganization.name}${opportunity.estimatedFeeAmount ? ` · ${formatMoney(opportunity.estimatedFeeAmount, opportunity.estimatedFeeCurrency)}` : ""}`}
-              recordName={opportunity.name}
+              context={`${displayTitle}${opportunity.estimatedFeeAmount ? ` · ${formatMoney(opportunity.estimatedFeeAmount, opportunity.estimatedFeeCurrency)}` : ""}`}
+              recordName={displayTitle}
               editHref={`/opportunities/${opportunity.id}/edit`}
               listHref="/opportunities"
               isAdmin={user.role === "ADMIN"}
-              locked={Boolean(opportunity.wonMandateId)}
+              locked={Boolean(wonMandate)}
               withPeopleDefault={callNotesWithPeopleDefault}
               allPeople={allPeopleOptions}
               aiConfigured={aiConfigured}
@@ -196,19 +203,16 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
         }
       />
 
-      {opportunity.wonMandateId && opportunity.wonMandate ? (
+      {wonMandate ? (
         <div className="mb-4 flex items-center justify-between gap-4 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-chip)] px-5 py-3.5">
-          <div className="flex items-center gap-3">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--color-ink2)]" />
-            <div>
-              <p className="text-sm font-medium text-[var(--color-ink)]">
-                Won on {opportunity.closedAt ? formatDate(opportunity.closedAt) : formatDate(opportunity.wonMandate.createdAt)} · now a live search
-              </p>
-              <p className="text-xs text-[var(--color-ink-subtle)]">Contacts, notes, files and activity history moved to the mandate. Stage changes are locked.</p>
-            </div>
+          <div>
+            <p className="text-sm font-medium text-[var(--color-ink)]">
+              Won on {opportunity.closedAt ? formatDate(opportunity.closedAt) : formatDate(wonMandate.createdAt)} · now a live search
+            </p>
+            <p className="text-xs text-[var(--color-ink-subtle)]">Contacts, notes, files and activity history moved to the mandate. Stage changes are locked.</p>
           </div>
           <Button asChild>
-            <Link href={`/mandates/${opportunity.wonMandate.id}`}>
+            <Link href={`/mandates/${wonMandate.id}`}>
               View live search <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </Button>
@@ -216,24 +220,19 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
       ) : null}
 
       {!["LOST"].includes(opportunity.stage) ? (
-        <div className="mb-4 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] px-6 pb-[18px] pt-5">
-          {opportunity.wonMandateId ? (
-            <StageProgressBar
-              steps={OPPORTUNITY_STAGE_BAR_STEPS.map((s) => ({ key: s, label: OPPORTUNITY_STAGE_BAR_LABELS[s] }))}
-              currentIndex={barStep - 1}
-              days={days}
-              showDayCount={false}
-              finalStepDateLabel={opportunity.closedAt ? formatDate(opportunity.closedAt) : undefined}
-            />
+        <div className="mb-4">
+          {wonMandate ? (
+            <StageBar steps={OPPORTUNITY_STAGE_BAR_STEPS.map((s) => ({ key: s, label: OPPORTUNITY_STAGE_BAR_LABELS[s] }))} currentIndex={barStep - 1} />
           ) : (
             <OpportunityStageBar
               opportunityId={opportunity.id}
               currentStage={opportunity.stage}
               steps={OPPORTUNITY_STAGE_BAR_STEPS.map((s) => ({ key: s, label: OPPORTUNITY_STAGE_BAR_LABELS[s] }))}
               currentIndex={barStep - 1}
-              days={days}
-              recordName={`${opportunity.potentialRoleTitle ?? opportunity.name} · ${opportunity.hiringOrganization.name}`}
-              context={opportunity.name}
+              recordName={displayTitle}
+              context={displayTitle}
+              kind={opportunity.kind}
+              roles={opportunity.roles.map((r) => ({ id: r.id, title: r.title, employmentType: r.employmentType }))}
             />
           )}
         </div>
@@ -243,7 +242,6 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
         <TabsList>
           <TabsTrigger value="activity">Timeline</TabsTrigger>
           <TabsTrigger value="documents">Documents</TabsTrigger>
-          {canViewAuditLog(user.role) ? <TabsTrigger value="audit">Audit</TabsTrigger> : null}
         </TabsList>
 
         <TabsContent value="activity">
@@ -252,24 +250,36 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                 history) in the main column; Next up sits above it. Key facts and
                 Client side move to the right-hand column below. */}
             <div className="flex flex-col gap-4 lg:order-1">
-              {!opportunity.wonMandateId ? (
+              {!wonMandate ? (
                 <NextUpCard
-                  tasks={openTasks.map((t) => ({
-                    id: t.id,
-                    title: t.title,
-                    dueDate: t.dueDate,
-                    status: t.status,
-                    assigneeName: `${t.assignedUser.firstName} ${t.assignedUser.lastName}`,
-                  }))}
-                  newTaskHref={`/tasks/new?opportunityId=${opportunity.id}`}
+                  task={
+                    primaryNextTask
+                      ? {
+                          id: primaryNextTask.id,
+                          title: primaryNextTask.title,
+                          type: primaryNextTask.type,
+                          dueDate: primaryNextTask.dueDate,
+                          status: primaryNextTask.status,
+                          assigneeName: `${primaryNextTask.assignedUser.firstName} ${primaryNextTask.assignedUser.lastName}`,
+                        }
+                      : null
+                  }
+                  users={taskUsers}
+                  currentUserId={user.id}
+                  linkContext={{ opportunityId: opportunity.id }}
+                  linkLabel={displayTitle}
+                  titleContactName={opportunity.leadContactPerson ? `${opportunity.leadContactPerson.firstName} ${opportunity.leadContactPerson.lastName}` : undefined}
+                  titleOrgName={opportunity.hiringOrganization.name}
                 />
               ) : null}
 
-              {!opportunity.wonMandateId ? (
+              {!wonMandate ? (
                 <RecordTimelineCard
                   linkContext={{ opportunityId: opportunity.id, organizationId: opportunity.hiringOrganizationId }}
                   currentUserId={user.id}
                   people={composerPeople}
+                  emailPeople={emailPeople}
+                  fromEmail={mailboxConnection?.emailAddress ?? null}
                   callNotesContext={{ opportunityId: opportunity.id }}
                   callNotesWithPeopleDefault={callNotesWithPeopleDefault}
                   callNotesAllPeople={allPeopleOptions}
@@ -289,12 +299,10 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
 
             {/* Round 6 Q5 (R6 screen 04): "Key facts show everything; no More details
                 expander." For the common open, unconverted case this is exactly the
-                field list and order from the screenshot (Client, Portfolio company if
-                applicable, Practice, Estimated fee, Chance, Expected close, Owner) —
-                an empty field is simply left out, never shown blank. Type, Role,
-                Source, related funds, stakeholders, next step and notes aren't in that
-                list, so they're no longer shown here (still visible/editable via Edit);
-                Lost/On hold/already-converted, which no R6 screen covers, keep plain
+                field list and order from R11OppRecord.png (Client, Practice,
+                Estimated fee, Chance, Expected close, Type, Source, Owner) — an
+                empty field is simply left out, never shown blank. Lost/On
+                hold/already-converted, which no screen covers, keep plain
                 equivalents of what they showed before, just without the expander. */}
             <div className="flex flex-col gap-4 lg:order-2">
             <Card>
@@ -329,11 +337,11 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                     </div>
                   ) : null}
 
-                  {opportunity.wonMandateId && opportunity.wonMandate ? (
+                  {wonMandate ? (
                     <>
                       <div className="flex justify-between gap-2">
                         <dt className="text-[var(--color-ink-subtle)]">Agreed fee</dt>
-                        <dd>{formatMoney(opportunity.wonMandate.fixedFeeAmount ?? opportunity.estimatedFeeAmount, opportunity.wonMandate.fixedFeeCurrency ?? opportunity.estimatedFeeCurrency)}</dd>
+                        <dd>{formatMoney(wonMandate.fixedFeeAmount ?? opportunity.estimatedFeeAmount, wonMandate.fixedFeeCurrency ?? opportunity.estimatedFeeCurrency)}</dd>
                       </div>
                       <div className="flex justify-between gap-2">
                         <dt className="text-[var(--color-ink-subtle)]">Owner</dt>
@@ -346,18 +354,18 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                       <div className="flex justify-between gap-2">
                         <dt className="text-[var(--color-ink-subtle)]">Live search</dt>
                         <dd className="truncate text-right">
-                          <Link href={`/mandates/${opportunity.wonMandate.id}`} className="text-[var(--color-accent)]">
-                            {opportunity.wonMandate.reference} · {mandateStatusLabel(opportunity.wonMandate.status)}
+                          <Link href={`/mandates/${wonMandate.id}`} className="text-[var(--color-accent)]">
+                            {wonMandate.reference} · {mandateStatusLabel(wonMandate.status)}
                           </Link>
                         </dd>
                       </div>
                     </>
                   ) : (
                     <>
-                      {opportunity.practiceArea ? (
+                      {practiceNames.length > 0 ? (
                         <div className="flex justify-between gap-2">
                           <dt className="text-[var(--color-ink-subtle)]">Practice</dt>
-                          <dd>{opportunity.practiceArea.name}</dd>
+                          <dd className="truncate text-right">{practiceNames.join(", ")}</dd>
                         </div>
                       ) : null}
                       {opportunity.estimatedFeeAmount ? (
@@ -378,6 +386,16 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                           <dd>{formatDate(opportunity.expectedDecisionDate)}</dd>
                         </div>
                       ) : null}
+                      {opportunity.type !== "UNKNOWN" ? (
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-[var(--color-ink-subtle)]">Type</dt>
+                          <dd>{label(opportunity.type)}</dd>
+                        </div>
+                      ) : null}
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-[var(--color-ink-subtle)]">Source</dt>
+                        <dd>{label(opportunity.source)}</dd>
+                      </div>
                       <div className="flex justify-between gap-2">
                         <dt className="text-[var(--color-ink-subtle)]">Owner</dt>
                         <dd className="truncate text-right">
@@ -475,38 +493,6 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
             </Table>
           )}
         </TabsContent>
-
-        {canViewAuditLog(user.role) ? (
-          <TabsContent value="audit">
-            <Card>
-              <CardContent className="pt-4">
-                <h3 className="mb-3.5 text-base font-semibold">Changes to this opportunity</h3>
-                {auditLogs.length === 0 ? (
-                  <EmptyState title="No audit history" />
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>When</TableHead>
-                        <TableHead>Who</TableHead>
-                        <TableHead>What changed</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {auditLogs.map((a) => (
-                        <TableRow key={a.id}>
-                          <TableCell className="whitespace-nowrap text-[var(--color-ink-subtle)]">{formatAuditWhen(a.timestamp)}</TableCell>
-                          <TableCell className="whitespace-nowrap">{a.actor ? `${a.actor.firstName} ${a.actor.lastName}` : "System"}</TableCell>
-                          <TableCell>{describeAuditLog(a)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-        ) : null}
       </Tabs>
     </div>
   );

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { runSweepForWorkspace } from "@/lib/intelligence-sweep";
+import { repairAllMissingCallSummaries } from "@/lib/call-summary-repair";
+import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 
 /**
  * Round 2 section 5 "Daily sweep: a Vercel cron at a time set in Settings."
@@ -11,7 +13,7 @@ import { runSweepForWorkspace } from "@/lib/intelligence-sweep";
  * chosen hour.
  */
 export async function GET(req: NextRequest) {
-  if (req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isAuthorizedCronRequest(req, "intelligence-sweep")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   if (!process.env.ANTHROPIC_API_KEY) {
@@ -30,5 +32,10 @@ export async function GET(req: NextRequest) {
     results.push({ workspaceId: workspace.id, ...result });
   }
 
-  return NextResponse.json({ sweptWorkspaces: results.length, results });
+  // Round 11 Pack C (C7 item 5): this route already fires every hour
+  // regardless of any one workspace's own sweep hour -- the call-summary
+  // repair rides along on every firing rather than needing a cron of its own.
+  const repairedCallSummaries = await repairAllMissingCallSummaries();
+
+  return NextResponse.json({ sweptWorkspaces: results.length, results, repairedCallSummaries });
 }

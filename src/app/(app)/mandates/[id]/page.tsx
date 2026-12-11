@@ -1,22 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { requireUser, canViewMandate, canViewAuditLog } from "@/lib/permissions";
-import { PermissionDeniedState, EmptyState } from "@/components/shell/states";
+import { requireUser, canViewMandate } from "@/lib/permissions";
+import { PermissionDeniedState } from "@/components/shell/states";
 import { RecordViewTracker } from "@/components/shell/record-view-tracker";
 import { CreatedToast } from "@/components/shell/created-toast";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { StageBar } from "@/components/ui/stage-bar";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NextUpCard } from "@/components/ui/next-up-card";
-import { HistoryWithFilters } from "@/components/ui/history-filters";
-import { OrganizationHoverCard, UserHoverCard } from "@/components/shell/entity-hover-card";
+import { OrganizationHoverCard } from "@/components/shell/entity-hover-card";
 import { label } from "@/lib/labels";
 import { formatMoney } from "@/lib/utils";
 import { getMandateTimeline } from "@/lib/timeline";
-import { formatDate, formatAuditWhen } from "@/lib/datetime";
-import { describeAuditLog } from "@/lib/audit";
 import { InterviewsTab } from "../interviews-tab";
 import { OfferTab } from "../offer-tab";
 import { DocumentsTab } from "../../documents/documents-tab";
@@ -29,6 +24,9 @@ import { ensureMandateFeeInstalments } from "../fees-actions";
 import { MandateHeaderActions } from "../mandate-header-actions";
 import { MandateBanner } from "../mandate-banner";
 import { RecordTimelineCard } from "@/components/ui/record-timeline-card";
+import { MandateTabsRoot } from "../mandate-tabs";
+import { MandateOverviewTab } from "../mandate-overview-tab";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   mandateConsistencyCheck,
   candidateStep,
@@ -36,8 +34,10 @@ import {
   fitLabel,
   candidateNextStepFallback,
   isCandidateHidden,
-  mandateBoardColumn,
   estimatedMandateFeeAmount,
+  MANDATE_STAGE_BAR_STEPS,
+  MANDATE_STAGE_BAR_STEP_LABELS,
+  mandateStageBarCurrentIndex,
 } from "@/lib/rules";
 import { isAiConfigured } from "@/lib/ai-config";
 
@@ -64,10 +64,13 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
       portfolioCompany: true,
       owner: true,
       hiringManagerPerson: true,
+      internalTalentPerson: true,
       sourceOpportunity: { include: { relatedFunds: { include: { organization: true } } } },
       relatedFunds: { include: { organization: true } },
       stakeholders: { include: { person: true } },
       assignedUsers: { include: { user: true } },
+      criteria: { orderBy: { position: "asc" } },
+      primaryNextTask: { include: { assignedUser: true } },
       candidateProcesses: {
         include: {
           candidatePerson: {
@@ -91,7 +94,7 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
   // something to read -- see fees-actions.ts for why this isn't a form.
   await ensureMandateFeeInstalments(mandate.id);
 
-  const [timeline, interviews, documents, auditLogs, allCandidatesRaw, openTasks, feeInstalments] = await Promise.all([
+  const [timeline, interviews, documents, allCandidatesRaw, feeInstalments, taskUsers, mailboxConnection] = await Promise.all([
     getMandateTimeline(mandate.id, user.id, user.role),
     prisma.interview.findMany({
       where: { candidateProcess: { mandateId: mandate.id } },
@@ -103,20 +106,14 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
       orderBy: { scheduledStart: "desc" },
     }),
     prisma.documentMandate.findMany({ where: { mandateId: mandate.id }, include: { document: { include: { uploadedBy: true } } } }),
-    canViewAuditLog(user.role)
-      ? prisma.auditLog.findMany({ where: { entityType: "Mandate", entityId: mandate.id }, include: { actor: true }, orderBy: { timestamp: "desc" } })
-      : Promise.resolve([]),
     prisma.person.findMany({
       where: { workspaceId: user.workspaceId, archivedAt: null, personTypes: { has: "CANDIDATE" } },
       select: { id: true, firstName: true, lastName: true, headlineOverride: true, employmentHistories: { where: { isCurrent: true }, take: 1 } },
       orderBy: { lastName: "asc" },
     }),
-    prisma.task.findMany({
-      where: { mandates: { some: { mandateId: mandate.id } }, status: { in: ["TODO", "IN_PROGRESS"] }, archivedAt: null },
-      include: { assignedUser: true },
-      orderBy: { dueDate: "asc" },
-    }),
     prisma.mandateFeeInstalment.findMany({ where: { mandateId: mandate.id }, orderBy: { sortOrder: "asc" } }),
+    prisma.user.findMany({ where: { workspaceId: user.workspaceId, active: true }, select: { id: true, firstName: true, lastName: true } }),
+    prisma.mailboxConnection.findFirst({ where: { userId: user.id, emailSyncEnabled: true, status: "ACTIVE" }, select: { emailAddress: true } }),
   ]);
 
   const existingStageByPerson = new Map(mandate.candidateProcesses.map((p) => [p.candidatePersonId, p.stage]));
@@ -166,40 +163,36 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
     mandate.candidateProcesses.map((p) => ({ id: p.id, stage: p.stage, candidateFirstName: p.candidatePerson.firstName, candidateLastName: p.candidatePerson.lastName })),
   );
 
-  // Round 5 screen 09/13: the Candidates board is now the main view a mandate opens on.
-  const flowTab = "candidates";
   const interviewsDone = ["OFFER", "FILLED"].includes(mandate.status);
   const offerDone = mandate.status === "FILLED";
 
-  const metaParts: string[] = [];
-  if (mandate.minBaseAmount || mandate.maxBaseAmount) {
-    metaParts.push(`${formatMoney(mandate.minBaseAmount, mandate.baseCurrency)} to ${formatMoney(mandate.maxBaseAmount, mandate.baseCurrency)} base`);
-  }
-  // Round 9 bug 11 / R9MandateTimeline: the agreed fee goes in the header,
-  // shown as both the percentage and the amount when the mandate carries
-  // both (e.g. "Fee 25% · £35,000"), not just whichever field happens to be
-  // set -- it used to only ever show in the Key facts card below, which
-  // "Convert to mandate" doesn't take the user to by default.
+  // Round 11 Pack C (C12): header subtitle is just client, fee, employment type,
+  // work arrangement, city -- base salary and the fuller "pct%, amount" fee
+  // breakdown now live on the Overview tab's Package and fee card instead.
   const feeAmount = mandate.fixedFeeAmount ? Number(mandate.fixedFeeAmount) : estimatedMandateFeeAmount(mandate);
   const feeAmountText = feeAmount ? formatMoney(feeAmount, mandate.fixedFeeCurrency ?? mandate.baseCurrency) : "";
-  if (mandate.feePercentage && feeAmountText) {
-    metaParts.push(`Fee ${mandate.feePercentage}% · ${feeAmountText}`);
-  } else if (mandate.feePercentage) {
-    metaParts.push(`Fee ${mandate.feePercentage}%`);
-  } else if (feeAmountText) {
-    metaParts.push(`Fee ${feeAmountText}`);
-  }
-  const employmentParts = [label(mandate.employmentType), mandate.workArrangement ? label(mandate.workArrangement) : null, mandate.city].filter(Boolean);
-  if (employmentParts.length) metaParts.push(employmentParts.join(" · "));
-
-  const wonFromFund = mandate.sourceOpportunity?.relatedFunds[0]?.organization.name;
-  const isLiveMandate = !["FILLED", "CANCELLED", "ON_HOLD"].includes(mandate.status);
-  const boardColumn = mandateBoardColumn(mandate.candidateProcesses.map((p) => p.stage));
+  const feeOverviewText = mandate.feePercentage && feeAmountText ? `${mandate.feePercentage}%, ${feeAmountText}` : mandate.feePercentage ? `${mandate.feePercentage}%` : feeAmountText;
+  const metaParts: string[] = [];
+  if (feeAmountText) metaParts.push(`${feeAmountText} fee`);
+  metaParts.push(label(mandate.employmentType));
+  if (mandate.workArrangement) metaParts.push(label(mandate.workArrangement));
+  if (mandate.city) metaParts.push(mandate.city);
 
   // Section 4 composer "With" picker — the record's contacts, and on mandates its candidates.
   const composerPeople = [
     ...mandate.stakeholders.map((s) => ({ id: s.personId, name: `${s.person.firstName} ${s.person.lastName}` })),
     ...mandate.candidateProcesses.map((p) => ({ id: p.candidatePersonId, name: `${p.candidatePerson.firstName} ${p.candidatePerson.lastName}` })),
+  ];
+
+  // C6: same contacts, with an email address where there is one, for the New email pop-up's To/Cc/Bcc chips -- the hiring manager comes first so they're the default "To" the same way the lead contact is on an opportunity.
+  const emailPeople = [
+    ...(mandate.hiringManagerPerson
+      ? [{ id: mandate.hiringManagerPerson.id, name: `${mandate.hiringManagerPerson.firstName} ${mandate.hiringManagerPerson.lastName}`, email: mandate.hiringManagerPerson.primaryEmail }]
+      : []),
+    ...mandate.stakeholders
+      .filter((s) => s.personId !== mandate.hiringManagerPerson?.id)
+      .map((s) => ({ id: s.personId, name: `${s.person.firstName} ${s.person.lastName}`, email: s.person.primaryEmail })),
+    ...mandate.candidateProcesses.map((p) => ({ id: p.candidatePersonId, name: `${p.candidatePerson.firstName} ${p.candidatePerson.lastName}`, email: p.candidatePerson.primaryEmail })),
   ];
 
   // Round 8 Part E "Add call notes": pre-filled "With" is the relevant people
@@ -221,13 +214,9 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
             <div className="text-[13px] text-[var(--color-muted)]">
               <Link href="/mandates" className="text-[var(--color-muted)] no-underline">
                 Mandates
-              </Link>{" "}
-              / {mandate.reference}
+              </Link>
             </div>
-            <h1 className="mt-2.5 flex flex-wrap items-center gap-2.5 text-[28px] font-light leading-tight tracking-[-0.01em]">
-              {mandate.title}
-              <Badge tone="neutral">{isLiveMandate ? boardColumn : label(mandate.status)}</Badge>
-            </h1>
+            <h1 className="mt-2.5 text-[26px] font-light leading-tight tracking-[-0.01em]">{mandate.title}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[14.5px] text-[var(--color-ink2)]">
               <OrganizationHoverCard organizationId={mandate.hiringOrganizationId} name={mandate.hiringOrganization.name} typeLabel={label(mandate.hiringOrganization.type)}>
                 <Link href={`/organisations/${mandate.hiringOrganizationId}`} className="text-[var(--color-ink)] no-underline">
@@ -236,7 +225,7 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
               </OrganizationHoverCard>
               {mandate.portfolioCompany ? (
                 <span className="flex items-center gap-3.5">
-                  <span className="h-3.5 w-px bg-[var(--color-line)]" />
+                  <span className="text-[var(--color-muted)]" aria-hidden="true">&middot;</span>
                   <OrganizationHoverCard organizationId={mandate.portfolioCompany.id} name={mandate.portfolioCompany.name} typeLabel={label(mandate.portfolioCompany.type)}>
                     <Link href={`/organisations/${mandate.portfolioCompany.id}`} className="text-[var(--color-ink)] no-underline">
                       {mandate.portfolioCompany.name}
@@ -246,7 +235,7 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
               ) : null}
               {metaParts.map((p) => (
                 <span key={p} className="flex items-center gap-3.5">
-                  <span className="h-3.5 w-px bg-[var(--color-line)]" />
+                  <span className="text-[var(--color-muted)]" aria-hidden="true">&middot;</span>
                   <span>{p}</span>
                 </span>
               ))}
@@ -273,12 +262,15 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
 
       {banner ? <MandateBanner mandateId={mandate.id} banner={banner} /> : null}
 
-      <Tabs defaultValue={flowTab}>
+      <div className="mb-4">
+        <StageBar steps={MANDATE_STAGE_BAR_STEPS.map((s) => ({ key: s, label: MANDATE_STAGE_BAR_STEP_LABELS[s] }))} currentIndex={mandateStageBarCurrentIndex(mandate.status)} />
+      </div>
+
+      <MandateTabsRoot defaultValue="overview">
         <TabsList>
-          {/* R8 Part A: Candidates now leads the tab bar (it's already the default tab, flowTab above). */}
+          <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="candidates">Candidates</TabsTrigger>
           <TabsTrigger value="activity-view">Timeline</TabsTrigger>
-          <TabsTrigger value="brief">Brief</TabsTrigger>
           <TabsTrigger value="interviews" className="gap-1.5">
             {interviewsDone ? <DoneTick /> : null} Interviews
           </TabsTrigger>
@@ -287,152 +279,75 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
           </TabsTrigger>
           <TabsTrigger value="fees">Fees</TabsTrigger>
           <TabsTrigger value="documents">Documents</TabsTrigger>
-          {canViewAuditLog(user.role) ? <TabsTrigger value="audit">Audit</TabsTrigger> : null}
         </TabsList>
 
+        <TabsContent value="overview">
+          <MandateOverviewTab
+            mandateId={mandate.id}
+            editHref={`/mandates/${mandate.id}/edit`}
+            candidateStages={mandate.candidateProcesses.map((p) => p.stage)}
+            roleSummary={mandate.roleSummary}
+            businessContext={mandate.businessContext}
+            requiredExperience={mandate.requiredExperience}
+            preferredExperience={mandate.preferredExperience}
+            criteria={mandate.criteria.map((c) => ({ id: c.id, title: c.title, description: c.description, priority: c.priority }))}
+            minBaseAmount={mandate.minBaseAmount ? Number(mandate.minBaseAmount) : null}
+            maxBaseAmount={mandate.maxBaseAmount ? Number(mandate.maxBaseAmount) : null}
+            baseCurrency={mandate.baseCurrency}
+            bonusInformation={mandate.bonusInformation}
+            equityInformation={mandate.equityInformation}
+            feeText={feeOverviewText}
+            engagementModel={mandate.engagementModel}
+            paymentTermsDays={mandate.paymentTermsDays}
+            termsSignedDate={mandate.termsSignedDate}
+            targetShortlistDate={mandate.targetShortlistDate}
+            targetCompletionDate={mandate.targetCompletionDate}
+            hiringManagerName={mandate.hiringManagerPerson ? `${mandate.hiringManagerPerson.firstName} ${mandate.hiringManagerPerson.lastName}` : null}
+            hrContactName={mandate.internalTalentPerson ? `${mandate.internalTalentPerson.firstName} ${mandate.internalTalentPerson.lastName}` : null}
+            reportsTo={mandate.reportsTo}
+            fundNames={mandate.relatedFunds.map((f) => f.organization.name)}
+            seniority={mandate.seniority}
+            confidentiality={mandate.confidentiality}
+            ownerName={`${mandate.owner.firstName} ${mandate.owner.lastName}`}
+          />
+        </TabsContent>
+
         <TabsContent value="activity-view">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-            {/* Round 9 R9MandateTimeline: one Timeline card (log buttons, filter
-                chips, history) in the main column, Next up above it. Key facts
-                and Reign team move to the right-hand column below. */}
-            <div className="flex flex-col gap-4 lg:order-1">
-              <NextUpCard
-                tasks={openTasks.map((t) => ({
-                  id: t.id,
-                  title: t.title,
-                  dueDate: t.dueDate,
-                  status: t.status,
-                  assigneeName: `${t.assignedUser.firstName} ${t.assignedUser.lastName}`,
-                }))}
-                newTaskHref={`/tasks/new?mandateId=${mandate.id}`}
-              />
+          <div className="flex flex-col gap-4">
+            <NextUpCard
+              task={
+                mandate.primaryNextTask
+                  ? {
+                      id: mandate.primaryNextTask.id,
+                      title: mandate.primaryNextTask.title,
+                      type: mandate.primaryNextTask.type,
+                      dueDate: mandate.primaryNextTask.dueDate,
+                      status: mandate.primaryNextTask.status,
+                      assigneeName: `${mandate.primaryNextTask.assignedUser.firstName} ${mandate.primaryNextTask.assignedUser.lastName}`,
+                    }
+                  : null
+              }
+              users={taskUsers}
+              currentUserId={user.id}
+              linkContext={{ mandateId: mandate.id }}
+              linkLabel={`${mandate.reference} · ${mandate.title}`}
+              titleContactName={mandate.hiringManagerPerson ? `${mandate.hiringManagerPerson.firstName} ${mandate.hiringManagerPerson.lastName}` : undefined}
+              titleOrgName={mandate.hiringOrganization.name}
+            />
 
-              <RecordTimelineCard
-                linkContext={{ mandateId: mandate.id, organizationId: mandate.hiringOrganizationId }}
-                currentUserId={user.id}
-                people={composerPeople}
-                callNotesContext={{ mandateId: mandate.id }}
-                callNotesWithPeopleDefault={callNotesWithPeopleDefault}
-                callNotesAllPeople={allPeopleOptions}
-                callNotesAiConfigured={aiConfigured}
-                items={timeline}
-                emptyLabel="Nothing logged yet."
-              />
-            </div>
-
-            <div className="flex flex-col gap-4 lg:order-2">
-        <Card>
-          <CardContent className="flex flex-col gap-3 pt-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Key facts</h3>
-              <Link href={`/mandates/${mandate.id}/edit`} className="text-[13px] text-[var(--color-accent)]">
-                Edit
-              </Link>
-            </div>
-            <dl className="grid grid-cols-1 gap-2 text-sm">
-              <div className="flex justify-between gap-2">
-                <dt className="text-[var(--color-ink-subtle)]">Client</dt>
-                <dd className="truncate text-right">
-                  <OrganizationHoverCard organizationId={mandate.hiringOrganizationId} name={mandate.hiringOrganization.name} typeLabel={label(mandate.hiringOrganization.type)}>
-                    <Link href={`/organisations/${mandate.hiringOrganizationId}`} className="text-[var(--color-accent)]">
-                      {mandate.hiringOrganization.name}
-                    </Link>
-                  </OrganizationHoverCard>
-                </dd>
-              </div>
-              {mandate.portfolioCompany ? (
-                <div className="flex justify-between gap-2">
-                  <dt className="text-[var(--color-ink-subtle)]">Portfolio Company</dt>
-                  <dd className="truncate text-right">
-                    <OrganizationHoverCard organizationId={mandate.portfolioCompany.id} name={mandate.portfolioCompany.name} typeLabel={label(mandate.portfolioCompany.type)}>
-                      <Link href={`/organisations/${mandate.portfolioCompany.id}`} className="text-[var(--color-accent)]">
-                        {mandate.portfolioCompany.name}
-                      </Link>
-                    </OrganizationHoverCard>
-                  </dd>
-                </div>
-              ) : null}
-              <div className="flex justify-between gap-2">
-                <dt className="text-[var(--color-ink-subtle)]">Fee</dt>
-                <dd>
-                  {mandate.feePercentage && feeAmountText
-                    ? `${mandate.feePercentage}% · ${feeAmountText}`
-                    : mandate.feePercentage
-                      ? `${mandate.feePercentage}%`
-                      : feeAmountText}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[var(--color-ink-subtle)]">Lead consultant</dt>
-                <dd className="truncate text-right">
-                  <UserHoverCard firstName={mandate.owner.firstName} lastName={mandate.owner.lastName}>
-                    <span>{mandate.owner.firstName} {mandate.owner.lastName}</span>
-                  </UserHoverCard>
-                </dd>
-              </div>
-              {mandate.hiringManagerPerson ? (
-                <div className="flex justify-between gap-2">
-                  <dt className="text-[var(--color-ink-subtle)]">Hiring manager</dt>
-                  <dd className="truncate text-right">{mandate.hiringManagerPerson.firstName} {mandate.hiringManagerPerson.lastName}</dd>
-                </div>
-              ) : null}
-              <div className="flex justify-between gap-2">
-                <dt className="text-[var(--color-ink-subtle)]">Start date</dt>
-                <dd>{mandate.startDate ? formatDate(mandate.startDate) : ""}</dd>
-              </div>
-              {mandate.sourceOpportunity ? (
-                <div className="flex flex-col gap-1">
-                  <dt className="text-[var(--color-ink-subtle)]">Won from</dt>
-                  <dd>
-                    <Link href={`/opportunities/${mandate.sourceOpportunity.id}`} className="block w-full truncate text-[var(--color-accent)]">
-                      {mandate.sourceOpportunity.name}
-                    </Link>
-                  </dd>
-                </div>
-              ) : null}
-            </dl>
-            {mandate.sourceOpportunity ? (
-              <p className="text-xs text-[var(--color-muted)]">
-                {mandate.sourceOpportunity.closedAt ? `Won ${formatDate(mandate.sourceOpportunity.closedAt)}` : "Won"}
-                {mandate.fixedFeeAmount
-                  ? ` · ${formatMoney(mandate.fixedFeeAmount, mandate.fixedFeeCurrency)} fee`
-                  : mandate.sourceOpportunity.estimatedFeeAmount
-                    ? ` · ${formatMoney(mandate.sourceOpportunity.estimatedFeeAmount, mandate.sourceOpportunity.estimatedFeeCurrency)} estimated fee`
-                    : ""}
-                {wonFromFund ? ` · introduced by ${wonFromFund}` : ""}
-              </p>
-            ) : null}
-          </CardContent>
-        </Card>
-
-        {/* Reign team on this search (Round 9 R9MandateTimeline). */}
-        <Card>
-          <CardContent className="flex flex-col gap-3 pt-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Reign team</h3>
-              <Link href={`/mandates/${mandate.id}/edit`} className="text-[13px] text-[var(--color-accent)]">
-                Edit
-              </Link>
-            </div>
-            <dl className="grid grid-cols-1 gap-2 text-sm">
-              <div className="flex justify-between gap-2">
-                <dt className="text-[var(--color-ink-subtle)]">Lead</dt>
-                <dd className="truncate text-right">
-                  <UserHoverCard firstName={mandate.owner.firstName} lastName={mandate.owner.lastName}>
-                    <span>{mandate.owner.firstName} {mandate.owner.lastName}</span>
-                  </UserHoverCard>
-                </dd>
-              </div>
-              {mandate.assignedUsers.length > 0 ? (
-                <div className="flex justify-between gap-2">
-                  <dt className="text-[var(--color-ink-subtle)]">Support</dt>
-                  <dd className="truncate text-right">{mandate.assignedUsers.map((a) => `${a.user.firstName} ${a.user.lastName}`).join(", ")}</dd>
-                </div>
-              ) : null}
-            </dl>
-          </CardContent>
-        </Card>
-            </div>
+            <RecordTimelineCard
+              linkContext={{ mandateId: mandate.id, organizationId: mandate.hiringOrganizationId }}
+              currentUserId={user.id}
+              people={composerPeople}
+              emailPeople={emailPeople}
+              fromEmail={mailboxConnection?.emailAddress ?? null}
+              callNotesContext={{ mandateId: mandate.id }}
+              callNotesWithPeopleDefault={callNotesWithPeopleDefault}
+              callNotesAllPeople={allPeopleOptions}
+              callNotesAiConfigured={aiConfigured}
+              items={timeline}
+              emptyLabel="Nothing logged yet."
+            />
           </div>
         </TabsContent>
 
@@ -445,100 +360,6 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
             rows={visibleCandidateRows}
             hiddenRows={hiddenCandidateRows}
           />
-        </TabsContent>
-
-        <TabsContent value="brief">
-          <div className="flex flex-wrap items-start gap-4">
-            <Card className="min-w-0 flex-[2_1_480px]">
-              <CardContent className="flex flex-col gap-4 p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold">The role</h3>
-                  <Link href={`/mandates/${mandate.id}/edit`} className="text-[13px] font-medium text-[var(--color-accent)] hover:underline">
-                    Edit
-                  </Link>
-                </div>
-                <div>
-                  <h3 className="mb-1.5 text-sm font-medium">Role summary</h3>
-                  <p className="whitespace-pre-wrap text-sm text-[var(--color-ink2)]">{mandate.roleSummary || ""}</p>
-                </div>
-                <div>
-                  <h3 className="mb-1.5 text-sm font-medium">Business context</h3>
-                  <p className="whitespace-pre-wrap text-sm text-[var(--color-ink2)]">{mandate.businessContext || ""}</p>
-                </div>
-                <div>
-                  <h3 className="mb-1.5 text-sm font-medium">Must-haves</h3>
-                  <p className="whitespace-pre-wrap text-sm text-[var(--color-ink2)]">{mandate.requiredExperience || ""}</p>
-                </div>
-                <div>
-                  <h3 className="mb-1.5 text-sm font-medium">Nice to have</h3>
-                  <p className="whitespace-pre-wrap text-sm text-[var(--color-ink2)]">{mandate.preferredExperience || ""}</p>
-                </div>
-                <div>
-                  <h3 className="mb-1.5 text-sm font-medium">How we will assess</h3>
-                  <p className="whitespace-pre-wrap text-sm text-[var(--color-ink2)]">{mandate.assessmentCriteria || ""}</p>
-                </div>
-              </CardContent>
-            </Card>
-            <div className="flex min-w-0 flex-[1_1_280px] flex-col gap-4">
-              <Card>
-                <CardContent className="flex flex-col gap-2 p-4 text-sm">
-                  <div className="mb-1 flex items-center justify-between">
-                    <h3 className="text-[15px] font-medium">Terms</h3>
-                    <Link href={`/mandates/${mandate.id}/edit`} className="text-[13px] font-medium text-[var(--color-accent)] hover:underline">
-                      Edit
-                    </Link>
-                  </div>
-                  <div className="flex items-center gap-2 border-t border-[var(--color-line)] py-2">
-                    {mandate.signedTerms ? <DoneTick /> : null}
-                    <span>{mandate.signedTerms && mandate.termsSignedDate ? `Terms signed · ${formatDate(mandate.termsSignedDate)}` : "Terms not yet signed"}</span>
-                  </div>
-                  <div className="flex justify-between border-t border-[var(--color-line)] py-2">
-                    <dt className="text-[var(--color-muted)]">Engagement model</dt>
-                    <dd>{label(mandate.engagementModel)}</dd>
-                  </div>
-                  <div className="flex justify-between border-t border-[var(--color-line)] py-2">
-                    <dt className="text-[var(--color-muted)]">Fee basis</dt>
-                    <dd>
-                      {mandate.feePercentage
-                        ? `${label(mandate.feeType)} · ${mandate.feePercentage}%`
-                        : mandate.fixedFeeAmount
-                          ? formatMoney(mandate.fixedFeeAmount, mandate.baseCurrency)
-                          : ""}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between border-t border-[var(--color-line)] py-2">
-                    <dt className="text-[var(--color-muted)]">Payment terms</dt>
-                    <dd>{mandate.paymentTermsDays ? `${mandate.paymentTermsDays} days` : ""}</dd>
-                  </div>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="flex flex-col gap-2 p-4 text-sm">
-                  <h3 className="mb-1 text-[15px] font-medium">Details</h3>
-                  <div className="flex justify-between border-t border-[var(--color-line)] py-2">
-                    <dt className="text-[var(--color-muted)]">Seniority</dt>
-                    <dd>{mandate.seniority ? label(mandate.seniority) : ""}</dd>
-                  </div>
-                  <div className="flex justify-between border-t border-[var(--color-line)] py-2">
-                    <dt className="text-[var(--color-muted)]">Number of hires</dt>
-                    <dd>{mandate.numberOfHires}</dd>
-                  </div>
-                  <div className="flex justify-between border-t border-[var(--color-line)] py-2">
-                    <dt className="text-[var(--color-muted)]">Target completion</dt>
-                    <dd>{mandate.targetCompletionDate ? formatDate(mandate.targetCompletionDate) : ""}</dd>
-                  </div>
-                  <div className="flex justify-between border-t border-[var(--color-line)] py-2">
-                    <dt className="text-[var(--color-muted)]">Related funds</dt>
-                    <dd className="text-right">{mandate.relatedFunds.map((f) => f.organization.name).join(", ") || ""}</dd>
-                  </div>
-                  <div className="flex justify-between border-t border-[var(--color-line)] py-2">
-                    <dt className="text-[var(--color-muted)]">Confidential</dt>
-                    <dd>{mandate.confidentiality === "OPEN" ? "No" : label(mandate.confidentiality)}</dd>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
         </TabsContent>
 
         <TabsContent value="interviews">
@@ -620,39 +441,7 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
         <TabsContent value="documents">
           <DocumentsTab linkField="mandateId" linkId={mandate.id} documents={documents.map((d) => ({ junctionId: d.id, ...d.document }))} />
         </TabsContent>
-
-        {canViewAuditLog(user.role) ? (
-          <TabsContent value="audit">
-            <Card>
-              <CardContent className="pt-4">
-                <h3 className="mb-3.5 text-base font-semibold">Changes to this mandate</h3>
-                {auditLogs.length === 0 ? (
-                  <EmptyState title="No audit history" />
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>When</TableHead>
-                        <TableHead>Who</TableHead>
-                        <TableHead>What changed</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {auditLogs.map((a) => (
-                        <TableRow key={a.id}>
-                          <TableCell className="whitespace-nowrap text-[var(--color-ink-subtle)]">{formatAuditWhen(a.timestamp)}</TableCell>
-                          <TableCell className="whitespace-nowrap">{a.actor ? `${a.actor.firstName} ${a.actor.lastName}` : "System"}</TableCell>
-                          <TableCell>{describeAuditLog(a)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-        ) : null}
-        </Tabs>
+      </MandateTabsRoot>
     </div>
   );
 }

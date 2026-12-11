@@ -13,11 +13,12 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     where: { id, workspaceId: user.workspaceId },
     include: {
       candidatePerson: { include: { candidateProfile: true } },
-      mandate: { include: { hiringOrganization: true } },
+      mandate: { include: { hiringOrganization: true, criteria: { orderBy: { position: "asc" } } } },
       stageHistory: { include: { changedBy: true }, orderBy: { changedAt: "desc" } },
       interviews: { orderBy: { scheduledStart: "desc" } },
       offers: { orderBy: { createdAt: "desc" } },
       placement: true,
+      criterionScores: true,
     },
   });
   if (!process) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -30,18 +31,28 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     mandateTitle: process.mandate.title,
     mandateReference: process.mandate.reference,
     organizationName: process.mandate.hiringOrganization.name,
+    // C14: lets the Place candidate dialog pre-fill employment type, fee and
+    // guarantee from this mandate's own terms without a second round trip.
+    mandate: {
+      employmentType: process.mandate.employmentType,
+      baseCurrency: process.mandate.baseCurrency,
+      feeType: process.mandate.feeType,
+      feePercentage: process.mandate.feePercentage?.toString() ?? null,
+      fixedFeeAmount: process.mandate.fixedFeeAmount?.toString() ?? null,
+      fixedFeeCurrency: process.mandate.fixedFeeCurrency,
+      guaranteeValue: process.mandate.guaranteeValue,
+      guaranteeUnit: process.mandate.guaranteeUnit,
+    },
     candidatePersonId: process.candidatePersonId,
     candidateName: `${process.candidatePerson.firstName} ${process.candidatePerson.lastName}`,
     candidateRating: process.candidatePerson.candidateProfile?.rating ?? null,
     candidateStatus: process.candidatePerson.candidateProfile?.status ?? null,
     overallScore: process.overallScore,
-    functionalFitScore: process.functionalFitScore,
-    peExperienceScore: process.peExperienceScore,
-    sectorFitScore: process.sectorFitScore,
-    motivationScore: process.motivationScore,
-    compensationFitScore: process.compensationFitScore,
-    locationFitScore: process.locationFitScore,
     assessmentSummary: process.assessmentSummary,
+    // Round 11 Pack C (C9 item 8): the mandate's own criteria replace the six fixed scores above --
+    // every criterion is listed, in the mandate's order, whether or not this candidate has been scored on it yet.
+    mandateCriteria: process.mandate.criteria.map((c) => ({ id: c.id, title: c.title, description: c.description, priority: c.priority })),
+    criterionScores: process.criterionScores.map((s) => ({ criterionId: s.criterionId, score: s.score, evidence: s.evidence })),
     risksConcerns: process.risksConcerns,
     clientFeedback: process.clientFeedback,
     rejectionReason: process.rejectionReason,

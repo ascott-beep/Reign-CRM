@@ -14,7 +14,7 @@ import {
   Activity as ActivityIcon,
   CheckCircle2,
   Circle,
-  ArrowRightCircle,
+  Clock,
   Paperclip,
   Lock,
   FileText,
@@ -31,6 +31,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { DeleteDialog } from "@/components/shell/delete-dialog";
 import { CvFullscreenPreviewDialog } from "@/app/(app)/people/[id]/cv-preview-dialog";
 import type { TimelineItem } from "@/lib/timeline";
+import { looksLikeRawTranscriptDump } from "@/lib/call-summary-quality";
 
 /** Round 11 Pack B item 2 -- "the same Delete" the Tasks page's own rows got, on a completed/cancelled task shown in a record's timeline. */
 function TaskTimelineMenu({ taskId, taskTitle }: { taskId: string; taskTitle: string }) {
@@ -87,8 +88,8 @@ function IconBubble({ icon: Icon, tone }: { icon: LucideIcon; tone: "highlight" 
       ? "bg-[var(--color-highlight-subtle)] text-[var(--color-highlight)]"
       : "bg-[var(--color-status-neutral-bg)] text-[var(--color-ink-subtle)]";
   return (
-    <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full", toneClass)}>
-      <Icon className="h-3.5 w-3.5" />
+    <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full", toneClass)}>
+      <Icon className="h-4 w-4" />
     </span>
   );
 }
@@ -134,16 +135,23 @@ function CallActivityRow({ item, parsed, plainSummary }: { item: Extract<Timelin
   const plainText = !parsed ? plainSummary : parsed.whatWasDiscussed ?? "";
   const situationSections = parsed?.situationSections ?? [];
   const nextSteps = parsed?.nextSteps ?? [];
+  // Pack C review round 3 (item G): a structured summary whose own text is
+  // really just the transcript copied in (speaker labels, timestamps, or a
+  // wall of text with no next steps) is just as broken as an empty one --
+  // never shown as if it were a real summary.
+  const summaryLooksBroken = Boolean(parsed && !parsed.raw && looksLikeRawTranscriptDump(plainText, nextSteps));
 
   return (
     <>
       {expanded && parsed && !parsed.raw ? (
-        <div className="flex flex-col gap-2.5 text-sm text-[var(--color-ink-muted)]">
-          {parsed.whatWasDiscussed ? (
+        <div className="flex flex-col gap-2.5 text-[13.5px] leading-[21px] text-[var(--color-ink-muted)]">
+          {parsed.whatWasDiscussed && !summaryLooksBroken ? (
             <div>
               <p className="m-0 text-[12px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">What was discussed</p>
               <p className="m-0 mt-0.5">{parsed.whatWasDiscussed}</p>
             </div>
+          ) : summaryLooksBroken ? (
+            <p className="m-0 text-[var(--color-warn)]">Summary could not be written.</p>
           ) : null}
           {situationSections.map((s) => (
             <div key={s.heading}>
@@ -166,11 +174,16 @@ function CallActivityRow({ item, parsed, plainSummary }: { item: Extract<Timelin
             </div>
           ) : null}
         </div>
+      ) : plainText.trim() && !summaryLooksBroken ? (
+        // Round 11 Pack C (C3): timeline text never cuts off, whatever its length.
+        <p className="mt-0.5 whitespace-pre-wrap text-[13.5px] leading-[21px] text-[var(--color-ink-muted)]">{plainText}</p>
       ) : (
-        <p className="mt-0.5 line-clamp-4 text-sm text-[var(--color-ink-muted)]">{plainText}</p>
+        // Pack C review round 2 (item A) / round 3 (item G): a structured summary that's empty, or that's really
+        // just the transcript copied in, means the AI write-up failed -- never show it as if it were a real summary.
+        <p className="mt-0.5 text-[13.5px] leading-[21px] text-[var(--color-warn)]">Summary could not be written.</p>
       )}
 
-      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+      <div className="mt-1.5 flex flex-wrap items-center gap-3">
         {parsed?.updatesCount ? (
           <span className="rounded-tag bg-[var(--color-status-neutral-bg)] px-2 py-[2px] text-[11.5px] font-medium text-[var(--color-status-neutral-ink)]">{parsed.updatesCount} details updated</span>
         ) : null}
@@ -178,12 +191,12 @@ function CallActivityRow({ item, parsed, plainSummary }: { item: Extract<Timelin
           <span className="rounded-tag bg-[var(--color-status-neutral-bg)] px-2 py-[2px] text-[11.5px] font-medium text-[var(--color-status-neutral-ink)]">{parsed.tasksCount} tasks</span>
         ) : null}
         {item.transcriptDocumentId ? (
-          <button type="button" onClick={() => setViewingTranscript(true)} className="flex items-center gap-1 text-[12.5px] text-[var(--color-ink2)] underline-offset-2 hover:underline">
+          <button type="button" onClick={() => setViewingTranscript(true)} className="flex items-center gap-1 text-[12.5px] text-[var(--color-ai-icon)] underline-offset-2 hover:underline">
             <FileText className="h-3 w-3" /> Transcript
           </button>
         ) : null}
         {parsed && !parsed.raw ? (
-          <button type="button" onClick={() => setExpanded((v) => !v)} className="text-[12.5px] text-[var(--color-ink2)] underline-offset-2 hover:underline">
+          <button type="button" onClick={() => setExpanded((v) => !v)} className="text-[12.5px] text-[var(--color-ai-icon)] underline-offset-2 hover:underline">
             {expanded ? "Hide full summary" : "Full summary"}
           </button>
         ) : null}
@@ -235,7 +248,18 @@ function TimelineRow({ item }: { item: TimelineItem }) {
             <CallActivityRow item={item} parsed={callSummary} plainSummary={item.summary} />
           ) : (
             <>
-              {item.summary ? <p className="mt-0.5 text-sm text-[var(--color-ink-muted)]">{item.summary}</p> : null}
+              {item.summary ? <p className="mt-0.5 whitespace-pre-wrap text-[13.5px] leading-[21px] text-[var(--color-ink-muted)]">{item.summary}</p> : null}
+              {/* C6: only a sent email has a provider Message-ID to open -- a hand-logged one has nowhere to link to. */}
+              {item.activityType === "EMAIL" && item.externalMessageId ? (
+                <a
+                  href={`https://mail.google.com/mail/u/0/#search/rfc822msgid:${encodeURIComponent(item.externalMessageId)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-1.5 inline-block text-[12.5px] text-[var(--color-ai-icon)] underline-offset-2 hover:underline"
+                >
+                  Open email
+                </a>
+              ) : null}
             </>
           )}
           <p className="mt-0.5 text-xs text-[var(--color-ink-subtle)]">
@@ -284,7 +308,7 @@ function TimelineRow({ item }: { item: TimelineItem }) {
 
   return (
     <div className="flex gap-3">
-      <IconBubble icon={ArrowRightCircle} tone="neutral" />
+      <IconBubble icon={Clock} tone="neutral" />
       <div className="min-w-0 flex-1 pb-1">
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-sm font-medium text-[var(--color-ink)]">
@@ -301,15 +325,31 @@ function TimelineRow({ item }: { item: TimelineItem }) {
   );
 }
 
+const PAGE_SIZE = 20;
+
+/** Round 11 Pack C (C3): 20px padding above and below each item, a 1px divider between items, everything shown in full; "Show more" appears after 20 items. */
 export function Timeline({ items, emptyLabel }: { items: TimelineItem[]; emptyLabel: string }) {
+  const [shown, setShown] = useState(PAGE_SIZE);
   if (items.length === 0) {
     return <p className="text-sm text-[var(--color-ink-subtle)]">{emptyLabel}</p>;
   }
+  const visible = items.slice(0, shown);
   return (
-    <div className="flex flex-col gap-3.5">
-      {items.map((item) => (
-        <TimelineRow key={`${item.kind}-${item.id}`} item={item} />
+    <div className="flex flex-col">
+      {visible.map((item, i) => (
+        <div key={`${item.kind}-${item.id}`} className={cn("py-5", i > 0 && "border-t border-[var(--color-line)]")}>
+          <TimelineRow item={item} />
+        </div>
       ))}
+      {items.length > shown ? (
+        <button
+          type="button"
+          onClick={() => setShown((v) => v + PAGE_SIZE)}
+          className="self-start border-t border-[var(--color-line)] pt-3.5 text-[13px] text-[var(--color-ink2)] hover:text-[var(--color-ink)]"
+        >
+          Show more
+        </button>
+      ) : null}
     </div>
   );
 }

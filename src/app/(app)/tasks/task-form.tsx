@@ -1,42 +1,138 @@
 "use client";
 
-import { useActionState } from "react";
-import { useFormStatus } from "react-dom";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateMenu } from "@/components/ui/date-menu";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { label } from "@/lib/labels";
-import { createTaskAction, type TaskFormState } from "./actions";
+import { createTaskPopupAction } from "./actions";
 
-const TYPES = ["CALL", "EMAIL", "LINKEDIN", "RESEARCH", "FOLLOW_UP", "MEETING", "INTERVIEW", "ADMIN", "OTHER"];
-const PRIORITIES = ["URGENT", "HIGH", "NORMAL", "LOW"];
+const TYPES = ["CALL", "EMAIL", "MEETING", "FOLLOW_UP", "RESEARCH"];
 
+const TYPE_TEMPLATES: Record<string, (name: string) => string> = {
+  CALL: (n) => `Call ${n}`,
+  EMAIL: (n) => `Email ${n}`,
+  MEETING: (n) => `Meeting ${n}`,
+  FOLLOW_UP: (n) => `Follow up with ${n}`,
+  RESEARCH: (n) => `Research ${n}`,
+};
+
+function titleFor(type: string, contactName?: string, orgName?: string): string {
+  const name = type === "RESEARCH" ? (orgName ?? contactName) : (contactName ?? orgName);
+  if (!name) return "";
+  return TYPE_TEMPLATES[type]?.(name) ?? "";
+}
+
+export type LinkContext = {
+  organizationId?: string;
+  personId?: string;
+  opportunityId?: string;
+  mandateId?: string;
+  candidateProcessId?: string;
+  intelligenceItemId?: string;
+};
+
+/**
+ * C5: the pop-up a record's "Add task" opens. Title pre-fills from the type
+ * and the record's own contact/organisation name ("Call Grace Ferreira",
+ * "Research Meritas Health Diagnostics") until the user edits it by hand.
+ */
 export function TaskForm({
+  open,
+  onClose,
+  onDone,
   users,
   currentUserId,
   linkContext,
   linkLabel,
+  titleContactName,
+  titleOrgName,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onDone: () => void;
+  users: { id: string; firstName: string; lastName: string }[];
+  currentUserId: string;
+  linkContext: LinkContext;
+  linkLabel: string;
+  titleContactName?: string;
+  titleOrgName?: string;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-[560px]">
+        <DialogHeader>
+          <DialogTitle>New task</DialogTitle>
+        </DialogHeader>
+        {/* Conditionally rendered so every open starts a fresh instance -- a
+            plain reset-on-prop-change effect can't cleanly reset the type,
+            title and "has the user edited the title" state together. */}
+        {open ? (
+          <TaskFormBody
+            users={users}
+            currentUserId={currentUserId}
+            linkContext={linkContext}
+            linkLabel={linkLabel}
+            titleContactName={titleContactName}
+            titleOrgName={titleOrgName}
+            onCancel={onClose}
+            onDone={onDone}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function TaskFormBody({
+  users,
+  currentUserId,
+  linkContext,
+  linkLabel,
+  titleContactName,
+  titleOrgName,
+  onCancel,
+  onDone,
 }: {
   users: { id: string; firstName: string; lastName: string }[];
   currentUserId: string;
-  linkContext: {
-    organizationId?: string;
-    personId?: string;
-    opportunityId?: string;
-    mandateId?: string;
-    candidateProcessId?: string;
-    intelligenceItemId?: string;
-  };
-  linkLabel?: string;
+  linkContext: LinkContext;
+  linkLabel: string;
+  titleContactName?: string;
+  titleOrgName?: string;
+  onCancel: () => void;
+  onDone: () => void;
 }) {
-  const [state, formAction] = useActionState<TaskFormState, FormData>(createTaskAction, {});
-  const errors = state.errors ?? {};
+  const [type, setType] = useState("CALL");
+  const [title, setTitle] = useState(() => titleFor("CALL", titleContactName, titleOrgName));
+  const [titleTouched, setTitleTouched] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  function handleTypeChange(next: string) {
+    setType(next);
+    if (!titleTouched) setTitle(titleFor(next, titleContactName, titleOrgName));
+  }
+
+  async function handleSubmit(formData: FormData) {
+    setError(null);
+    setPending(true);
+    try {
+      await createTaskPopupAction(formData);
+      onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to create task.");
+    } finally {
+      setPending(false);
+    }
+  }
 
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    <form action={handleSubmit} className="flex flex-col gap-4 py-1">
       {linkContext.organizationId ? <input type="hidden" name="organizationId" value={linkContext.organizationId} /> : null}
       {linkContext.personId ? <input type="hidden" name="personId" value={linkContext.personId} /> : null}
       {linkContext.opportunityId ? <input type="hidden" name="opportunityId" value={linkContext.opportunityId} /> : null}
@@ -44,25 +140,10 @@ export function TaskForm({
       {linkContext.candidateProcessId ? <input type="hidden" name="candidateProcessId" value={linkContext.candidateProcessId} /> : null}
       {linkContext.intelligenceItemId ? <input type="hidden" name="intelligenceItemId" value={linkContext.intelligenceItemId} /> : null}
 
-      {linkLabel ? (
-        <p className="rounded-md bg-[var(--color-status-info-bg)] px-3 py-2 text-sm text-[var(--color-status-info-ink)]">Linked to: {linkLabel}</p>
-      ) : null}
-
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="title">Title</Label>
-        <Input id="title" name="title" required />
-        {errors.title ? <p className="text-xs text-[var(--color-status-danger-ink)]">{errors.title[0]}</p> : null}
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="description">Description</Label>
-        <Textarea id="description" name="description" rows={3} />
-      </div>
-
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 gap-4">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="type">Type</Label>
-          <Select name="type" defaultValue="FOLLOW_UP">
+          <Select name="type" value={type} onValueChange={handleTypeChange}>
             <SelectTrigger id="type">
               <SelectValue />
             </SelectTrigger>
@@ -76,54 +157,62 @@ export function TaskForm({
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="priority">Priority</Label>
-          <Select name="priority" defaultValue="NORMAL">
-            <SelectTrigger id="priority">
+          <Label htmlFor="dueDate">Due</Label>
+          <DateMenu id="dueDate" name="dueDate" required defaultValue={new Date().toISOString().slice(0, 10)} />
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="title">Title</Label>
+        <Input
+          id="title"
+          name="title"
+          value={title}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            setTitleTouched(true);
+          }}
+          required
+        />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="description">Description</Label>
+        <Textarea id="description" name="description" placeholder="Optional" className="min-h-[88px]" />
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="assignedUserId">Owner</Label>
+          <Select name="assignedUserId" defaultValue={currentUserId}>
+            <SelectTrigger id="assignedUserId">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {PRIORITIES.map((p) => (
-                <SelectItem key={p} value={p}>
-                  {label(p)}
+              {users.map((u) => (
+                <SelectItem key={u.id} value={u.id}>
+                  {u.firstName} {u.lastName}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="dueDate">Due date</Label>
-          <DateMenu id="dueDate" name="dueDate" required defaultValue={new Date().toISOString().slice(0, 10)} />
+          <Label>Linked to</Label>
+          <p className="flex h-10 items-center text-sm text-[var(--color-ink)]">{linkLabel}</p>
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="assignedUserId">Assigned to</Label>
-        <Select name="assignedUserId" defaultValue={currentUserId}>
-          <SelectTrigger id="assignedUserId">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {users.map((u) => (
-              <SelectItem key={u.id} value={u.id}>
-                {u.firstName} {u.lastName}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {error ? <p className="text-sm text-[var(--color-status-danger-ink)]">{error}</p> : null}
 
-      <div className="flex justify-end">
-        <SubmitButton />
-      </div>
+      <DialogFooter>
+        <Button type="button" variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : "Add task"}
+        </Button>
+      </DialogFooter>
     </form>
-  );
-}
-
-function SubmitButton() {
-  const { pending } = useFormStatus();
-  return (
-    <Button type="submit" disabled={pending}>
-      {pending ? "Saving…" : "Create task"}
-    </Button>
   );
 }

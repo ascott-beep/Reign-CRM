@@ -39,6 +39,9 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
   const { google: googleConfigured, microsoft: microsoftConfigured } = configuredOAuthProviders();
   const microsoftConnection = mailboxConnections.find((c) => c.provider === "MICROSOFT") ?? null;
   const googleConnection = mailboxConnections.find((c) => c.provider === "GOOGLE") ?? null;
+  // Round 11 Pack C review (item 18): calendar isn't a separate OAuth connect of its own --
+  // it rides on whichever mailbox account exists, so its own status/error come from that row.
+  const calendarConnection = microsoftConnection ?? googleConnection ?? null;
 
   const lastRunDetail = lastRun
     ? `Last run ${formatRelativeToNowStrict(lastRun.startedAt, { addSuffix: true })} on ${lastRun.organization?.name ?? "a watchlisted company"} · ${
@@ -93,22 +96,12 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
               configured={googleConfigured}
               connection={googleConnection ? { emailAddress: googleConnection.emailAddress, enabled: googleConnection.emailSyncEnabled, lastSyncAt: googleConnection.lastEmailSyncAt, status: googleConnection.status, lastErrorMessage: googleConnection.lastErrorMessage } : null}
             />
-            {microsoftConnection ? (
+            {calendarConnection ? (
               <ConnectionRow
                 icon={<Calendar className="h-4 w-4 text-[var(--color-ink2)]" />}
                 title="Calendar"
-                status="connected"
-                control={
-                  <a href="/settings/connections" className="inline-flex h-8 items-center rounded-md border border-[var(--color-line)] px-3 text-sm">
-                    Settings
-                  </a>
-                }
-              />
-            ) : googleConnection ? (
-              <ConnectionRow
-                icon={<Calendar className="h-4 w-4 text-[var(--color-ink2)]" />}
-                title="Calendar"
-                status="connected"
+                status={calendarConnection.calendarStatus === "ERROR" ? "needs-attention" : "connected"}
+                detail={calendarConnection.calendarStatus === "ERROR" ? calendarConnection.calendarLastErrorMessage ?? undefined : undefined}
                 control={
                   <a href="/settings/connections" className="inline-flex h-8 items-center rounded-md border border-[var(--color-line)] px-3 text-sm">
                     Settings

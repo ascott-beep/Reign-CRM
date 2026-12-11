@@ -2,13 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { generateStorageKey, storeFile, deleteFileFromStorage } from "@/lib/storage";
 import { writeAuditLog } from "@/lib/audit";
-import {
-  applyCandidateUpdateRows,
-  applyOpportunityUpdateRows,
-  applyBriefRowsToOpportunity,
-  applyBriefRowsToMandate,
-  type SuggestionRow,
-} from "@/lib/call-notes-suggestions";
+import { applyCandidateUpdateRows, applyOpportunityUpdateRows, applyBriefAndCriteriaToOpportunity, type SuggestionRow } from "@/lib/call-notes-suggestions";
 import type { SessionUser } from "@/lib/permissions";
 
 export type ApplyRow = Pick<SuggestionRow, "id" | "group" | "label" | "oldValue" | "newValue" | "meta">;
@@ -33,7 +27,7 @@ export type UndoPlan = {
   createdTaskIds: string[];
   candidateRevert?: { personId: string; rows: ApplyRow[] };
   opportunityRevert?: { opportunityId: string; rows: ApplyRow[] };
-  briefRevert?: { target: "opportunity" | "mandate"; id: string; previousText: string | null };
+  briefRevert?: { opportunityId: string; previousBriefJson: string | null; createdCriterionIds: string[] };
   stageRevert?:
     | { type: "candidateProcess"; id: string; historyId?: never; fromStage: string }
     | { type: "opportunity"; id: string; historyId: string; fromStage: string }
@@ -110,20 +104,29 @@ export async function saveCallAndApply(input: SaveCallInput): Promise<{ activity
     updatesCount += opportunityUpdateRows.length;
   }
 
-  const briefRows = rows.filter((r) => r.group === "brief");
-  if (briefRows.length > 0 && (recordContext.opportunityId || recordContext.mandateId)) {
-    if (recordContext.opportunityId) {
-      const before = await prisma.opportunity.findUnique({ where: { id: recordContext.opportunityId }, select: { notes: true } });
-      await applyBriefRowsToOpportunity(recordContext.opportunityId, briefRows);
-      undo.briefRevert = { target: "opportunity", id: recordContext.opportunityId, previousText: before?.notes ?? null };
-      await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Opportunity", entityId: recordContext.opportunityId, action: "UPDATE", changedFields: { brief: { before: null, after: briefRows.map((r) => `${r.label}: ${r.newValue}`).join("; ") }, source: "from call" } });
-    } else if (recordContext.mandateId) {
-      const before = await prisma.mandate.findUnique({ where: { id: recordContext.mandateId }, select: { businessContext: true } });
-      await applyBriefRowsToMandate(recordContext.mandateId, briefRows);
-      undo.briefRevert = { target: "mandate", id: recordContext.mandateId, previousText: before?.businessContext ?? null };
-      await writeAuditLog({ workspaceId: user.workspaceId, actorId: user.id, entityType: "Mandate", entityId: recordContext.mandateId, action: "UPDATE", changedFields: { brief: { before: null, after: briefRows.map((r) => `${r.label}: ${r.newValue}`).join("; ") }, source: "from call" } });
-    }
-    updatesCount += briefRows.length;
+  // Round 11 Pack C (C8 item 7): brief/criterion rows only ever reach this
+  // generic save path for an opportunity -- a mandate-client call goes
+  // through its own MandateBriefReview save action instead (see
+  // call-review-actions.ts), which writes directly onto the mandate's own
+  // columns rather than this list-of-ticked-rows mechanism.
+  const briefAndCriterionRows = rows.filter((r) => r.group === "brief" || r.group === "criterion");
+  if (briefAndCriterionRows.length > 0 && recordContext.opportunityId) {
+    const before = await prisma.opportunity.findUnique({ where: { id: recordContext.opportunityId }, select: { briefJson: true } });
+    const existingCriterionIds = new Set((await prisma.mandateCriterion.findMany({ where: { opportunityId: recordContext.opportunityId }, select: { id: true } })).map((c) => c.id));
+    await applyBriefAndCriteriaToOpportunity(recordContext.opportunityId, briefAndCriterionRows);
+    const createdCriterionIds = (await prisma.mandateCriterion.findMany({ where: { opportunityId: recordContext.opportunityId }, select: { id: true } }))
+      .map((c) => c.id)
+      .filter((id) => !existingCriterionIds.has(id));
+    undo.briefRevert = { opportunityId: recordContext.opportunityId, previousBriefJson: before?.briefJson ?? null, createdCriterionIds };
+    await writeAuditLog({
+      workspaceId: user.workspaceId,
+      actorId: user.id,
+      entityType: "Opportunity",
+      entityId: recordContext.opportunityId,
+      action: "UPDATE",
+      changedFields: { brief: { before: null, after: briefAndCriterionRows.map((r) => `${r.label}: ${r.newValue}`).join("; ") }, source: "from call" },
+    });
+    updatesCount += briefAndCriterionRows.length;
   }
 
   const taskRows = rows.filter((r) => r.group === "task");
@@ -191,10 +194,9 @@ export async function undoCallSave(user: SessionUser, undo: UndoPlan): Promise<v
     await applyOpportunityUpdateRows(undo.opportunityRevert.opportunityId, undo.opportunityRevert.rows);
   }
   if (undo.briefRevert) {
-    if (undo.briefRevert.target === "opportunity") {
-      await prisma.opportunity.update({ where: { id: undo.briefRevert.id }, data: { notes: undo.briefRevert.previousText } });
-    } else {
-      await prisma.mandate.update({ where: { id: undo.briefRevert.id }, data: { businessContext: undo.briefRevert.previousText } });
+    await prisma.opportunity.update({ where: { id: undo.briefRevert.opportunityId }, data: { briefJson: undo.briefRevert.previousBriefJson } });
+    if (undo.briefRevert.createdCriterionIds.length > 0) {
+      await prisma.mandateCriterion.deleteMany({ where: { id: { in: undo.briefRevert.createdCriterionIds } } });
     }
   }
   if (undo.stageRevert) {

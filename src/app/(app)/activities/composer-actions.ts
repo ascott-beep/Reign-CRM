@@ -69,8 +69,8 @@ async function trySendComposerEmail(assignedUserId: string, personId: string | n
   try {
     const messageId =
       connection.provider === "MICROSOFT"
-        ? await graph.sendMail(connection, { to: person.primaryEmail, subject, body })
-        : await gmail.sendMail(connection, { to: person.primaryEmail, subject, body });
+        ? await graph.sendMail(connection, { to: [person.primaryEmail], subject, body })
+        : await gmail.sendMail(connection, { to: [person.primaryEmail], subject, body });
     return messageId || null;
   } catch {
     return null;
@@ -190,6 +190,73 @@ export async function updateActivityAction(activityId: string, input: { subject?
   activity.organizations.forEach((o) => revalidatePath(`/organisations/${o.organizationId}`));
   activity.opportunities.forEach((o) => revalidatePath(`/opportunities/${o.opportunityId}`));
   activity.mandates.forEach((m) => revalidatePath(`/mandates/${m.mandateId}`));
+}
+
+/**
+ * C6: the full "New email" pop-up (email-compose-dialog.tsx), not the small
+ * composer popover above -- sends through the user's own connected mailbox
+ * with real To/Cc/Bcc and attachments, then logs one Activity. Throws on
+ * failure (no connected mailbox, or the send itself failing) so the dialog
+ * can show the reason and keep the draft, instead of silently logging
+ * nothing the way the quick composer's Email button does.
+ */
+export async function sendComposedEmailAction(input: {
+  link: ComposerLinkContext;
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  subject: string;
+  body: string;
+  attachments: File[];
+}): Promise<void> {
+  const user = await requireUser();
+  if (!canMutate(user.role)) throw new PermissionError();
+  if (input.to.length === 0) throw new Error("Add at least one recipient.");
+  if (!input.subject.trim()) throw new Error("Add a subject.");
+
+  const connection = await prisma.mailboxConnection.findFirst({ where: { userId: user.id, emailSyncEnabled: true, status: "ACTIVE" } });
+  if (!connection) throw new Error("Connect Gmail in Settings, Connections to send email.");
+
+  const attachments = await Promise.all(
+    input.attachments.map(async (file) => ({
+      filename: file.name,
+      mimeType: file.type || "application/octet-stream",
+      data: Buffer.from(await file.arrayBuffer()).toString("base64"),
+    })),
+  );
+
+  let messageId: string;
+  try {
+    messageId =
+      connection.provider === "MICROSOFT"
+        ? await graph.sendMail(connection, { to: input.to, cc: input.cc, bcc: input.bcc, subject: input.subject, body: input.body, attachments })
+        : await gmail.sendMail(connection, { to: input.to, cc: input.cc, bcc: input.bcc, subject: input.subject, body: input.body, attachments });
+  } catch (e) {
+    throw new Error(e instanceof Error ? e.message : "Couldn't send that email.");
+  }
+
+  const toPeople = input.to.length
+    ? await prisma.person.findMany({ where: { workspaceId: user.workspaceId, primaryEmail: { in: input.to } }, select: { id: true } })
+    : [];
+
+  await prisma.activity.create({
+    data: {
+      workspaceId: user.workspaceId,
+      type: "EMAIL",
+      direction: "OUTBOUND",
+      subject: input.subject,
+      occurredAt: new Date(),
+      summary: input.body.split("\n").slice(0, 4).join("\n"),
+      fullNotes: input.body,
+      externalMessageId: messageId || undefined,
+      createdById: user.id,
+      assignedOwnerId: user.id,
+      ...linkInclude(input.link),
+      people: toPeople.length ? { create: toPeople.map((p) => ({ personId: p.id })) } : undefined,
+    },
+  });
+
+  revalidateLinked(input.link);
 }
 
 export async function submitComposerNoteAction(input: { notes: string; assignedUserId: string; link: ComposerLinkContext }) {

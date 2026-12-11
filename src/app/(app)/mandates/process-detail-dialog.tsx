@@ -24,8 +24,9 @@ function stageLabel(stage: string): string {
 import { InterviewDialog } from "./interview-dialog";
 import { OfferDialog } from "./offer-dialog";
 import { PlaceCandidateDialog } from "./place-candidate-dialog";
-import { updateProcessAssessmentAction, changeProcessStageAction } from "./candidate-process-actions";
+import { updateProcessAssessmentAction, updateCriterionScoreAction, changeProcessStageAction } from "./candidate-process-actions";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { CriterionPriority } from "@prisma/client";
 
 const SIMPLE_STAGES = [
   "SOURCED",
@@ -54,13 +55,11 @@ type ProcessDetail = {
   candidateRating: string | null;
   candidateStatus: string | null;
   overallScore: number | null;
-  functionalFitScore: number | null;
-  peExperienceScore: number | null;
-  sectorFitScore: number | null;
-  motivationScore: number | null;
-  compensationFitScore: number | null;
-  locationFitScore: number | null;
   assessmentSummary: string | null;
+  // Round 11 Pack C (C9 item 8): the mandate's own criteria replace the six fixed scores -- every
+  // criterion in the mandate's order, with this candidate's score/evidence when they have one.
+  mandateCriteria: { id: string; title: string; description: string; priority: CriterionPriority }[];
+  criterionScores: { criterionId: string; score: number; evidence: string }[];
   risksConcerns: string | null;
   clientFeedback: string | null;
   rejectionReason: string | null;
@@ -72,16 +71,6 @@ type ProcessDetail = {
   offers: { id: string; status: string; baseAmount: string | null; baseCurrency: string | null; offerDate: string | null }[];
   placement: { id: string; placementDate: string; status: string } | null;
 };
-
-const SCORE_FIELDS: { key: keyof ProcessDetail; label: string }[] = [
-  { key: "overallScore", label: "Overall" },
-  { key: "functionalFitScore", label: "Functional Fit" },
-  { key: "peExperienceScore", label: "PE Experience" },
-  { key: "sectorFitScore", label: "Sector Fit" },
-  { key: "motivationScore", label: "Motivation" },
-  { key: "compensationFitScore", label: "Compensation Fit" },
-  { key: "locationFitScore", label: "Location Fit" },
-];
 
 export function ProcessDetailDialog({
   candidateProcessId,
@@ -96,16 +85,65 @@ export function ProcessDetailDialog({
   const [offerDialogOpen, setOfferDialogOpen] = useState(false);
   const [placeDialogOpen, setPlaceDialogOpen] = useState(false);
 
+  // Round 11 Pack C review (item 4): the assessment is one read view (Overall,
+  // then each criterion) with one "Edit" link for the whole section, not a
+  // per-row form each with its own Save.
+  const [editingAssessment, setEditingAssessment] = useState(false);
+  const [savingAssessment, setSavingAssessment] = useState(false);
+  const [overallScoreInput, setOverallScoreInput] = useState("");
+  const [overallSummaryInput, setOverallSummaryInput] = useState("");
+  const [criterionInputs, setCriterionInputs] = useState<Record<string, { score: string; evidence: string }>>({});
+
   const load = useCallback(() => {
     if (!candidateProcessId) return;
     fetch(`/api/candidate-processes/${candidateProcessId}`)
       .then((r) => r.json())
-      .then((data) => setDetail(data));
+      .then((data: ProcessDetail) => {
+        setDetail(data);
+        setOverallScoreInput(data.overallScore != null ? String(data.overallScore) : "");
+        setOverallSummaryInput(data.assessmentSummary ?? "");
+        setCriterionInputs(
+          Object.fromEntries(
+            data.mandateCriteria.map((c) => {
+              const s = data.criterionScores.find((sc) => sc.criterionId === c.id);
+              return [c.id, { score: s?.score != null ? String(s.score) : "", evidence: s?.evidence ?? "" }];
+            }),
+          ),
+        );
+      });
   }, [candidateProcessId]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  async function handleSaveAssessment() {
+    if (!detail) return;
+    setSavingAssessment(true);
+    try {
+      const overallForm = new FormData();
+      overallForm.set("candidateProcessId", detail.id);
+      overallForm.set("overallScore", overallScoreInput);
+      overallForm.set("assessmentSummary", overallSummaryInput);
+      await updateProcessAssessmentAction(overallForm);
+
+      for (const c of detail.mandateCriteria) {
+        const input = criterionInputs[c.id];
+        if (!input || !input.score.trim()) continue;
+        const criterionForm = new FormData();
+        criterionForm.set("candidateProcessId", detail.id);
+        criterionForm.set("criterionId", c.id);
+        criterionForm.set("score", input.score);
+        criterionForm.set("evidence", input.evidence);
+        await updateCriterionScoreAction(criterionForm);
+      }
+
+      setEditingAssessment(false);
+      load();
+    } finally {
+      setSavingAssessment(false);
+    }
+  }
 
   if (!candidateProcessId) return null;
   const loading = !detail || detail.id !== candidateProcessId;
@@ -151,7 +189,7 @@ export function ProcessDetailDialog({
               {detail.candidateRating ? <Badge>{label(detail.candidateRating)}</Badge> : null}
             </div>
             <p className="text-xs text-[var(--color-ink-subtle)]">
-              {detail.mandateReference} · {detail.mandateTitle} · {detail.organizationName}
+              {detail.mandateTitle} · {detail.organizationName}
             </p>
 
             {detail.rejectionReason ? (
@@ -166,28 +204,101 @@ export function ProcessDetailDialog({
             ) : null}
 
             <div>
-              <h3 className="mb-2 text-sm font-semibold">Assessment</h3>
-              <form action={async (fd) => { await updateProcessAssessmentAction(fd); load(); }} className="flex flex-col gap-3">
-                <input type="hidden" name="candidateProcessId" value={detail.id} />
-                <div className="grid grid-cols-4 gap-2">
-                  {SCORE_FIELDS.map((f) => (
-                    <div key={String(f.key)} className="flex flex-col gap-1">
-                      <Label className="text-[10px]">{f.label}</Label>
-                      <Input name={String(f.key)} type="number" min={1} max={5} defaultValue={(detail[f.key] as number | null) ?? undefined} />
-                    </div>
-                  ))}
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label>Assessment summary</Label>
-                  <Textarea name="assessmentSummary" rows={2} defaultValue={detail.assessmentSummary ?? ""} />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label>Client feedback</Label>
-                  <Textarea name="clientFeedback" rows={2} defaultValue={detail.clientFeedback ?? ""} />
-                </div>
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="text-sm font-semibold">Assessment against the brief</h3>
+                {editingAssessment ? (
+                  <button type="button" onClick={() => { setEditingAssessment(false); load(); }} className="text-[13px] text-[var(--color-accent)]">
+                    Cancel
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => setEditingAssessment(true)} className="text-[13px] text-[var(--color-accent)]">
+                    Edit
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-col gap-4">
                 <div>
-                  <Button type="submit" variant="secondary">
-                    Save assessment
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-[13px] font-medium">Overall</span>
+                    {editingAssessment ? (
+                      <Input
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={overallScoreInput}
+                        onChange={(e) => setOverallScoreInput(e.target.value)}
+                        className="h-8 w-14 shrink-0 text-center text-[16px] font-medium"
+                      />
+                    ) : (
+                      <span className="w-14 shrink-0 text-right text-[16px] font-medium">{detail.overallScore ?? ""}</span>
+                    )}
+                  </div>
+                  {editingAssessment ? (
+                    <Textarea value={overallSummaryInput} onChange={(e) => setOverallSummaryInput(e.target.value)} rows={3} className="mt-1" />
+                  ) : (
+                    <p className="mt-1 whitespace-pre-wrap text-[13.5px] leading-[22px] text-[var(--color-ink-muted)]">{detail.assessmentSummary}</p>
+                  )}
+                </div>
+
+                {detail.mandateCriteria.length === 0 ? (
+                  <p className="text-sm text-[var(--color-ink-subtle)]">No assessment criteria yet.</p>
+                ) : (
+                  detail.mandateCriteria.map((c) => {
+                    const input = criterionInputs[c.id] ?? { score: "", evidence: "" };
+                    return (
+                      <div key={c.id} className="border-t border-[var(--color-line)] pt-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="text-[13px] font-medium">{c.title}</span>
+                            <span className="ml-2 text-xs text-[var(--color-ink-subtle)]">{label(c.priority)}</span>
+                          </div>
+                          {editingAssessment ? (
+                            <Input
+                              type="number"
+                              min={1}
+                              max={10}
+                              value={input.score}
+                              onChange={(e) => setCriterionInputs((prev) => ({ ...prev, [c.id]: { ...input, score: e.target.value } }))}
+                              className="h-8 w-14 shrink-0 text-center text-[16px]"
+                            />
+                          ) : (
+                            <span className="w-14 shrink-0 text-right text-[16px]">{input.score}</span>
+                          )}
+                        </div>
+                        {editingAssessment ? (
+                          <Textarea
+                            value={input.evidence}
+                            onChange={(e) => setCriterionInputs((prev) => ({ ...prev, [c.id]: { ...input, evidence: e.target.value } }))}
+                            rows={3}
+                            placeholder="Not scored yet"
+                            className="mt-1"
+                          />
+                        ) : (
+                          <p className="mt-1 whitespace-pre-wrap text-[13.5px] leading-[22px] text-[var(--color-ink-muted)]">{input.evidence || "Not scored yet."}</p>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+
+                {editingAssessment ? (
+                  <div>
+                    <Button type="button" onClick={handleSaveAssessment} disabled={savingAssessment}>
+                      {savingAssessment ? "Saving…" : "Save"}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label>Client feedback</Label>
+              <form action={async (fd) => { await updateProcessAssessmentAction(fd); load(); }} className="flex flex-col gap-1.5">
+                <input type="hidden" name="candidateProcessId" value={detail.id} />
+                <Textarea name="clientFeedback" rows={2} defaultValue={detail.clientFeedback ?? ""} />
+                <div>
+                  <Button type="submit" variant="secondary" className="h-7 px-2 text-xs">
+                    Save
                   </Button>
                 </div>
               </form>
