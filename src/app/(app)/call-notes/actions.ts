@@ -212,7 +212,28 @@ export async function readCallNotesAction(input: SaveInput): Promise<ReadCallNot
       })
     : undefined;
 
-  const scoringCriteria = "mandateForScoring" in ctx ? ctx.mandateForScoring.criteria : undefined;
+  // Round 11 Pack C (C9): the candidate's process on this mandate -- scores
+  // are written against it on Save, and its id has to travel with the draft
+  // the same way the record context's other ids do. Fetched up front now
+  // (Pack C review round 3, item F) so its existing score/evidence can be
+  // given to the AI: a follow-up call builds on the earlier assessment,
+  // it never scores from this call alone.
+  const candidateProcessForScoring =
+    "mandateForScoring" in ctx && ctx.personId
+      ? await prisma.candidateProcess.findUnique({
+          where: { mandateId_candidatePersonId: { mandateId: ctx.mandateForScoring.id, candidatePersonId: ctx.personId } },
+          include: { criterionScores: true },
+        })
+      : null;
+  const candidateProcessIdForScoring = candidateProcessForScoring?.id;
+
+  const scoringCriteria =
+    "mandateForScoring" in ctx
+      ? ctx.mandateForScoring.criteria.map((c) => {
+          const existing = candidateProcessForScoring?.criterionScores.find((s) => s.criterionId === c.id);
+          return { ...c, existingScore: existing?.score, existingEvidence: existing?.evidence };
+        })
+      : undefined;
 
   // Pack C review round 2 (item C): a follow-up client call on a mandate refines
   // the brief that's already there, it never starts from a blank page.
@@ -239,15 +260,9 @@ export async function readCallNotesAction(input: SaveInput): Promise<ReadCallNot
     existingBrief,
     existingCriteria: existingMandateCriteria,
     scoringCriteria: scoringCriteria && scoringCriteria.length > 0 ? scoringCriteria : undefined,
+    existingOverallScore: candidateProcessForScoring?.overallScore ?? undefined,
+    existingOverallEvidence: candidateProcessForScoring?.assessmentSummary ?? undefined,
   });
-
-  // Round 11 Pack C (C9): the candidate's process on this mandate -- scores
-  // are written against it on Save, and its id has to travel with the draft
-  // the same way the record context's other ids do.
-  const candidateProcessIdForScoring =
-    "mandateForScoring" in ctx && ctx.personId
-      ? (await prisma.candidateProcess.findUnique({ where: { mandateId_candidatePersonId: { mandateId: ctx.mandateForScoring.id, candidatePersonId: ctx.personId } }, select: { id: true } }))?.id
-      : undefined;
 
   // Pack C review round 2 (item A): the model is always asked to write a
   // real "whatWasDiscussed" now (see readCallTranscript) -- never the raw

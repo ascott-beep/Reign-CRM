@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { isAiConfigured } from "@/lib/ai-config";
 import { readCallTranscript } from "@/lib/call-transcript-ai";
+import { looksLikeRawTranscriptDump } from "@/lib/call-summary-quality";
 
 /**
  * Round 11 Pack C (C7 item 5): mirrors timeline.tsx's own `parseCallSummary`
@@ -9,7 +10,7 @@ import { readCallTranscript } from "@/lib/call-transcript-ai";
  * anything else (null, blank, or a summary that's just the raw transcript
  * dumped in by the no-AI save path) needs repairing.
  */
-function hasStructuredSummary(raw: string | null): boolean {
+function hasStructuredSummary(raw: string | null, sourceText?: string | null): boolean {
   if (!raw) return false;
   const trimmed = raw.trim();
   if (!trimmed.startsWith("{")) return false;
@@ -25,7 +26,11 @@ function hasStructuredSummary(raw: string | null): boolean {
     // write-up itself failed (or never ran) -- also needs repair, not a
     // permanently blank card.
     if (!parsed || typeof parsed !== "object" || !("whatWasDiscussed" in parsed) || parsed.raw) return false;
-    return typeof parsed.whatWasDiscussed === "string" && parsed.whatWasDiscussed.trim().length > 0;
+    if (typeof parsed.whatWasDiscussed !== "string" || parsed.whatWasDiscussed.trim().length === 0) return false;
+    // Round 3 review (item G): valid JSON with real text in it can still just
+    // be the transcript copied in, not an actual summary -- still broken.
+    const nextSteps = Array.isArray(parsed.nextSteps) ? parsed.nextSteps.filter((s: unknown): s is string => typeof s === "string") : [];
+    return !looksLikeRawTranscriptDump(parsed.whatWasDiscussed, nextSteps, sourceText);
   } catch {
     return false;
   }
@@ -109,7 +114,7 @@ export async function repairCallSummariesFor(where: { opportunityId?: string; ma
     },
     select: { id: true, summary: true, transcriptText: true, fullNotes: true },
   });
-  const broken = activities.filter((a) => !hasStructuredSummary(a.summary) && sourceTextFor(a));
+  const broken = activities.filter((a) => sourceTextFor(a) && !hasStructuredSummary(a.summary, sourceTextFor(a)));
   for (const a of broken) {
     await repairOne(a.id).catch((err) => {
       // Leave it for the next time this record is opened, or the next hourly sweep -- never block the page on a failed repair.
@@ -130,7 +135,7 @@ export async function repairAllMissingCallSummaries(limit = 20): Promise<number>
     select: { id: true, summary: true, transcriptText: true, fullNotes: true },
     take: 500,
   });
-  const broken = activities.filter((a) => !hasStructuredSummary(a.summary) && sourceTextFor(a)).slice(0, limit);
+  const broken = activities.filter((a) => sourceTextFor(a) && !hasStructuredSummary(a.summary, sourceTextFor(a))).slice(0, limit);
   let repaired = 0;
   for (const a of broken) {
     try {

@@ -31,6 +31,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { DeleteDialog } from "@/components/shell/delete-dialog";
 import { CvFullscreenPreviewDialog } from "@/app/(app)/people/[id]/cv-preview-dialog";
 import type { TimelineItem } from "@/lib/timeline";
+import { looksLikeRawTranscriptDump } from "@/lib/call-summary-quality";
 
 /** Round 11 Pack B item 2 -- "the same Delete" the Tasks page's own rows got, on a completed/cancelled task shown in a record's timeline. */
 function TaskTimelineMenu({ taskId, taskTitle }: { taskId: string; taskTitle: string }) {
@@ -134,16 +135,23 @@ function CallActivityRow({ item, parsed, plainSummary }: { item: Extract<Timelin
   const plainText = !parsed ? plainSummary : parsed.whatWasDiscussed ?? "";
   const situationSections = parsed?.situationSections ?? [];
   const nextSteps = parsed?.nextSteps ?? [];
+  // Pack C review round 3 (item G): a structured summary whose own text is
+  // really just the transcript copied in (speaker labels, timestamps, or a
+  // wall of text with no next steps) is just as broken as an empty one --
+  // never shown as if it were a real summary.
+  const summaryLooksBroken = Boolean(parsed && !parsed.raw && looksLikeRawTranscriptDump(plainText, nextSteps));
 
   return (
     <>
       {expanded && parsed && !parsed.raw ? (
         <div className="flex flex-col gap-2.5 text-[13.5px] leading-[21px] text-[var(--color-ink-muted)]">
-          {parsed.whatWasDiscussed ? (
+          {parsed.whatWasDiscussed && !summaryLooksBroken ? (
             <div>
               <p className="m-0 text-[12px] font-medium uppercase tracking-wide text-[var(--color-ink-subtle)]">What was discussed</p>
               <p className="m-0 mt-0.5">{parsed.whatWasDiscussed}</p>
             </div>
+          ) : summaryLooksBroken ? (
+            <p className="m-0 text-[var(--color-warn)]">Summary could not be written.</p>
           ) : null}
           {situationSections.map((s) => (
             <div key={s.heading}>
@@ -166,11 +174,12 @@ function CallActivityRow({ item, parsed, plainSummary }: { item: Extract<Timelin
             </div>
           ) : null}
         </div>
-      ) : plainText.trim() ? (
+      ) : plainText.trim() && !summaryLooksBroken ? (
         // Round 11 Pack C (C3): timeline text never cuts off, whatever its length.
         <p className="mt-0.5 whitespace-pre-wrap text-[13.5px] leading-[21px] text-[var(--color-ink-muted)]">{plainText}</p>
       ) : (
-        // Pack C review round 2 (item A): a structured but empty summary means the AI write-up failed -- never show nothing silently.
+        // Pack C review round 2 (item A) / round 3 (item G): a structured summary that's empty, or that's really
+        // just the transcript copied in, means the AI write-up failed -- never show it as if it were a real summary.
         <p className="mt-0.5 text-[13.5px] leading-[21px] text-[var(--color-warn)]">Summary could not be written.</p>
       )}
 

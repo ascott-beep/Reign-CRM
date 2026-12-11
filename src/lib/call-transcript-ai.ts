@@ -83,6 +83,14 @@ export type CallReadSummary = { whatWasDiscussed: string; situationSections: Sum
 /** Round 11 Pack C (C9): one mandate criterion's score from a single candidate call. */
 export type CriterionScoreResult = { criterionId: string; score: number; evidence: string };
 
+/**
+ * Pack C review round 3 (item F): a mandate criterion to score the candidate
+ * against, with the candidate's existing score/evidence on it (if any) --
+ * so a follow-up call builds on the earlier assessment instead of scoring
+ * from this call alone.
+ */
+export type ScoringCriterionInput = { id: string; title: string; description: string; priority: string; existingScore?: number; existingEvidence?: string };
+
 export type CallReadResult = {
   summary: CallReadSummary;
   candidateUpdates: CandidateExtractedFields | null;
@@ -113,7 +121,7 @@ function systemPrompt(
   summaryCurrency: string,
   existingCriteria?: { title: string; description: string; priority: string }[],
   /** Round 11 Pack C (C9): a candidate call on a mandate -- scores this candidate against each of these, by id. */
-  scoringCriteria?: { id: string; title: string; description: string; priority: string }[],
+  scoringCriteria?: ScoringCriterionInput[],
   /** Pack C review round 2 (item C): a follow-up client call refines the mandate's existing brief rather than replacing it. */
   existingBrief?: MandateBriefJson,
 ): string {
@@ -173,15 +181,32 @@ output -- always write it ordinal, the way the rest of Atlas does: "Mon 14th Dec
 or "Fri 8 Jan".`;
 
   if (kind === "candidate") {
+    const hasExistingScores = Boolean(scoringCriteria?.some((c) => c.existingScore != null));
     const scoringBlock =
       scoringCriteria && scoringCriteria.length > 0
         ? `\n\nThis candidate is also being assessed against ${recordLabel}'s mandate. Score the candidate against \
-each of these criteria, from what was actually said on this call:\n${scoringCriteria.map((c, i) => `${i + 1}. id "${c.id}": ${c.title} (${c.priority}) -- ${c.description}`).join("\n")}\n\n\
+each of these criteria:\n${scoringCriteria
+            .map(
+              (c, i) =>
+                `${i + 1}. id "${c.id}": ${c.title} (${c.priority}) -- ${c.description}${
+                  c.existingScore != null ? `\n   Already scored ${c.existingScore}/10 from an earlier call: ${c.existingEvidence}` : ""
+                }`,
+            )
+            .join("\n")}\n\n\
 Also return a top-level "criteriaScores" array, one entry per criterion id above (never fewer, never a different \
 id): { "criterionId": the exact id given, "score": a whole number 1 to 10, "evidence": a paragraph of 3 to 5 \
 sentences -- what the candidate said, specific facts (numbers, companies, years), how it compares to the \
-criterion's description, and any gap }. If this call did not cover a criterion, say so plainly in "evidence" and \
-score only on what is known -- never invent experience to fill a gap.`
+criterion's description, and any gap }.${
+            hasExistingScores
+              ? ` This is a follow-up call -- some criteria above already have a score and evidence from an earlier \
+call. For each of those, build on that earlier assessment: if this call adds anything new about it, write one \
+updated paragraph combining the earlier evidence with what's new, and a score reflecting all of it; if this call \
+did not touch it at all, return that criterion's existing score and evidence again, unchanged, word for word -- \
+never mark it "not covered" or lower its score just because this particular call didn't mention it. Score a \
+criterion with no earlier score from what is known so far, the same as a first call.`
+              : ` If this call did not cover a criterion, say so plainly in "evidence" and score only on what is \
+known -- never invent experience to fill a gap.`
+          }`
         : "";
     return `${base}\nThis call is with a candidate, ${recordLabel}. Only ever fill "candidateUpdates" and "stageMove" (a \
 board column one of Longlist, Approached, Interested, Shortlist, Interviews, Offer, Placed) -- never \
@@ -498,6 +523,8 @@ async function scoreOverall(
   summary: CallReadSummary,
   criteria: { id: string; title: string; description: string; priority: string }[],
   scores: CriterionScoreResult[],
+  /** Pack C review round 3 (item F): the candidate's overall score/paragraph before this call, so a follow-up reflects all the evidence so far, not just this call. */
+  existingOverall?: { score?: number; evidence?: string },
 ): Promise<{ overallScore: number; overallEvidence: string }> {
   const guide = weightedAverage(criteria, scores);
   const scoreById = new Map(scores.map((s) => [s.criterionId, s]));
@@ -505,18 +532,25 @@ async function scoreOverall(
     const s = scoreById.get(c.id);
     return { title: c.title, priority: c.priority, score: s?.score ?? null, evidence: s?.evidence ?? "Not covered on this call." };
   });
+  const hasExistingOverall = existingOverall?.score != null;
 
   const sys = `You are given one call's summary and, for a candidate being assessed against ${recordLabel}'s mandate, \
-a score and evidence paragraph already worked out for each of the mandate's criteria. Give an overall score and \
-paragraph for this candidate, in this exact JSON shape (no prose, no markdown fence):
-{ "overallScore": a whole number 1 to 10, "overallEvidence": a paragraph of 4 to 6 sentences -- a judgement on this \
-candidate, written for the consultant and the client to read, covering overall fit, the strongest points, the main \
-gap, and what to test next }
+a score and evidence paragraph already worked out for each of the mandate's criteria${hasExistingOverall ? " (each already combining every call so far, this one included)" : ""}. \
+Give an overall score and paragraph for this candidate, in this exact JSON shape (no prose, no markdown fence):
+{ "overallScore": a whole number 1 to 10, "overallEvidence": a paragraph of 4 to 6 sentences, never 7 or more -- a \
+judgement on this candidate, written for the consultant and the client to read, covering overall fit, the strongest \
+points, the main gap, and what to test next }
 Essential criteria weigh most in your own judgement of the real overall score, which you decide from everything \
-said on the call -- the number below is an internal guide for you only, never the answer itself: ${guide != null ? guide.toFixed(1) : "not available"}. \
+said across every call so far (the criteria scores below already reflect that), not from this call alone -- the \
+number below is an internal guide for you only, never the answer itself: ${guide != null ? guide.toFixed(1) : "not available"}. \
 Never mention this guide number, "weighted average", any weighting or scoring method, or how the score was worked \
 out anywhere in "overallEvidence" -- it must read as a plain judgement on the candidate, with no trace of the maths \
-behind the number (so never a phrase like "held below" that implies one score capped another).`;
+behind the number (so never a phrase like "held below" that implies one score capped another).${
+    hasExistingOverall
+      ? ` This candidate was previously given an overall score of ${existingOverall!.score}/10: "${existingOverall!.evidence}". Write the updated \
+version of that judgement, not a fresh one from this call alone -- keep what's still true, fold in anything this call changes.`
+      : ""
+  }`;
 
   const raw = await callModel(client, sys, JSON.stringify({ whatWasDiscussed: summary.whatWasDiscussed, criteria: criteriaForPrompt }));
   return { overallScore: clampScore(numOrUndef(raw.overallScore)), overallEvidence: strOrUndef(raw.overallEvidence) ?? "" };
@@ -550,9 +584,12 @@ export async function readCallTranscript(input: {
   /** Round 11 Pack C (C8): a mandate's existing criteria, so a second brief call refines rather than duplicates them. */
   existingCriteria?: { title: string; description: string; priority: string }[];
   /** Round 11 Pack C (C9): a candidate call on a mandate -- scores this candidate against each of these, by id. */
-  scoringCriteria?: { id: string; title: string; description: string; priority: string }[];
+  scoringCriteria?: ScoringCriterionInput[];
   /** Pack C review round 2 (item C): the mandate's current brief text, so a follow-up client call refines it rather than replacing it. */
   existingBrief?: MandateBriefJson;
+  /** Pack C review round 3 (item F): the candidate's overall score/paragraph before this call. */
+  existingOverallScore?: number;
+  existingOverallEvidence?: string;
 }): Promise<CallReadResult> {
   if (!isAiConfigured()) throw new Error("AI is not configured for this workspace yet.");
 
@@ -594,7 +631,10 @@ export async function readCallTranscript(input: {
   // Round 11 Pack C (C9 item 2): once every chunk's criteriaScores are merged into one set, a dedicated final
   // call works out the overall score and paragraph -- same shape whether the transcript needed chunking or not.
   if (input.scoringCriteria && input.scoringCriteria.length > 0 && result.criteriaScores.length > 0) {
-    const overall = await scoreOverall(client, input.recordLabel, result.summary, input.scoringCriteria, result.criteriaScores);
+    const overall = await scoreOverall(client, input.recordLabel, result.summary, input.scoringCriteria, result.criteriaScores, {
+      score: input.existingOverallScore,
+      evidence: input.existingOverallEvidence,
+    });
     result = { ...result, ...overall };
   }
 
