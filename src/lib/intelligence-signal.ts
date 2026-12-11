@@ -91,6 +91,36 @@ export function firstSentenceHeadline(summary: string, maxWords = 14): string | 
   return firstSentence.replace(/[.!?]+$/, "").trim();
 }
 
+/** The agent's full summary is stored first in `details`, so a later sweep can still tell it found the same story again, and the display helper below can recover it to re-derive a headline. */
+export const LIKELY_ROLE_SEPARATOR = "\n\nLikely role: ";
+export function summaryFromDetails(details: string | null | undefined): string {
+  return (details ?? "").split(LIKELY_ROLE_SEPARATOR)[0]!.trim();
+}
+
+/**
+ * Round 11 Pack B fix (self-healing headline): a signal saved by an earlier
+ * version of the headline fix (the flat 12-word cut, or the intervening
+ * manual-backfill version) can still have a `title` that's a literal
+ * mechanical-cut prefix of its own `details` -- this is what every signal
+ * list actually renders instead of that raw stored `title`, repairing the
+ * display immediately and without an API call wherever the full summary's
+ * first sentence is short enough to use directly. A title that isn't a
+ * prefix of its own details is returned unchanged -- that's an
+ * intentionally short, hand-written title, never touched. The database row
+ * itself still gets its `title` corrected in the background by the hourly
+ * intelligence sweep (see repairCutHeadlines in intelligence-sweep.ts),
+ * which is the only place that can afford the odd case needing a model
+ * rewrite (the first sentence itself runs past the word limit); until that
+ * runs, this is what keeps the display correct.
+ */
+export function displayHeadline(title: string, details: string | null | undefined): string {
+  const fullSummary = summaryFromDetails(details);
+  if (fullSummary.length > title.length && fullSummary.startsWith(title)) {
+    return firstSentenceHeadline(fullSummary) ?? title;
+  }
+  return title;
+}
+
 export function signalHeadline(title: string, organizationName: string): string {
   const prefixes = [`${organizationName} · `, `${organizationName}: `, `${organizationName} - `, `${organizationName} `];
   for (const prefix of prefixes) {

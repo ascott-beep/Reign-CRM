@@ -11,7 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { label } from "@/lib/labels";
 import { formatTime, formatShortDate, isTodayInLondon, isYesterdayInLondon } from "@/lib/datetime";
 import { suggestedActionFor } from "@/lib/rules";
-import { signalHeadline } from "@/lib/intelligence-signal";
+import { signalHeadline, displayHeadline } from "@/lib/intelligence-signal";
 import { cn } from "@/lib/utils";
 import { acceptIntelligenceItemAction, acceptAndRemindIntelligenceItemAction, dismissIntelligenceItemAction } from "./actions";
 import { CreateOpportunityFromSignalDialog } from "./create-opportunity-from-signal-dialog";
@@ -54,7 +54,7 @@ export function DismissDialog({ item, open, onClose }: { item: QueueItem; open: 
           <DialogTitle>Dismiss this signal</DialogTitle>
         </DialogHeader>
         <div className="rounded-[6px] bg-[var(--color-sunk)] p-3">
-          <p className="text-[13.5px] font-medium text-[var(--color-ink)]">{item.title}</p>
+          <p className="text-[13.5px] font-medium text-[var(--color-ink)]">{displayHeadline(item.title, item.details)}</p>
           <p className="mt-0.5 text-xs text-[var(--color-ink-subtle)]">
             {item.organization.name} · {label(item.type)} · {item.sources.length} source{item.sources.length === 1 ? "" : "s"}
           </p>
@@ -156,7 +156,7 @@ function SignalCard({ item }: { item: QueueItem }) {
 
       {/* Round 6 Part H (I1, R6 screen 07): "Company: what happened", same headline derivation the signal detail page uses, not the raw stored title (which already starts with the company name, so showing both would repeat it). */}
       <Link href={`/intelligence/${item.id}`} className="mt-2 block text-[15px] font-medium text-[var(--color-ink)] hover:text-[var(--color-accent)]">
-        {item.organization.name}: {signalHeadline(item.title, item.organization.name)}
+        {item.organization.name}: {signalHeadline(displayHeadline(item.title, item.details), item.organization.name)}
       </Link>
       {item.details ? <p className="mt-1.5 text-[13.5px] text-[var(--color-ink-muted)]">{item.details}</p> : null}
 
@@ -225,7 +225,7 @@ function DismissedRow({ item }: { item: QueueItem }) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-card)] p-3.5">
       <div className="min-w-0">
-        <p className="truncate text-[13.5px] text-[var(--color-ink)]">{item.title}</p>
+        <p className="truncate text-[13.5px] text-[var(--color-ink)]">{displayHeadline(item.title, item.details)}</p>
         <p className="mt-0.5 text-xs text-[var(--color-muted)]">
           {item.organization.name} · Dismissed {item.dismissedAt ? friendlyWhen(item.dismissedAt) : ""} · {item.dismissReason ? label(item.dismissReason) : ""}
         </p>

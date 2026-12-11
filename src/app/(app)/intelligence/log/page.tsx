@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Button } from "@/components/ui/button";
 import { label } from "@/lib/labels";
 import { formatShortDate } from "@/lib/datetime";
+import { displayHeadline } from "@/lib/intelligence-signal";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Signal log" };
@@ -61,7 +62,7 @@ export default async function SignalLogPage() {
                   <TableCell className="text-[var(--color-muted)]">{formatShortDate(item.dateReceived)}</TableCell>
                   <TableCell className="font-medium">
                     <Link href={`/intelligence/${item.id}`} className="text-[var(--color-ink)] hover:text-[var(--color-accent)]">
-                      {item.title}
+                      {displayHeadline(item.title, item.details)}
                     </Link>
                   </TableCell>
                   <TableCell className="text-[var(--color-ink2)]">{item.sources[0] ? new URL(item.sources[0].url).hostname : ""}</TableCell>

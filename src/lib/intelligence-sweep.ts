@@ -2,14 +2,8 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { ClaudeIntelligenceProvider, generateHeadline } from "@/lib/intelligence-claude-provider";
 import type { IntelligenceProvider, ResearchSignal } from "@/lib/intelligence-provider";
-import { firstSentenceHeadline } from "@/lib/intelligence-signal";
+import { firstSentenceHeadline, summaryFromDetails, LIKELY_ROLE_SEPARATOR } from "@/lib/intelligence-signal";
 import type { IntelligenceType } from "@prisma/client";
-
-/** The agent's full summary is stored first in `details`, so a later sweep can still tell it found the same story again. */
-const LIKELY_ROLE_SEPARATOR = "\n\nLikely role: ";
-function summaryFromDetails(details: string | null | undefined): string {
-  return (details ?? "").split(LIKELY_ROLE_SEPARATOR)[0]!.trim();
-}
 
 function getProvider(): IntelligenceProvider {
   return new ClaudeIntelligenceProvider();
@@ -183,14 +177,54 @@ export async function researchOrganization(workspaceId: string, organizationId: 
   }
 }
 
+/**
+ * Round 11 Pack B fix (self-healing headline repair): re-derives the title
+ * of any signal in this workspace whose title is a literal mechanical-cut
+ * prefix of its own details -- left that way by an earlier version of the
+ * headline fix (the flat 12-word cut) -- using the same rule a signal gets
+ * at creation time: the full summary's first sentence when that's short
+ * enough to stand alone as a headline, otherwise a rewrite from the model.
+ * Runs as part of the hourly sweep rather than a one-off script, since this
+ * is the one place in production that both runs on a schedule and already
+ * has the Claude API key configured. A title that isn't a literal prefix
+ * of its own details is left alone -- that's an intentionally short,
+ * hand-written title, never touched. Safe to run every sweep: a row
+ * already repaired no longer matches that shape, so it's skipped next
+ * time, and one row's failure (e.g. a model error) doesn't stop the rest.
+ */
+async function repairCutHeadlines(workspaceId: string): Promise<number> {
+  const candidates = await prisma.intelligenceItem.findMany({
+    where: { workspaceId, title: { not: "" } },
+    select: { id: true, title: true, details: true },
+  });
+
+  let repaired = 0;
+  for (const item of candidates) {
+    const fullSummary = summaryFromDetails(item.details);
+    if (!(fullSummary.length > item.title.length && fullSummary.startsWith(item.title))) continue;
+    try {
+      const headline = firstSentenceHeadline(fullSummary) ?? (await generateHeadline(fullSummary));
+      if (headline === item.title) continue;
+      await prisma.intelligenceItem.update({ where: { id: item.id }, data: { title: headline } });
+      repaired += 1;
+    } catch {
+      // Leave this one for the next sweep to retry rather than failing the whole repair pass.
+    }
+  }
+  return repaired;
+}
+
 /** The daily sweep: every watchlisted company, one run each. Used by the cron and left callable per-workspace for "Research now". */
 export async function runSweepForWorkspace(workspaceId: string) {
   const [workspace, watchlist] = await Promise.all([
     prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { id: true } }),
     computeWatchlist(workspaceId),
   ]);
+
+  const repaired = await repairCutHeadlines(workspaceId).catch(() => 0);
+
   const systemUser = await prisma.user.findFirst({ where: { workspaceId: workspace.id, role: "ADMIN" }, orderBy: { createdAt: "asc" }, select: { id: true } });
-  if (!systemUser) return { ran: 0, failed: 0 };
+  if (!systemUser) return { ran: 0, failed: 0, repaired };
 
   let ran = 0;
   let failed = 0;
@@ -202,5 +236,5 @@ export async function runSweepForWorkspace(workspaceId: string) {
       failed += 1;
     }
   }
-  return { ran, failed };
+  return { ran, failed, repaired };
 }
