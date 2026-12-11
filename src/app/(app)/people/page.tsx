@@ -125,9 +125,9 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
       label: "Type",
       options: [
         { value: "CANDIDATE", label: "Candidate", count: allForCounts.filter((p) => p.personTypes.includes("CANDIDATE")).length },
-        { value: "CLIENT_CONTACT", label: "Client contact", count: allForCounts.filter((p) => p.personTypes.includes("CLIENT_CONTACT")).length },
+        { value: "CLIENT_CONTACT", label: "Client Contact", count: allForCounts.filter((p) => p.personTypes.includes("CLIENT_CONTACT")).length },
         { value: "INVESTOR", label: "Investor", count: allForCounts.filter((p) => p.personTypes.includes("INVESTOR")).length },
-        { value: "OPERATING_PARTNER", label: "Operating partner", count: allForCounts.filter((p) => p.personTypes.includes("OPERATING_PARTNER")).length },
+        { value: "OPERATING_PARTNER", label: "Operating Partner", count: allForCounts.filter((p) => p.personTypes.includes("OPERATING_PARTNER")).length },
       ].filter((o) => o.count > 0),
     },
     {
@@ -272,7 +272,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
             const owner = p.relationshipOwner ? `${p.relationshipOwner.firstName} ${p.relationshipOwner.lastName}` : "Unowned";
 
             return (
-              <div key={p.id} className={`grid ${gridColsClass} items-start gap-4 border-b border-[var(--color-line)] px-5 py-3 text-[13.5px] last:border-b-0`}>
+              <div key={p.id} className={`grid ${gridColsClass} items-center gap-4 border-b border-[var(--color-line)] px-5 py-3 text-[13.5px] last:border-b-0`}>
                 <Link href={`/people/${p.id}`} className="flex min-w-0 items-start gap-3 text-[var(--color-ink)] no-underline">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-chip)] text-[11px] font-semibold text-[var(--color-ink2)]">
                     {initials(p.firstName, p.lastName)}
@@ -288,7 +288,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
 
                 {tabKey === "all" ? (
                   <>
-                    <span className={`${DIVIDER} text-[var(--color-ink2)]`}>{dup ? <PersonDuplicateTag personId={p.id} survivorId={dup.survivorId} survivorName={dup.survivorName} /> : isCandidate ? "Candidate" : "Client contact"}</span>
+                    <span className={`${DIVIDER} text-[var(--color-ink2)]`}>{dup ? <PersonDuplicateTag personId={p.id} survivorId={dup.survivorId} survivorName={dup.survivorName} /> : isCandidate ? "Candidate" : "Client Contact"}</span>
                     <span className={`${DIVIDER} text-[var(--color-ink2)]`}>{owner}</span>
                   </>
                 ) : tabKey === "candidates" ? (

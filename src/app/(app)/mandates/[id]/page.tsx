@@ -342,7 +342,7 @@ export default async function MandateDetailPage({ params }: { params: Promise<{ 
               </div>
               {mandate.portfolioCompany ? (
                 <div className="flex justify-between gap-2">
-                  <dt className="text-[var(--color-ink-subtle)]">Portfolio company</dt>
+                  <dt className="text-[var(--color-ink-subtle)]">Portfolio Company</dt>
                   <dd className="truncate text-right">
                     <OrganizationHoverCard organizationId={mandate.portfolioCompany.id} name={mandate.portfolioCompany.name} typeLabel={label(mandate.portfolioCompany.type)}>
                       <Link href={`/organisations/${mandate.portfolioCompany.id}`} className="text-[var(--color-accent)]">

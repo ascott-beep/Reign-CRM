@@ -603,7 +603,7 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
             <h1 className="m-0 text-[26px] font-light leading-tight tracking-[-0.01em]">
               {person.firstName} {person.lastName}
             </h1>
-            <Badge tone="outline">{isCandidate ? "Candidate" : isClientContact ? "Client contact" : "Other"}</Badge>
+            <Badge tone="outline">{isCandidate ? "Candidate" : isClientContact ? "Client Contact" : "Other"}</Badge>
             {person.doNotContact ? <Badge>Do Not Contact</Badge> : null}
             {person.archivedAt ? <Badge tone="neutral">Archived</Badge> : null}
           </div>
@@ -657,8 +657,8 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
       </header>
 
       {duplicates.length > 0 ? (
-        <section className="rounded-[6px] border border-[var(--color-warn)] bg-[var(--color-warn-bg)] px-[22px] py-4">
-          <p className="mb-2 text-sm font-medium text-[var(--color-warn)]">Possible duplicate records</p>
+        <section className="rounded-[6px] border border-[var(--color-line)] bg-[var(--color-chip)] px-[22px] py-4">
+          <p className="mb-2 text-sm font-medium text-[var(--color-ink)]">Possible duplicate records</p>
           <ul className="flex flex-col gap-2">
             {duplicates.map((d) => (
               <li key={d.id} className="flex items-center justify-between text-sm">

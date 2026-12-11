@@ -12,12 +12,12 @@ const OVERRIDES: Record<string, string> = {
   READ_ONLY: "Read Only",
 
   // OrganizationType
+  // Round 11 Pack B fix 3: title case everywhere an organisation or person
+  // type name shows, not just sentence case (Round 6 Part H's own override
+  // here is superseded by this).
   PE_FUND: "PE Fund",
-  // Round 6 Part H (I4): sentence case, used fresh on the new signal detail
-  // page's Linked table -- the rest of this enum (ADVISER, LENDER, OTHER) is
-  // already a single word.
-  PORTFOLIO_COMPANY: "Portfolio company",
-  OTHER_COMPANY: "Other company",
+  PORTFOLIO_COMPANY: "Portfolio Company",
+  OTHER_COMPANY: "Other Company",
 
   // CandidateRating
   A_STRONG: "A · Strong",
@@ -198,7 +198,7 @@ const OVERRIDES: Record<string, string> = {
   // PersonCategory (Round 8 Part C import "Type" field -- matches the person
   // form's own WHO_ARE_THEY wording, which hardcodes this rather than calling
   // label())
-  CLIENT_CONTACT: "Client contact",
+  CLIENT_CONTACT: "Client Contact",
 };
 
 export function label(value: string | null | undefined): string {

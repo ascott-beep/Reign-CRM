@@ -197,9 +197,9 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
       />
 
       {opportunity.wonMandateId && opportunity.wonMandate ? (
-        <div className="mb-4 flex items-center justify-between gap-4 rounded-[6px] border border-[var(--color-status-success-ink)]/20 bg-[var(--color-status-success-bg)] px-5 py-3.5">
+        <div className="mb-4 flex items-center justify-between gap-4 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-chip)] px-5 py-3.5">
           <div className="flex items-center gap-3">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--color-status-success-ink)]" />
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--color-ink2)]" />
             <div>
               <p className="text-sm font-medium text-[var(--color-ink)]">
                 Won on {opportunity.closedAt ? formatDate(opportunity.closedAt) : formatDate(opportunity.wonMandate.createdAt)} · now a live search
@@ -318,7 +318,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                   </div>
                   {opportunity.portfolioCompany ? (
                     <div className="flex justify-between gap-2">
-                      <dt className="text-[var(--color-ink-subtle)]">Portfolio company</dt>
+                      <dt className="text-[var(--color-ink-subtle)]">Portfolio Company</dt>
                       <dd className="truncate text-right">
                         <OrganizationHoverCard organizationId={opportunity.portfolioCompany.id} name={opportunity.portfolioCompany.name} typeLabel={label(opportunity.portfolioCompany.type)}>
                           <Link href={`/organisations/${opportunity.portfolioCompany.id}`} className="text-[var(--color-accent)]">

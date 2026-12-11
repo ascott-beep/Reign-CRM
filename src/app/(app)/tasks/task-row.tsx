@@ -46,6 +46,7 @@ export function TaskRow({
   showOwner,
   users,
   onToggle,
+  isFirst = false,
 }: {
   t: TaskWithLinks;
   groupKey: string;
@@ -55,6 +56,8 @@ export function TaskRow({
   showOwner: boolean;
   users: { id: string; firstName: string; lastName: string }[];
   onToggle: (completed: boolean) => void;
+  /** Round 11 Pack B fix 2: no line under the group title -- the row divider only ever sits between two rows. */
+  isFirst?: boolean;
 }) {
   const linked = linkedRecordText(t);
   const href = linkedRecordHref(t);
@@ -75,8 +78,8 @@ export function TaskRow({
           <Check className="h-3 w-3" strokeWidth={3} />
         </button>
       </div>
-      {/* Done when: "thin divider between rows starts at task text, not box edge" -- the border lives on this content column, which starts right after the tick-box column above, not on the row as a whole. */}
-      <div className="relative flex min-w-0 flex-1 items-center gap-4 border-t border-[var(--color-line)] py-3 pr-5 text-[13.5px]">
+      {/* Done when: "thin divider between rows starts at task text, not box edge" -- the border lives on this content column, which starts right after the tick-box column above, not on the row as a whole. Never drawn above the group's first row, so no line ever sits under the group title. */}
+      <div className={cn("relative flex min-w-0 flex-1 items-center gap-4 py-3 pr-5 text-[13.5px]", !isFirst && "border-t border-[var(--color-line)]")}>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[var(--color-ink)]">{t.title}</div>
           {linked ? (

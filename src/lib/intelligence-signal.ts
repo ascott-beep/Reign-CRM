@@ -68,6 +68,19 @@ function practiceForRoleTitle(title: string): Practice | undefined {
  * twice over. Falls back to the title unchanged if it doesn't start with
  * the organisation's name (never invents a headline that isn't there).
  */
+/**
+ * Round 11 Pack B fix 1: the research agent's own `summary` is often a full
+ * sentence or two, not a headline -- this is what turns one into the short
+ * (12 words max) line Market signals and every other signal list actually
+ * show as `title`. The agent's full summary still isn't lost: callers store
+ * it in `details` alongside this.
+ */
+export function shortHeadline(summary: string, maxWords = 12): string {
+  const words = summary.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= maxWords) return words.join(" ");
+  return words.slice(0, maxWords).join(" ");
+}
+
 export function signalHeadline(title: string, organizationName: string): string {
   const prefixes = [`${organizationName} · `, `${organizationName}: `, `${organizationName} - `, `${organizationName} `];
   for (const prefix of prefixes) {

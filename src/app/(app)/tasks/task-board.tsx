@@ -126,9 +126,9 @@ export function TaskBoard({
               <span className="text-[13px] text-[var(--color-muted)]">{rows.length}</span>
             </div>
             {rows.length === 0 ? (
-              <p className="border-t border-[var(--color-line)] py-6 pl-5 text-sm text-[var(--color-muted)]">Nothing due today.</p>
+              <p className="py-6 pl-5 text-sm text-[var(--color-muted)]">Nothing due today.</p>
             ) : (
-              rows.map(({ task, fadingOut }) => (
+              rows.map(({ task, fadingOut }, i) => (
                 <TaskRow
                   key={task.id}
                   t={task}
@@ -138,6 +138,7 @@ export function TaskBoard({
                   showOwner={view === "team"}
                   users={users}
                   onToggle={(completed) => (completed ? markDone(group.key, task) : reopen(task))}
+                  isFirst={i === 0}
                 />
               ))
             )}
@@ -178,10 +179,10 @@ export function TaskBoard({
             <span className="text-[13px] text-[var(--color-muted)]">{doneTasks.length}</span>
           </div>
           {doneTasks.length === 0 ? (
-            <p className="border-t border-[var(--color-line)] py-6 pl-5 text-sm text-[var(--color-muted)]">Nothing done yet.</p>
+            <p className="py-6 pl-5 text-sm text-[var(--color-muted)]">Nothing done yet.</p>
           ) : (
-            doneTasks.map((task) => (
-              <TaskRow key={task.id} t={task} groupKey="done" completed fadingOut={false} showOwner={view === "team"} users={users} onToggle={() => reopen(task)} />
+            doneTasks.map((task, i) => (
+              <TaskRow key={task.id} t={task} groupKey="done" completed fadingOut={false} showOwner={view === "team"} users={users} onToggle={() => reopen(task)} isFirst={i === 0} />
             ))
           )}
         </div>

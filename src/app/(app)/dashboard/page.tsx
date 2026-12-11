@@ -422,7 +422,7 @@ export default async function DashboardPage() {
                     {INTELLIGENCE_TYPE_SHORT_LABEL[s.type]}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[13.5px]">{s.title}</span>
+                    <span className="line-clamp-2 block text-[13.5px]">{s.title}</span>
                     <span className="mt-0.5 block text-xs text-[var(--color-muted)]">
                       {confidenceLabel[s.confidence]} · {formatShortDate(s.dateReceived)}
                     </span>

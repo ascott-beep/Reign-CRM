@@ -25,11 +25,11 @@ import { UploadDocumentDialog } from "../../documents/upload-document-dialog";
 import { LogActivityDialog } from "../../activities/log-activity-dialog";
 import { OrganisationOverflowMenu } from "./organisation-overflow-menu";
 
-/** R6 screens 01/02 — the header's type tag uses the full sentence-case words from the form's own "What is it" toggle, not the shorter "PE Fund" label used elsewhere. */
+/** R6 screens 01/02 — the header's type tag uses the full words from the form's own "What is it" toggle, not the shorter "PE Fund" label used elsewhere. Round 11 Pack B fix 3: title case, like every other organisation type name. */
 const ORG_TYPE_TAG_LABEL: Record<string, string> = {
-  PE_FUND: "Private equity fund",
-  PORTFOLIO_COMPANY: "Portfolio company",
-  OTHER_COMPANY: "Other company",
+  PE_FUND: "Private Equity Fund",
+  PORTFOLIO_COMPANY: "Portfolio Company",
+  OTHER_COMPANY: "Other Company",
 };
 
 const REGION_LABEL: Record<string, string> = {
@@ -314,7 +314,7 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Portfolio company</TableHead>
+                          <TableHead>Portfolio Company</TableHead>
                           <TableHead>Sector</TableHead>
                           <TableHead>Invested</TableHead>
                           <TableHead>Our work</TableHead>

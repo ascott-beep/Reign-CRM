@@ -124,10 +124,10 @@ const ORGANIZATION_FIELDS: ImportFieldDef[] = [
 
 const OPPORTUNITY_FIELDS: ImportFieldDef[] = [
   { key: "hiringOrganizationId", label: "Client", kind: "organization", required: true },
-  { key: "portfolioCompanyId", label: "Portfolio company", kind: "organization" },
+  { key: "portfolioCompanyId", label: "Portfolio Company", kind: "organization" },
   { key: "potentialRoleTitle", label: "Role", kind: "text" },
   { key: "name", label: "Name", kind: "text" },
-  { key: "leadContactPersonId", label: "Client contact", kind: "person" },
+  { key: "leadContactPersonId", label: "Client Contact", kind: "person" },
   { key: "type", label: "Opportunity type", kind: "select", options: enumOptions(Object.values(OpportunityType)) },
   { key: "stage", label: "Stage", kind: "select", options: enumOptions(Object.values(OpportunityStage)) },
   { key: "source", label: "Source", kind: "select", options: enumOptions(Object.values(OpportunitySource)) },
@@ -143,7 +143,7 @@ const OPPORTUNITY_FIELDS: ImportFieldDef[] = [
 const MANDATE_FIELDS: ImportFieldDef[] = [
   { key: "title", label: "Title", kind: "text", required: true },
   { key: "hiringOrganizationId", label: "Client", kind: "organization", required: true },
-  { key: "portfolioCompanyId", label: "Portfolio company", kind: "organization" },
+  { key: "portfolioCompanyId", label: "Portfolio Company", kind: "organization" },
   { key: "source", label: "Source", kind: "select", options: enumOptions(Object.values(MandateSource)) },
   { key: "priority", label: "Priority", kind: "select", options: enumOptions(Object.values(MandatePriority)) },
   { key: "confidentiality", label: "Confidentiality", kind: "select", options: enumOptions(Object.values(MandateConfidentiality)) },

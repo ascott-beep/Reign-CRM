@@ -2,7 +2,14 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { ClaudeIntelligenceProvider } from "@/lib/intelligence-claude-provider";
 import type { IntelligenceProvider, ResearchSignal } from "@/lib/intelligence-provider";
+import { shortHeadline } from "@/lib/intelligence-signal";
 import type { IntelligenceType } from "@prisma/client";
+
+/** The agent's full summary is stored first in `details`, so a later sweep can still tell it found the same story again. */
+const LIKELY_ROLE_SEPARATOR = "\n\nLikely role: ";
+function summaryFromDetails(details: string | null | undefined): string {
+  return (details ?? "").split(LIKELY_ROLE_SEPARATOR)[0]!.trim();
+}
 
 function getProvider(): IntelligenceProvider {
   return new ClaudeIntelligenceProvider();
@@ -109,14 +116,14 @@ export async function researchOrganization(workspaceId: string, organizationId: 
 
     const existingOpen = await prisma.intelligenceItem.findMany({
       where: { workspaceId, organizationId, reviewState: { in: ["PENDING_REVIEW", "ACCEPTED"] } },
-      select: { id: true, title: true },
+      select: { id: true, title: true, details: true },
     });
 
     let created = 0;
     const createdItems: { id: string; title: string; type: IntelligenceType; confidence: string; sources: { url: string; title: string | null }[] }[] = [];
     for (const signal of signals as ResearchSignal[]) {
       // Merge onto an existing signal reporting the same story instead of duplicating it.
-      const dup = existingOpen.find((e) => e.title.trim().toLowerCase() === signal.summary.trim().toLowerCase());
+      const dup = existingOpen.find((e) => summaryFromDetails(e.details).toLowerCase() === signal.summary.trim().toLowerCase());
       if (dup) {
         if (signal.sources.length) {
           await prisma.intelligenceSource.createMany({
@@ -127,10 +134,16 @@ export async function researchOrganization(workspaceId: string, organizationId: 
       }
 
       const mentionedPerson = await findMentionedPerson(workspaceId, signal.mentionedPersonName);
+      // Round 11 Pack B fix 1: Market signals (and every other signal list)
+      // show `title` as a headline, at most a couple of lines -- the agent's
+      // own `summary` is often a full sentence or two, so that becomes a
+      // short (12 words max) headline here instead, with the full summary
+      // kept in `details` so nothing the agent found is lost.
+      const details = signal.likelyRole ? `${signal.summary}${LIKELY_ROLE_SEPARATOR}${signal.likelyRole}` : signal.summary;
       const item = await prisma.intelligenceItem.create({
         data: {
           workspaceId,
-          title: signal.summary,
+          title: shortHeadline(signal.summary),
           organizationId,
           type: signal.type,
           confidence: signal.confidence,
@@ -140,12 +153,12 @@ export async function researchOrganization(workspaceId: string, organizationId: 
           ownerId: systemUserId,
           createdById: systemUserId,
           runId: run.id,
-          details: signal.likelyRole ? `Likely role: ${signal.likelyRole}` : null,
+          details,
           sources: signal.sources.length ? { create: signal.sources.map((s) => ({ url: s.url, title: s.title })) } : undefined,
         },
         include: { sources: { select: { url: true, title: true } } },
       });
-      existingOpen.push({ id: item.id, title: item.title });
+      existingOpen.push({ id: item.id, title: item.title, details: item.details });
       createdItems.push(item);
       created += 1;
     }

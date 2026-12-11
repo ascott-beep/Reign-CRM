@@ -51,12 +51,12 @@ export default async function SettingsConnectionsPage({ searchParams }: { search
       <h2 className="m-0 mb-6 text-lg font-medium text-[var(--color-ink)]">Connections</h2>
 
       {connected ? (
-        <div className="mb-4 rounded-[6px] border border-transparent bg-[var(--color-status-success-bg)] px-3.5 py-2.5 text-[13px] text-[var(--color-status-success-ink)]">
+        <div className="mb-4 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-chip)] px-3.5 py-2.5 text-[13px] text-[var(--color-ink)]">
           Connected your {connected === "microsoft" ? "Microsoft" : "Google"} account.
         </div>
       ) : null}
       {error ? (
-        <div className="mb-4 rounded-[6px] border border-transparent bg-[var(--color-status-danger-bg)] px-3.5 py-2.5 text-[13px] text-[var(--color-status-danger-ink)]">
+        <div className="mb-4 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-chip)] px-3.5 py-2.5 text-[13px] text-[var(--color-ink)]">
           Couldn&rsquo;t connect{message ? `: ${message}` : "."}
         </div>
       ) : null}

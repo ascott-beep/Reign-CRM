@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, ExternalLink, Download, Upload } from "lucide-react";
+import { Plus, Download, Upload } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireUser, canExport, canMutate } from "@/lib/permissions";
 import { findAllOrganizationDuplicatePairs } from "@/lib/duplicates";
@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Organisations" };
 
 const TABS: { key: string; label: string; type?: OrganizationType }[] = [
   { key: "all", label: "All" },
-  { key: "funds", label: "PE funds", type: "PE_FUND" },
+  { key: "funds", label: "PE Funds", type: "PE_FUND" },
   { key: "portfolio", label: "Portfolio", type: "PORTFOLIO_COMPANY" },
   { key: "other", label: "Other" },
 ];
@@ -127,11 +127,11 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
       key: "type",
       label: "Type",
       options: [
-        { value: "PE_FUND", label: "PE fund", count: typeCounts.PE_FUND ?? 0 },
-        { value: "PORTFOLIO_COMPANY", label: "Portfolio company", count: typeCounts.PORTFOLIO_COMPANY ?? 0 },
+        { value: "PE_FUND", label: "PE Fund", count: typeCounts.PE_FUND ?? 0 },
+        { value: "PORTFOLIO_COMPANY", label: "Portfolio Company", count: typeCounts.PORTFOLIO_COMPANY ?? 0 },
         { value: "ADVISER", label: "Adviser", count: typeCounts.ADVISER ?? 0 },
         { value: "LENDER", label: "Lender", count: typeCounts.LENDER ?? 0 },
-        { value: "OTHER_COMPANY", label: "Other company", count: typeCounts.OTHER_COMPANY ?? 0 },
+        { value: "OTHER_COMPANY", label: "Other Company", count: typeCounts.OTHER_COMPANY ?? 0 },
       ].filter((o) => o.count > 0),
     },
     {
@@ -236,7 +236,7 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
             const dup = duplicates.get(org.id);
             const investors = org.relationshipsAsTarget.map((r) => r.sourceOrganization.name);
             return (
-              <div key={org.id} className="grid grid-cols-[minmax(0,2fr)_130px_minmax(0,1.2fr)_minmax(0,1.2fr)_120px_120px] items-start gap-4 border-b border-[var(--color-line)] px-5 py-3 text-[13.5px] last:border-b-0">
+              <div key={org.id} className="grid grid-cols-[minmax(0,2fr)_130px_minmax(0,1.2fr)_minmax(0,1.2fr)_120px_120px] items-center gap-4 border-b border-[var(--color-line)] px-5 py-3 text-[13.5px] last:border-b-0">
                 <Link href={`/organisations/${org.id}`} className="flex min-w-0 items-start gap-3 text-[var(--color-ink)] no-underline">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-[var(--color-navy)] text-[11px] font-semibold text-[var(--color-navy-ink)]">
                     {initials(org.name.split(" ")[0] ?? org.name, org.name.split(" ")[1] ?? "")}
@@ -245,7 +245,6 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
                     <span className="block">{org.name}</span>
                     <span className="block text-xs text-[var(--color-muted)]">{label(org.type)}</span>
                   </span>
-                  {org.website ? <ExternalLink className="mt-1 h-3 w-3 shrink-0 text-[var(--color-muted)]" /> : null}
                 </Link>
                 <span className={ORG_DIVIDER}>{dup ? <OrganizationDuplicateTag organizationId={org.id} survivorId={dup.survivorId} survivorName={dup.survivorName} /> : <StatusBadge value={org.status} />}</span>
                 <span className={`${ORG_DIVIDER} text-[var(--color-ink2)]`}>
