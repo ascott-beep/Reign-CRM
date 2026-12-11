@@ -41,6 +41,21 @@ People: screens/round11/R11People.png, R11PeopleCandidates.png, R11PeopleContact
 - All: Name | Organisation | Type | Owner. Candidates: Name | Organisation | Availability | Live processes | Owner. Client Contacts: Name | Organisation | Role in hiring | Searches | Owner.
 - Forms on the organisation form grid. Type buttons: Candidate, Client Contact (title case, divider). Location is one field: country and city side by side. Candidate Status renamed Availability. Willing to work in and Languages are multi-select with tags.
 
+## Approved designs, Pack C (11 Dec)
+Opportunity board cards: screens/round11/R11OppCards.png. Company on top, then the role (or "2 roles", or nothing), then the contact, then a line with the fee and the owner's initials at the bottom. All text wraps in full, no "…". Cards share one minimum height (168px) with the fee pinned to the bottom. No ⋯ menu; clicking opens the opportunity. Column headers show stage name, then chance and total; the thin progress bars under column headers are removed.
+
+New opportunity form: screens/round11/R11OppFormRole.png and R11OppFormCompany.png. Opens with "What is it": A Company / A Role. A Role: sections Client, Portfolio Company, Role, Employment type, Client contact, Location (country and city). A Company: Company, Client contact, Location across both columns, then role rows (Role and Employment type, with × to remove beside the row) and "+ Add a role"; roles are optional. Both then have Stage and value (Stage, Estimated fee, Chance, Expected close, Opportunity type, Source, Owner, Practice multi-select), Next step (Type, Date, Note) and one Notes box at the end. Same form grid as the organisation forms: 200px title column, 40px gap, two equal field columns, 920px wide, centred.
+
+Opportunity record: screens/round11/R11OppRecord.png. Title is the role at the company (or the company), with contact, fee and chance underneath. Buttons: Add call notes, Mark lost, ⋯. Stage bar below (see next entry). Tabs Timeline, Documents, Audit. "Next up" card with Complete. Activity buttons (Call notes, Email, Meeting, Note, Task) and filters (All, Calls, Emails, Notes, Files, Changes). Timeline items: 32px round icon, title with date and time on the right, body text, links in Atlas blue #1d5f99 ("Full summary", "Transcript", "Open email"), then a grey meta line. "Show more" at the bottom. Right column: Key facts and Client side cards, each with Edit.
+
+Stage bar: rounded blocks, one per stage, 40px tall, 8px corners, 6px gaps, equal widths, label centred inside and wrapping if needed. Completed stages #dbe3ec with navy text; current stage navy #0c2139 with white medium-weight text; future stages #f2f4f7 with #8796a8 text. Clicking a block moves the opportunity to that stage. Convert to mandate button on the right. Same style is planned for mandate stages.
+
+Add call notes pop-up: screens/round11/R11CallReview.png. 920px pop-up. After pasting or uploading, the review shows the summary on the left (What was discussed, Their brief, Next steps, Transcript link) and on the right Suggested updates and Tasks, each with a tick to accept. Footer: Back to transcript, Cancel, Save call. Save returns to the record with the call at the top of the timeline.
+
+New task pop-up: screens/round11/R11TaskForm.png. Type and Due, then an editable suggested Title (for example a Call type on this record gives "Call Grace Ferreira"), Description, Owner, and "Linked to" as plain text.
+
+Email pop-up: screens/round11/R11EmailCompose.png. From, To (as chips), Cc and Bcc, Subject, body, attachments, Attach file. Footer: Cancel and Send. No templates and no Save draft.
+
 ## Tasks page (agreed 10 Dec, full redesign by Claude, design to follow)
 14. One list, no tabs. Groups: Overdue, Today, This week, Later. Empty groups hidden. Done behind a "Show completed" link at the bottom.
 15. Ticking: row ticks and fades out after a moment. Toast "Done" with Undo and "Add next step". No strike-through. No "What's next?" pop-up.
@@ -75,7 +90,7 @@ People: screens/round11/R11People.png, R11PeopleCandidates.png, R11PeopleContact
 38. Board cards redesigned: more padding, title max 2 lines, proper divider spacing, fee and owner initials at bottom, remove grey dot, equal height.
 39. New opportunity form: remove auto Name field; Next step is a type dropdown + date + optional note (replaces Notes on next step); remove "More details" collapse; Opportunity type and Source as dropdowns in main sections; Employment type in the role; Notes one visible field at the end.
 40. Header bleed fix applies here too (item 23).
-41. Stage bar: shorter segments with gaps, completed stages faint to dark up to current, future pale, more label space. Keep Convert to mandate.
+41. Stage bar: rounded blocks (approved 11 Dec, see Pack C designs). Keep Convert to mandate.
 42. Add call notes: no separate page. Paste or upload, review in the same pop-up, Save returns to the record with the call at the top.
 43. Call notes summary: on every saved call, AI generates the summary (What was discussed 2 to 4 sentences, Their situation or Their brief bullets, Next steps bullets). The timeline shows that summary as the preview. "Full summary" and "Transcript" open the rest. Code must find why Adam's two calls on Meritas got no summary (one shows raw words, one blank) and fix it.
 44. New task form: Title replaced by Type dropdown (Call, Email, Meeting, Follow up, Research) with an editable suggested title. Description stays. "Linked to" plain text, no blue box.
