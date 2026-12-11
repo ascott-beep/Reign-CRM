@@ -253,8 +253,15 @@ export function MandateBriefReview({
           <p className="m-0 text-[12.5px] font-medium text-[var(--color-ink-subtle)]">What was discussed</p>
           {editingSummary ? (
             <Textarea rows={5} value={whatWasDiscussed} onChange={(e) => setWhatWasDiscussed(e.target.value)} className="mt-1" />
-          ) : (
+          ) : whatWasDiscussed.trim() ? (
             <p className="m-0 mt-1 text-[13.5px] leading-[22px] text-[var(--color-ink)]">{whatWasDiscussed}</p>
+          ) : (
+            <p className="m-0 mt-1 text-[13.5px] leading-[22px] text-[var(--color-warn)]">
+              Summary could not be written.{" "}
+              <button type="button" onClick={onBackToTranscript} className="underline-offset-2 hover:underline">
+                Try again
+              </button>
+            </p>
           )}
         </div>
         <div>

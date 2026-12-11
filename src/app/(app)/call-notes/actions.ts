@@ -214,6 +214,20 @@ export async function readCallNotesAction(input: SaveInput): Promise<ReadCallNot
 
   const scoringCriteria = "mandateForScoring" in ctx ? ctx.mandateForScoring.criteria : undefined;
 
+  // Pack C review round 2 (item C): a follow-up client call on a mandate refines
+  // the brief that's already there, it never starts from a blank page.
+  const existingBrief: MandateBriefJson | undefined =
+    "mandateNow" in ctx && ctx.mandateNow
+      ? {
+          roleSummary: ctx.mandateNow.roleSummary ?? undefined,
+          businessContext: ctx.mandateNow.businessContext ?? undefined,
+          requiredExperience: ctx.mandateNow.requiredExperience ?? undefined,
+          preferredExperience: ctx.mandateNow.preferredExperience ?? undefined,
+          bonusInformation: ctx.mandateNow.bonusInformation ?? undefined,
+          equityInformation: ctx.mandateNow.equityInformation ?? undefined,
+        }
+      : undefined;
+
   const read = await readCallTranscript({
     transcriptText: input.transcriptText,
     kind: ctx.kind,
@@ -222,6 +236,7 @@ export async function readCallNotesAction(input: SaveInput): Promise<ReadCallNot
     occurredAtIso: input.occurredAt,
     summaryCurrency,
     skipSummary,
+    existingBrief,
     existingCriteria: existingMandateCriteria,
     scoringCriteria: scoringCriteria && scoringCriteria.length > 0 ? scoringCriteria : undefined,
   });
@@ -234,9 +249,11 @@ export async function readCallNotesAction(input: SaveInput): Promise<ReadCallNot
       ? (await prisma.candidateProcess.findUnique({ where: { mandateId_candidatePersonId: { mandateId: ctx.mandateForScoring.id, candidatePersonId: ctx.personId } }, select: { id: true } }))?.id
       : undefined;
 
-  const summary: CallReadSummary & { raw?: boolean } = skipSummary
-    ? { whatWasDiscussed: input.transcriptText.trim(), situationSections: [], nextSteps: [], raw: true }
-    : read.summary;
+  // Pack C review round 2 (item A): the model is always asked to write a
+  // real "whatWasDiscussed" now (see readCallTranscript) -- never the raw
+  // pasted text standing in for it, even when it looked like a prepared
+  // summary rather than a transcript.
+  const summary: CallReadSummary = read.summary;
 
   const rows: SuggestionRow[] = [];
 

@@ -166,9 +166,12 @@ function CallActivityRow({ item, parsed, plainSummary }: { item: Extract<Timelin
             </div>
           ) : null}
         </div>
-      ) : (
+      ) : plainText.trim() ? (
         // Round 11 Pack C (C3): timeline text never cuts off, whatever its length.
         <p className="mt-0.5 whitespace-pre-wrap text-[13.5px] leading-[21px] text-[var(--color-ink-muted)]">{plainText}</p>
+      ) : (
+        // Pack C review round 2 (item A): a structured but empty summary means the AI write-up failed -- never show nothing silently.
+        <p className="mt-0.5 text-[13.5px] leading-[21px] text-[var(--color-warn)]">Summary could not be written.</p>
       )}
 
       <div className="mt-1.5 flex flex-wrap items-center gap-3">

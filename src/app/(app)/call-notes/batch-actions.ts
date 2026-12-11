@@ -154,7 +154,8 @@ export async function processDraftAction(draftId: string): Promise<BatchRow> {
       status: "READY",
       personId: matched?.id ?? null,
       withPersonIds: matched ? [matched.id] : [],
-      summaryJson: JSON.stringify(skipSummary ? { whatWasDiscussed: draft.transcriptText.trim(), situationSections: [], nextSteps: [], raw: true } : read.summary),
+      // Pack C review round 2 (item A): never substitute the raw pasted text for the AI's own summary -- see call-transcript-ai.ts.
+      summaryJson: JSON.stringify(read.summary),
       suggestionsJson: JSON.stringify(rows),
       isPreparedSummary: skipSummary,
     },

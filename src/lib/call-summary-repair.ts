@@ -21,7 +21,11 @@ function hasStructuredSummary(raw: string | null): boolean {
     // counts as needing repair, not as done, so it keeps getting a real AI
     // summary attempt (using the transcriptText saved alongside it) rather
     // than showing the raw dump forever.
-    return Boolean(parsed && typeof parsed === "object" && "whatWasDiscussed" in parsed && !parsed.raw);
+    // Round 2 review (item A/B): an empty "whatWasDiscussed" means the AI
+    // write-up itself failed (or never ran) -- also needs repair, not a
+    // permanently blank card.
+    if (!parsed || typeof parsed !== "object" || !("whatWasDiscussed" in parsed) || parsed.raw) return false;
+    return typeof parsed.whatWasDiscussed === "string" && parsed.whatWasDiscussed.trim().length > 0;
   } catch {
     return false;
   }
@@ -34,9 +38,26 @@ const REPAIR_INCLUDE = {
   createdBy: true,
 } as const;
 
+/**
+ * Round 2 review (item B): a call logged through the quick "log a call
+ * outcome" composer (tasks/actions.ts's logCompletedCallOutcomeAction) has
+ * no transcriptText at all -- its only text is a plain prose `summary`
+ * (never JSON-shaped). That's still a real transcript-equivalent worth
+ * summarising, so it's used here when there's no separate transcript saved.
+ * A `summary` that already looks like the structured JSON shape is never
+ * used this way -- that's an existing proper summary, not source text.
+ */
+function sourceTextFor(activity: { transcriptText: string | null; summary: string | null; fullNotes: string | null }): string | null {
+  if (activity.transcriptText?.trim()) return activity.transcriptText;
+  if (activity.summary?.trim() && !activity.summary.trim().startsWith("{")) return activity.summary;
+  if (activity.fullNotes?.trim()) return activity.fullNotes;
+  return null;
+}
+
 async function repairOne(activityId: string): Promise<void> {
   const activity = await prisma.activity.findUniqueOrThrow({ where: { id: activityId }, include: REPAIR_INCLUDE });
-  if (!activity.transcriptText?.trim()) return;
+  const sourceText = sourceTextFor(activity);
+  if (!sourceText) return;
 
   const opportunity = activity.opportunities[0]?.opportunity ?? null;
   const mandate = activity.mandates[0]?.mandate ?? null;
@@ -57,7 +78,7 @@ async function repairOne(activityId: string): Promise<void> {
   const summaryCurrency = (mandate ? mandate.fixedFeeCurrency ?? mandate.baseCurrency : opportunity?.estimatedFeeCurrency) || workspace.defaultCurrency;
 
   const read = await readCallTranscript({
-    transcriptText: activity.transcriptText,
+    transcriptText: sourceText,
     kind,
     recordLabel,
     consultantName: `${activity.createdBy.firstName} ${activity.createdBy.lastName}`,
@@ -80,15 +101,15 @@ export async function repairCallSummariesFor(where: { opportunityId?: string; ma
   const activities = await prisma.activity.findMany({
     where: {
       type: "CALL",
-      transcriptText: { not: null },
+      OR: [{ transcriptText: { not: null } }, { summary: { not: null } }, { fullNotes: { not: null } }],
       ...(where.opportunityId ? { opportunities: { some: { opportunityId: where.opportunityId } } } : {}),
       ...(where.mandateId ? { mandates: { some: { mandateId: where.mandateId } } } : {}),
       ...(where.personId ? { people: { some: { personId: where.personId } } } : {}),
       ...(where.organizationId ? { organizations: { some: { organizationId: where.organizationId } } } : {}),
     },
-    select: { id: true, summary: true },
+    select: { id: true, summary: true, transcriptText: true, fullNotes: true },
   });
-  const broken = activities.filter((a) => !hasStructuredSummary(a.summary));
+  const broken = activities.filter((a) => !hasStructuredSummary(a.summary) && sourceTextFor(a));
   for (const a of broken) {
     await repairOne(a.id).catch((err) => {
       // Leave it for the next time this record is opened, or the next hourly sweep -- never block the page on a failed repair.
@@ -105,11 +126,11 @@ export async function repairCallSummariesFor(where: { opportunityId?: string; ma
 export async function repairAllMissingCallSummaries(limit = 20): Promise<number> {
   if (!isAiConfigured()) return 0;
   const activities = await prisma.activity.findMany({
-    where: { type: "CALL", transcriptText: { not: null } },
-    select: { id: true, summary: true },
+    where: { type: "CALL", OR: [{ transcriptText: { not: null } }, { summary: { not: null } }, { fullNotes: { not: null } }] },
+    select: { id: true, summary: true, transcriptText: true, fullNotes: true },
     take: 500,
   });
-  const broken = activities.filter((a) => !hasStructuredSummary(a.summary)).slice(0, limit);
+  const broken = activities.filter((a) => !hasStructuredSummary(a.summary) && sourceTextFor(a)).slice(0, limit);
   let repaired = 0;
   for (const a of broken) {
     try {

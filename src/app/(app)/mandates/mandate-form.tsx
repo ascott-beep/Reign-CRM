@@ -280,14 +280,13 @@ export function MandateForm({
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex gap-2.5">
-              <div className="flex flex-1 flex-col gap-1.5">
-                <Label htmlFor="countryCode">Location</Label>
-                <SearchableSelect id="countryCode" name="countryCode" options={COUNTRY_OPTIONS} value={countryCode} onChange={setCountryCode} placeholder="Search countries" />
-              </div>
-              <div className="flex flex-1 flex-col gap-1.5">
-                <Label htmlFor="city">City</Label>
-                <Input id="city" name="city" defaultValue={values.city} />
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="countryCode">Location</Label>
+              <div className="flex gap-2">
+                <div className="flex-1">
+                  <SearchableSelect id="countryCode" name="countryCode" options={COUNTRY_OPTIONS} value={countryCode} onChange={setCountryCode} placeholder="Select country" />
+                </div>
+                <Input id="city" name="city" defaultValue={values.city} placeholder="City" className="flex-1" />
               </div>
             </div>
           </FormSection>

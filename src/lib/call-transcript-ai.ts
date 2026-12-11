@@ -114,6 +114,8 @@ function systemPrompt(
   existingCriteria?: { title: string; description: string; priority: string }[],
   /** Round 11 Pack C (C9): a candidate call on a mandate -- scores this candidate against each of these, by id. */
   scoringCriteria?: { id: string; title: string; description: string; priority: string }[],
+  /** Pack C review round 2 (item C): a follow-up client call refines the mandate's existing brief rather than replacing it. */
+  existingBrief?: MandateBriefJson,
 ): string {
   const situationHeadings = kind === "candidate" ? CANDIDATE_SITUATION_HEADINGS : CLIENT_SITUATION_HEADINGS;
   const situationKeys = situationHeadings.map((h) => `"${h.key}"`).join(", ");
@@ -193,6 +195,16 @@ rather than starting over -- return each one again in "criteria", word it better
 new ones this call raises; never drop one that isn't mentioned again, and never return two for the same thing.`
       : "";
 
+  const existingBriefProseKeys: (keyof MandateBriefJson)[] = ["roleSummary", "businessContext", "requiredExperience", "preferredExperience", "bonusInformation", "equityInformation"];
+  const existingBriefEntries = existingBrief ? existingBriefProseKeys.filter((k) => existingBrief[k]) : [];
+  const existingBriefNote =
+    existingBriefEntries.length > 0
+      ? `\n\nThis mandate's brief already reads:\n${existingBriefEntries.map((k) => `"${k}": ${existingBrief![k]}`).join("\n")}\nThis call refines that brief, it does not replace it \
+-- for each of these fields, return the FULL updated text: keep everything still true, merge in whatever this call \
+adds, and correct anything this call says has changed. Never return just the new facts on their own. Leave a field \
+out of "brief" entirely only when this call said nothing that changes it.`
+      : "";
+
   return `${base}\nThis is a client call about ${recordLabel}. Only ever fill "clientUpdates", "brief", "criteria" and \
 "stageMove" (the opportunity/mandate's own stage name, e.g. "Qualified") -- never "candidateUpdates". Write "situation" \
 as the client's brief for the role (what they need), not a candidate's situation.
@@ -209,7 +221,7 @@ strongly the client spoke about it (ESSENTIAL: a dealbreaker; IMPORTANT: wanted,
 Each "description" is 2-4 sentences of what good looks like in the client's own words and detail -- numbers, scale, \
 situations, what would not be good enough -- detailed enough that a later candidate call can be judged against it. \
 If the call is a catch-up that never actually discusses the role, leave "brief" null and "criteria" empty -- never \
-invent either just because this is a client call.${existingCriteriaNote}`;
+invent either just because this is a client call.${existingCriteriaNote}${existingBriefNote}`;
 }
 
 function extractJsonObject(text: string): Record<string, unknown> | null {
@@ -371,12 +383,17 @@ async function callModel(client: Anthropic, systemText: string, userText: string
     // Throwing here instead surfaces the existing "Couldn't read the call.
     // Try again." toast (add-call-notes-dialog.tsx), so a bad read is
     // visible and retryable rather than quietly saved as blank.
-    if (!parsed) throw new Error("Could not read the call.");
+    if (!parsed) {
+      console.error(`[call-transcript-ai] model response was not valid JSON (stop_reason=${message.stop_reason}):`, text.slice(0, 2000));
+      throw new Error("Could not read the call.");
+    }
     return parsed;
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
+      console.error("[call-transcript-ai] model call timed out");
       throw new Error("Reading the call timed out. Try again, or save it as a note.");
     }
+    console.error("[call-transcript-ai] model call failed:", error);
     throw error instanceof Error ? error : new Error("Could not read the call.");
   } finally {
     clearTimeout(timer);
@@ -534,21 +551,33 @@ export async function readCallTranscript(input: {
   existingCriteria?: { title: string; description: string; priority: string }[];
   /** Round 11 Pack C (C9): a candidate call on a mandate -- scores this candidate against each of these, by id. */
   scoringCriteria?: { id: string; title: string; description: string; priority: string }[];
+  /** Pack C review round 2 (item C): the mandate's current brief text, so a follow-up client call refines it rather than replacing it. */
+  existingBrief?: MandateBriefJson;
 }): Promise<CallReadResult> {
   if (!isAiConfigured()) throw new Error("AI is not configured for this workspace yet.");
 
   const { apiKey, baseURL } = aiClientConfig();
   const client = new Anthropic({ apiKey, baseURL, timeout: TIMEOUT_MS });
 
-  const sys = systemPrompt(input.kind, input.recordLabel, input.consultantName, input.occurredAtIso, input.summaryCurrency, input.existingCriteria, input.scoringCriteria);
+  const sys = systemPrompt(input.kind, input.recordLabel, input.consultantName, input.occurredAtIso, input.summaryCurrency, input.existingCriteria, input.scoringCriteria, input.existingBrief);
 
   // A prepared summary (looksLikePreparedSummary) is always short -- the chunking below only ever applies to a genuine transcript.
   const chunks = input.skipSummary ? [input.transcriptText] : chunkTranscript(input.transcriptText, CHUNK_WORD_LIMIT);
 
   let result: CallReadResult;
   if (chunks.length <= 1) {
+    // Pack C review round 2 (item A): this used to tell the model to leave
+    // "summary" blank whenever the pasted text looked like a prepared
+    // summary rather than a transcript, and the caller then substituted the
+    // raw pasted text in as "whatWasDiscussed" -- harmless for a genuinely
+    // short prepared summary, but the same misclassification that produced
+    // the original Meritas bug (C7) recurs on a real transcript the simple
+    // speaker-turn regex doesn't recognise, and that raw text then shows as
+    // the summary. Always ask for a real "whatWasDiscussed" instead -- the
+    // model still gets told what kind of text this is, but it writes a
+    // proper 2-4 sentence summary of it either way, never leaves it blank.
     const userText = input.skipSummary
-      ? `This text is already a prepared summary, not a raw transcript -- leave "summary" as {"whatWasDiscussed": "", "situation": {}, "nextSteps": []} and only fill the suggestion fields (candidateUpdates/clientUpdates/brief/tasks/stageMove/mentionedPeople).\n\n${input.transcriptText}`
+      ? `This text may already read like a prepared summary rather than a raw call transcript -- still write it up properly as "summary" the same as any other call, and fill every other field (candidateUpdates/clientUpdates/brief/tasks/stageMove/mentionedPeople).\n\n${input.transcriptText}`
       : input.transcriptText;
     const parsed = await callModel(client, sys, userText);
     result = toResult(parsed, input.kind);

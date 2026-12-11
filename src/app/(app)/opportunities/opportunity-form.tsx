@@ -224,8 +224,10 @@ export function OpportunityForm({
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="countryCode">Location</Label>
                 <div className="flex gap-2">
-                  <SearchableSelect id="countryCode" options={COUNTRY_OPTIONS} value={countryCode} onChange={setCountryCode} placeholder="Select country" />
-                  <Input id="city" value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" />
+                  <div className="flex-1">
+                    <SearchableSelect id="countryCode" options={COUNTRY_OPTIONS} value={countryCode} onChange={setCountryCode} placeholder="Select country" />
+                  </div>
+                  <Input id="city" value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" className="flex-1" />
                 </div>
               </div>
             </FormSection>
