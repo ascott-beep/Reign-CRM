@@ -179,7 +179,7 @@ function useSaveActivity(linkContext: ComposerLinkContext, currentUserId: string
   return { save, pending };
 }
 
-function formatFileSize(bytes: number): string {
+export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -249,7 +249,7 @@ function EmailAddressRow({
   );
 }
 
-function EmailComposeBody({
+export function EmailComposeBody({
   linkContext,
   fromEmail,
   people,

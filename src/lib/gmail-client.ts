@@ -16,17 +16,22 @@ async function gmailFetch(connection: MailboxConnection, path: string, init?: Re
 }
 
 type GmailHeader = { name: string; value: string };
-type GmailPart = { mimeType: string; body?: { data?: string }; parts?: GmailPart[] };
+type GmailPart = { mimeType: string; filename?: string; body?: { data?: string; attachmentId?: string; size?: number }; parts?: GmailPart[] };
+type GmailRawMessage = { id: string; threadId?: string; snippet?: string; payload?: { headers?: GmailHeader[] } & GmailPart; internalDate?: string };
+
+export type NormalizedAttachment = { filename: string; mimeType: string; sizeBytes: number; providerAttachmentId: string };
 
 export type NormalizedEmail = {
   id: string;
   messageId: string;
+  threadId: string | null;
   subject: string | null;
   from: string | null;
   to: string[];
   cc: string[];
   bodyText: string;
   date: Date;
+  attachments: NormalizedAttachment[];
 };
 
 function headerValue(headers: GmailHeader[], name: string): string | null {
@@ -42,6 +47,14 @@ function extractAddresses(headerVal: string | null): string[] {
     .filter(Boolean);
 }
 
+/** "Grace Ferreira <grace@x.com>" -> { name: "Grace Ferreira", address: "grace@x.com" }; falls back to the address alone when there's no display name. */
+function parseFromHeader(headerVal: string | null): { name: string | null; address: string | null } {
+  if (!headerVal) return { name: null, address: null };
+  const match = headerVal.match(/^"?([^"<]*)"?\s*<([^>]+)>$/);
+  if (match) return { name: (match[1] ?? "").trim() || null, address: (match[2] ?? "").trim().toLowerCase() };
+  return { name: null, address: headerVal.trim().toLowerCase() };
+}
+
 function findTextPart(part: GmailPart | undefined): string {
   if (!part) return "";
   if (part.mimeType === "text/plain" && part.body?.data) return Buffer.from(part.body.data, "base64url").toString("utf8");
@@ -52,18 +65,85 @@ function findTextPart(part: GmailPart | undefined): string {
   return "";
 }
 
-function normalize(raw: { id: string; snippet?: string; payload?: { headers?: GmailHeader[] } & GmailPart; internalDate?: string }): NormalizedEmail {
+/** Round 11 Pack C2 E2: a part is an attachment, not inline body text, once it carries an attachmentId -- walks the whole MIME tree since attachments can be nested under multipart/mixed > multipart/alternative etc. */
+function findAttachments(part: GmailPart | undefined): NormalizedAttachment[] {
+  if (!part) return [];
+  const own: NormalizedAttachment[] =
+    part.filename && part.body?.attachmentId ? [{ filename: part.filename, mimeType: part.mimeType, sizeBytes: part.body.size ?? 0, providerAttachmentId: part.body.attachmentId }] : [];
+  return [...own, ...(part.parts ?? []).flatMap(findAttachments)];
+}
+
+/** Round 11 Pack C2 E4: strips a quoted earlier reply (the ">" block, or Gmail/Outlook's "On ... wrote:" preamble) so the open message's body shows only what that message actually added. */
+export function stripQuotedReply(bodyText: string): string {
+  const lines = bodyText.split("\n");
+  const cutAt = lines.findIndex((line) => /^\s*On .+wrote:\s*$/.test(line) || /^>/.test(line));
+  return (cutAt === -1 ? lines : lines.slice(0, cutAt)).join("\n").trimEnd();
+}
+
+function normalize(raw: GmailRawMessage): NormalizedEmail {
   const headers = raw.payload?.headers ?? [];
   return {
     id: raw.id,
     messageId: headerValue(headers, "Message-Id") ?? raw.id,
+    threadId: raw.threadId ?? null,
     subject: headerValue(headers, "Subject"),
     from: extractAddresses(headerValue(headers, "From"))[0] ?? null,
     to: extractAddresses(headerValue(headers, "To")),
     cc: extractAddresses(headerValue(headers, "Cc")),
     bodyText: findTextPart(raw.payload) || raw.snippet || "",
     date: raw.internalDate ? new Date(Number(raw.internalDate)) : new Date(),
+    attachments: findAttachments(raw.payload),
   };
+}
+
+export type ThreadMessage = {
+  id: string;
+  messageId: string;
+  threadId: string;
+  subject: string | null;
+  fromName: string | null;
+  fromAddress: string | null;
+  to: string[];
+  date: Date;
+  bodyText: string;
+  attachments: NormalizedAttachment[];
+};
+
+function normalizeThreadMessage(raw: GmailRawMessage): ThreadMessage {
+  const headers = raw.payload?.headers ?? [];
+  const from = parseFromHeader(headerValue(headers, "From"));
+  return {
+    id: raw.id,
+    messageId: headerValue(headers, "Message-Id") ?? raw.id,
+    threadId: raw.threadId ?? raw.id,
+    subject: headerValue(headers, "Subject"),
+    fromName: from.name,
+    fromAddress: from.address,
+    to: extractAddresses(headerValue(headers, "To")),
+    date: raw.internalDate ? new Date(Number(raw.internalDate)) : new Date(),
+    bodyText: findTextPart(raw.payload) || raw.snippet || "",
+    attachments: findAttachments(raw.payload),
+  };
+}
+
+/** Round 11 Pack C2 E2 backfill: an email synced before externalThreadId existed only has the RFC822 Message-Id header saved, not Gmail's internal message id, so the thread id is looked up by searching for that header rather than fetching the message directly. */
+export async function getThreadIdForMessageId(connection: MailboxConnection, rfc822MessageId: string): Promise<string | null> {
+  const list = await gmailFetch(connection, `/messages?q=${encodeURIComponent(`rfc822msgid:${rfc822MessageId}`)}`);
+  const first = list?.messages?.[0];
+  return first?.threadId ?? null;
+}
+
+/** Round 11 Pack C2 E4: the live, always-current view of a thread's messages -- oldest first, full bodies and attachments included, never read from our own stored copy. */
+export async function getThread(connection: MailboxConnection, threadId: string): Promise<ThreadMessage[]> {
+  const thread = await gmailFetch(connection, `/threads/${threadId}?format=full`);
+  const messages: GmailRawMessage[] = thread?.messages ?? [];
+  return messages.map(normalizeThreadMessage).sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+/** Round 11 Pack C2 E4: attachment bytes are never stored -- fetched from Gmail by id only when a user opens or downloads one, or forwards the message that carries it. */
+export async function getAttachmentData(connection: MailboxConnection, gmailMessageId: string, attachmentId: string): Promise<Buffer> {
+  const res = await gmailFetch(connection, `/messages/${gmailMessageId}/attachments/${attachmentId}`);
+  return Buffer.from(res.data, "base64url");
 }
 
 /** First sync (no cursor): recent inbox+sent mail. Later syncs: Gmail's history API, scoped to what changed since the stored historyId. */
@@ -108,10 +188,10 @@ export async function listMessagesDelta(connection: MailboxConnection): Promise<
 
 export type OutgoingAttachment = { filename: string; mimeType: string; data: string };
 
-/** C6: "To" takes several addresses now (plus optional Cc/Bcc and file attachments), so the raw RFC822 message is built as multipart/mixed whenever there's at least one attachment. */
+/** C6: "To" takes several addresses now (plus optional Cc/Bcc and file attachments), so the raw RFC822 message is built as multipart/mixed whenever there's at least one attachment. Round 11 Pack C2 E5: an optional threadId keeps a reply/forward in the same Gmail conversation instead of starting a new one. */
 export async function sendMail(
   connection: MailboxConnection,
-  input: { to: string[]; cc?: string[]; bcc?: string[]; subject: string; body: string; attachments?: OutgoingAttachment[]; inReplyToMessageId?: string },
+  input: { to: string[]; cc?: string[]; bcc?: string[]; subject: string; body: string; attachments?: OutgoingAttachment[]; inReplyToMessageId?: string; threadId?: string },
 ): Promise<string> {
   const headerLines = [
     `To: ${input.to.join(", ")}`,
@@ -147,7 +227,11 @@ export async function sendMail(
     raw = Buffer.from([...headerLines, "Content-Type: text/plain; charset=utf-8", "", input.body].join("\r\n")).toString("base64url");
   }
 
-  const sent = await gmailFetch(connection, "/messages/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ raw }) });
+  const sent = await gmailFetch(connection, "/messages/send", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input.threadId ? { raw, threadId: input.threadId } : { raw }),
+  });
   const full = await gmailFetch(connection, `/messages/${sent.id}?format=metadata&metadataHeaders=Message-Id`);
   return headerValue(full?.payload?.headers ?? [], "Message-Id") ?? sent.id;
 }

@@ -13,7 +13,12 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "inline-flex h-9 items-center gap-7 border-b border-[var(--color-border)] overflow-x-auto",
+      // No fixed height here: with `overflow-x-auto` set and no explicit `overflow-y`,
+      // browsers compute overflow-y as `auto` too (CSS Overflow Module 3's visible/non-visible
+      // pairing rule) -- a fixed h-9 shorter than a trigger's own box (text + padding + its
+      // 2px active border) then clips that border right off, so the active tab's underline
+      // silently disappears. Letting the row size to its tallest child removes the mismatch.
+      "inline-flex items-center gap-7 border-b border-[var(--color-border)] overflow-x-auto",
       className,
     )}
     {...props}

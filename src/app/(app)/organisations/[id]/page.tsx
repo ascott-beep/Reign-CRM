@@ -18,6 +18,8 @@ import { countryName } from "@/lib/iso";
 import { formatMoneyCompact, formatConvertedMoney, convertedLabel } from "@/lib/utils";
 import { normalizeExchangeRates, convertedTotal } from "@/lib/currency";
 import { getOrganizationTimeline } from "@/lib/timeline";
+import { getOrganizationEmailThreads } from "@/lib/email-threads";
+import { EmailsTab } from "@/components/ui/emails-tab";
 import { formatMonthYear, formatDate, formatRelativeShort } from "@/lib/datetime";
 import { curatedStrategyLabel } from "@/lib/investor-strategy";
 import { LIVE_MANDATE_STATUSES, OPEN_OPPORTUNITY_STAGES, mandateStatusLabel } from "@/lib/rules";
@@ -130,9 +132,10 @@ function LeadershipTable({ rows, organizationId }: { rows: LeadershipRow[]; orga
   );
 }
 
-export default async function OrganizationDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function OrganizationDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; thread?: string }> }) {
   const user = await requireUser();
   const { id } = await params;
+  const { tab, thread } = await searchParams;
 
   const [org, workspace] = await Promise.all([
     prisma.organization.findFirst({
@@ -152,8 +155,9 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
   const displayCurrency = workspace.defaultCurrency;
   const ratesToGbp = normalizeExchangeRates(workspace.exchangeRatesToGbp);
 
-  const [timeline, opportunities, mandates, documents, users, currentEmployees] = await Promise.all([
+  const [timeline, emailThreads, opportunities, mandates, documents, users, currentEmployees, mailboxConnection] = await Promise.all([
     getOrganizationTimeline(org.id, user.id, user.role),
+    getOrganizationEmailThreads(org.id, user.id),
     prisma.opportunity.findMany({ where: { hiringOrganizationId: org.id, archivedAt: null }, orderBy: { updatedAt: "desc" } }),
     prisma.mandate.findMany({ where: { hiringOrganizationId: org.id, archivedAt: null }, orderBy: { updatedAt: "desc" } }),
     prisma.documentOrganization.findMany({ where: { organizationId: org.id }, include: { document: true } }),
@@ -172,6 +176,7 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
       include: { person: true },
       orderBy: { startDate: "asc" },
     }),
+    prisma.mailboxConnection.findFirst({ where: { userId: user.id, emailSyncEnabled: true, status: "ACTIVE" }, select: { emailAddress: true } }),
   ]);
 
   const liveMandates = mandates.filter((m) => (LIVE_MANDATE_STATUSES as readonly string[]).includes(m.status));
@@ -284,12 +289,16 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
 
       <div className="flex flex-wrap items-start gap-4">
         <div className="flex min-w-0 flex-[2_1_540px] flex-col gap-4">
-          <Tabs defaultValue={org.type === "PE_FUND" ? "portfolio" : org.type === "PORTFOLIO_COMPANY" ? "leadership" : "timeline"}>
+          <Tabs
+            defaultValue={tab ?? (org.type === "PE_FUND" ? "portfolio" : org.type === "PORTFOLIO_COMPANY" ? "leadership" : "timeline")}
+            key={`${tab ?? (org.type === "PE_FUND" ? "portfolio" : org.type === "PORTFOLIO_COMPANY" ? "leadership" : "timeline")}-${thread ?? ""}`}
+          >
             <TabsList>
               {org.type === "PE_FUND" ? <TabsTrigger value="portfolio">Portfolio</TabsTrigger> : null}
               {org.type === "PORTFOLIO_COMPANY" ? <TabsTrigger value="leadership">Leadership</TabsTrigger> : null}
               {org.type === "PE_FUND" ? <TabsTrigger value="people">People</TabsTrigger> : null}
               <TabsTrigger value="timeline">Timeline</TabsTrigger>
+              <TabsTrigger value="emails">Emails</TabsTrigger>
               <TabsTrigger value="opportunities">Opportunities and mandates</TabsTrigger>
               <TabsTrigger value="documents">Documents</TabsTrigger>
             </TabsList>
@@ -361,6 +370,17 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
 
             <TabsContent value="timeline">
               <Timeline items={timeline} emptyLabel="Nothing logged yet." />
+            </TabsContent>
+
+            <TabsContent value="emails">
+              <EmailsTab
+                threads={emailThreads}
+                linkContext={{ organizationId: org.id }}
+                emailPeople={currentEmployees.map((e) => ({ id: e.personId, name: `${e.person.firstName} ${e.person.lastName}`, email: e.person.primaryEmail }))}
+                fromEmail={mailboxConnection?.emailAddress ?? null}
+                mailboxConnected={Boolean(mailboxConnection)}
+                defaultOpenThreadKey={thread}
+              />
             </TabsContent>
 
             <TabsContent value="opportunities">
